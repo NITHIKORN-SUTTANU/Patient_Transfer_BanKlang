@@ -15,8 +15,7 @@
        - `test:database`: 30/30 passed, including migration 022 up/down.
        - `test:api`: 20/20 passed. This includes a new FR-024 test covering the 15-second hold, citizen 403, withdrawn notice, both events, the 409 after 15 seconds, and the correction notice when delivery had started.
        - Notifications integration: 7 passed. Reports and monthly integration: 5 passed. Citizen-cutoff integration: 3 passed.
-       - Collision integration: 4 failures, all expecting the old **งานที่เลือก · ref** heading that commit `88cc6fe` replaced; this is not caused by the undo work.
-       - Next: repair those collision assertions.
+       - Collision integration: 15/15 passed after its four stale **งานที่เลือก · ref** assertions were updated to the current **เลขที่คำขอ · ref** heading (changed in commit `88cc6fe`).
   3. **Urgency:** queue rows and scheduling cards show **นัดวันนี้ / นัดพรุ่งนี้** (amber), **อีก 2 วัน**, **อีก N วัน**, or **เลยวันนัดแล้ว** (red), by Bangkok date.
   4. **Wording and disabled reason:** the schedule button is now **คำนวณเวลาเดินทาง** (was an ambiguous ตรวจสอบ). When disabled, a hint linked by `aria-describedby` says why (choose vehicle/driver/origin, waiting minutes, reason, handoff). Tests and the citizen-journey helper were renamed.
   5. **Tracking rows:** plate numbers no longer split; status badges stay on one line; compact step dots get **ตอนนี้: … / ถัดไป: …**.
