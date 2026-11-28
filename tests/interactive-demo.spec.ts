@@ -6,7 +6,7 @@ test('local dispatcher shows the active vehicle beacon when a driver starts a tr
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/dispatcher')
   const fleet = page.locator('.dispatch-fleet-matrix')
-  await expect(fleet).toContainText('มีงานตามแผน')
+  await expect(fleet).toContainText('มีงานวันนี้')
   const beacon = fleet.locator('.dispatch-fleet-beacon')
   await expect(beacon).toHaveCount(0)
 
@@ -416,8 +416,8 @@ test('Field-readiness & layout geometry audit across 1440px, 1280px, and 390px v
   // Live Fleet Status Strip visible with active vehicle status pills
   const fleetStrip = page.locator('.dispatch-fleet-matrix')
   await expect(fleetStrip).toBeVisible()
-  await expect(fleetStrip).toContainText('ว่างพร้อมรับงาน')
-  await expect(fleetStrip).toContainText('มีงานตามแผน')
+  await expect(fleetStrip).toContainText('ว่างทั้งวัน')
+  await expect(fleetStrip).toContainText('มีงานวันนี้')
 
   // Request Review modal: duplicate check gives unmistakable green confirmation + non-touching footer buttons inside modal
   await page.getByRole('button', { name: 'ตรวจสอบ →' }).first().click()
@@ -453,6 +453,9 @@ test('Field-readiness & layout geometry audit across 1440px, 1280px, and 390px v
   await expect(mapView).toBeVisible()
   const allDaysChip = mapView.locator('.dispatch-date-chip-all')
   await expect(allDaysChip).toContainText('ทุกวัน')
+  // The daily map opens on today (or the next day with work); start this check from the overview.
+  await allDaysChip.click()
+  await expect(allDaysChip).toHaveAttribute('aria-pressed', 'true')
   const statusChips = mapView.locator('.dispatch-map-status-chips')
   const beforeAllToggle = (await statusChips.boundingBox())!
 

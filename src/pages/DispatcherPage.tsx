@@ -39,6 +39,7 @@ import '../dispatcher.css'
 const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานรับส่ง' }, { path: '/dispatcher/assignment', label: 'จัดตารางและมอบหมาย' }, { path: '/dispatcher/tracking', label: 'ติดตามงานรับส่ง' }]
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
 const dispatchStatus = (booking: Booking) => statusLabels[booking.apiStatus || ''] || booking.apiStatus || 'ไม่ทราบสถานะ'
+const DASHBOARD_VIEW_KEY = 'dispatcher.dashboardView'
 const hasStartedTrip = (booking: Booking) => booking.status === 'in_transit' || (booking.apiStatus === 'ASSIGNED' && Boolean(booking.startedAt))
 
 function CopyInlineButton({ value, subject }: { value: string; subject: string }) {
@@ -132,7 +133,14 @@ export function DispatcherPage() {
   const [monitoringPageState, setMonitoringPageState] = useState({ key: monitoringFilterKey, page: 1 })
   const monitoringPage = monitoringPageState.key === monitoringFilterKey ? monitoringPageState.page : 1
   const setMonitoringPage = (nextPage: number) => setMonitoringPageState({ key: monitoringFilterKey, page: nextPage })
-  const [dashboardView, setDashboardView] = useState<'board' | 'map'>('board')
+  const [dashboardView, setDashboardView] = useState<'board' | 'map'>(() => {
+    try { return localStorage.getItem(DASHBOARD_VIEW_KEY) === 'map' ? 'map' : 'board' } catch { return 'board' }
+  })
+  // Remember only the dispatcher's explicit choice; shortcuts that jump to the queue do not change it.
+  function chooseDashboardView(view: 'board' | 'map') {
+    setDashboardView(view)
+    try { localStorage.setItem(DASHBOARD_VIEW_KEY, view) } catch { /* preference is optional */ }
+  }
   function showRequestQueue() {
     setDashboardView('board')
     requestAnimationFrame(() => {
@@ -334,7 +342,7 @@ export function DispatcherPage() {
     if (!b.vehicleId || !isNonTerminalBooking(b)) return false
     if (hasStartedTrip(b)) return true
     const tripDate = bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt))
-    return tripDate === today || tripDate === focusDate
+    return tripDate === today
   })
   const busyVehicleIds = new Set(fleetTrips.map(b => b.vehicleId!))
   const shortHospital = (name?: string) => (name ? name.replace(/^โรงพยาบาล/, 'รพ.') : 'โรงพยาบาล')
@@ -362,7 +370,7 @@ export function DispatcherPage() {
     const statusText = statusKind === 'inactive' ? 'ปิดใช้งาน'
       : statusKind === 'incident' ? incidentTrip ? 'มีเหตุขัดข้อง' : 'รอยืนยันความพร้อม'
       : working ? 'กำลังวิ่งงาน'
-      : statusKind === 'busy' ? 'มีงานตามแผน' : 'ว่างพร้อมรับงาน'
+      : statusKind === 'busy' ? 'มีงานวันนี้' : 'ว่างทั้งวัน'
     const locationText = hasIncident
       ? incidentTrip
         ? `มีเหตุขัดข้อง · งาน ${incidentTrip.reference ?? incidentTrip.id}`
@@ -441,11 +449,11 @@ export function DispatcherPage() {
           <strong>{activeFleetVehicles.length} / {totalFleetCount} คัน</strong>
         </div>
         <div className="dispatch-fleet-pill busy">
-          <span>กำลังใช้งาน</span>
+          <span>มีงานวันนี้</span>
           <strong>{fleetInUseCount} คัน</strong>
         </div>
         <div className="dispatch-fleet-pill free">
-          <span>ว่างพร้อมจัด</span>
+          <span>ว่างทั้งวัน</span>
           <strong>{fleetAvailableCount} คัน</strong>
         </div>
         <div className="dispatch-fleet-caps">
@@ -456,10 +464,10 @@ export function DispatcherPage() {
       {screen === 'dashboard' && (
         <div className="dispatch-fleet-matrix-wrap">
           <div className="dispatch-fleet-matrix-head">
-            <strong>สถานะรถแต่ละคัน</strong>
+            <strong>สถานะรถวันนี้</strong>
             <span className="dispatch-fleet-source-note">ตำแหน่งอ้างอิงจากงานล่าสุด</span>
           </div>
-          <div className="dispatch-fleet-matrix" aria-label="สถานะความพร้อมรถแต่ละคัน">
+          <div className="dispatch-fleet-matrix" aria-label="สถานะรถแต่ละคันวันนี้">
             {fleetLiveStatus.map(unit => (
               <article key={unit.id} className={`dispatch-fleet-unit is-${unit.statusKind}`}>
                 <div className="dispatch-fleet-unit-head">
@@ -507,7 +515,7 @@ export function DispatcherPage() {
                   </p>
                 ) : unit.statusKind === 'free' && (
                   <p className="dispatch-fleet-unit-meta">
-                    พร้อมจัดคิวรับ–ส่งทันที
+                    ไม่มีงานที่จัดไว้วันนี้
                   </p>
                 )}
               </article>
@@ -566,8 +574,8 @@ export function DispatcherPage() {
         <div className="dispatch-work-view-heading">
           <h2>คิวงานรับส่ง</h2>
           <div className="dispatch-view-switcher" role="group" aria-label="รูปแบบการแสดงผลงานจัดรถ">
-            <button type="button" className={`dispatch-view-btn ${dashboardView === 'board' ? 'active' : ''}`} aria-pressed={dashboardView === 'board'} onClick={() => setDashboardView('board')}>มุมมองตารางงาน</button>
-            <button type="button" className={`dispatch-view-btn ${dashboardView === 'map' ? 'active' : ''}`} aria-pressed={dashboardView === 'map'} onClick={() => setDashboardView('map')}>มุมมองแผนที่รายวัน</button>
+            <button type="button" className={`dispatch-view-btn ${dashboardView === 'board' ? 'active' : ''}`} aria-pressed={dashboardView === 'board'} onClick={() => chooseDashboardView('board')}>มุมมองตารางงาน</button>
+            <button type="button" className={`dispatch-view-btn ${dashboardView === 'map' ? 'active' : ''}`} aria-pressed={dashboardView === 'map'} onClick={() => chooseDashboardView('map')}>มุมมองแผนที่รายวัน</button>
           </div>
         </div>
 

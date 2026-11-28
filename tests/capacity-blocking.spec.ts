@@ -701,7 +701,7 @@ test('admin 320+ seed load, analytics 12-village dashboard, pagination, reset, d
 
   // Phase 3: Fleet status bar, compact refresh icon, inline badges, and Vehicle Timeline.
   await expect(dispPage.locator('.dispatch-fleet-bar')).toContainText('รถทั้งหมด / เปิดใช้งาน')
-  await expect(dispPage.locator('.dispatch-fleet-bar')).toContainText('ว่างพร้อมจัด')
+  await expect(dispPage.locator('.dispatch-fleet-bar')).toContainText('ว่างทั้งวัน')
   await expect(dispPage.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' })).toBeVisible()
   await expect(dispPage.locator('#dispatch-queue .dispatch-dashboard-appointment').first()).toContainText('นัด')
   await expect(dispPage.locator('.dispatch-timeline-panel')).toContainText('ไทม์ไลน์รถและช่วงเวลาว่าง')

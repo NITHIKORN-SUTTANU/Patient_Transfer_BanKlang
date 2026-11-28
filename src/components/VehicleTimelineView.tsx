@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Booking, Vehicle } from '../data/seed'
 import {
+  bangkokClockFromMs,
   bangkokDateFromMs,
   computeBackwardBlockedWindow,
   isNonTerminalBooking,
@@ -15,6 +16,8 @@ import { ServiceSymbol } from './ServiceSymbol'
 const DAY_START_MIN = 6 * 60 // 06:00
 const DAY_END_MIN = 18 * 60 // 18:00
 const DAY_SPAN_MIN = DAY_END_MIN - DAY_START_MIN
+const SERVICE_END_MIN = 16 * 60 // published service hours end at 16:00
+const SCALE_HOURS = [6, 9, 12, 15, 18]
 
 function clockToMinutes(clock: string): number {
   const [h, m] = clock.split(':').map(Number)
@@ -24,6 +27,14 @@ function clockToMinutes(clock: string): number {
 function pctFromClock(clock: string): number {
   const mins = clockToMinutes(clock)
   return Math.max(0, Math.min(100, ((mins - DAY_START_MIN) / DAY_SPAN_MIN) * 100))
+}
+
+function pctFromMs(ms: number): number {
+  return pctFromClock(bangkokClockFromMs(ms))
+}
+
+function isTripUnderway(booking: Booking): boolean {
+  return booking.status === 'in_transit' || (booking.apiStatus === 'ASSIGNED' && Boolean(booking.startedAt))
 }
 
 function capabilityBadgeText(code: 'standard' | 'wheelchair' | 'stretcher') {
@@ -67,6 +78,11 @@ export function VehicleTimelineView({
   onSelectBooking?: (booking: Booking) => void
 }) {
   const [todayDate] = useState(() => bangkokDateFromMs(Date.now()))
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   // Collect dates with scheduled/assigned trips first, falling back to any non-terminal dates.
   const { scheduledDates, activeDates } = useMemo(() => {
@@ -187,13 +203,20 @@ export function VehicleTimelineView({
 
   if (fleetList.length === 0) return null
 
+  const isTodayView = !isAllDays && selectedDate === todayDate
+  const nowMinutes = clockToMinutes(bangkokClockFromMs(nowMs))
+  const showNow = isTodayView && nowMinutes >= DAY_START_MIN && nowMinutes <= DAY_END_MIN
+  const nowPct = pctFromClock(bangkokClockFromMs(nowMs))
+  const offHoursPct = pctFromClock(`${String(SERVICE_END_MIN / 60).padStart(2, '0')}:00`)
+
   return (
     <section className="dispatch-panel dispatch-timeline-panel" aria-labelledby="vehicle-timeline-title">
       <div className="dispatch-timeline-header">
-        <div>
-          <h2 id="vehicle-timeline-title">ไทม์ไลน์รถและช่วงเวลาว่าง (Backward-Scheduled Timeline)</h2>
+        <div className="dispatch-timeline-heading">
+          <h2 id="vehicle-timeline-title">ไทม์ไลน์รถและช่วงเวลาว่าง</h2>
           <p className="dispatch-muted">
-            แสดงช่วงเวลาที่รถและคนขับถูกใช้งานจริงรวมเวลาตีรถและพักเตรียมรถ 30 นาที ({isAllDays ? `ภาพรวมทุกวัน · ${totalTimelineTrips} งาน` : `${dispatchDate(selectedDate)} · ${totalTimelineTrips} งาน`})
+            <strong className="dispatch-timeline-summary">{isAllDays ? `ภาพรวมทุกวัน · ${totalTimelineTrips} งาน` : `${dispatchDate(selectedDate)}${isTodayView ? ' (วันนี้)' : ''} · ${totalTimelineTrips} งาน`}</strong>
+            {' '}ช่วงที่รถและคนขับไม่ว่าง ตั้งแต่ออกรถจนพร้อมรับงานต่อ รวมพักเตรียมรถ 30 นาทีหลังถึงโรงพยาบาล
           </p>
         </div>
         <div className="dispatch-timeline-controls">
@@ -226,7 +249,7 @@ export function VehicleTimelineView({
                   title={active ? 'แตะอีกครั้งเพื่อสลับไปดูภาพรวมทุกวัน' : `ดูไทม์ไลน์วันที่ ${dispatchDate(d)}`}
                   onClick={() => setDateSelection(active ? 'ALL' : d)}
                 >
-                  {d.slice(8, 10)}/{d.slice(5, 7)}
+                  {d === todayDate ? 'วันนี้' : `${d.slice(8, 10)}/${d.slice(5, 7)}`}
                 </button>
               )
             })}
@@ -239,19 +262,29 @@ export function VehicleTimelineView({
           เลือกวันที่ด้านบนเพื่อดูแถบช่วงเวลารายวัน (06:00–18:00 น.) — ด้านล่างแสดงสรุปรายการงานแยกตามรถและวันที่โดยไม่ซ้อนแถบเวลาต่างวันกัน
         </p>
       ) : (
-        <div className="dispatch-timeline-scale" aria-hidden="true">
-          <span>06:00</span>
-          <span>09:00</span>
-          <span>12:00</span>
-          <span>15:00</span>
-          <span>18:00 น.</span>
-        </div>
+        <>
+          <ul className="dispatch-timeline-legend" aria-label="คำอธิบายสีในไทม์ไลน์">
+            <li><i className="dispatch-timeline-swatch deadhead" aria-hidden="true" />ออกรถไปรับผู้ป่วย</li>
+            <li><i className="dispatch-timeline-swatch transport" aria-hidden="true" />นำส่งโรงพยาบาล</li>
+            <li><i className="dispatch-timeline-swatch turnaround" aria-hidden="true" />พักเตรียมรถ 30 นาที</li>
+            <li><i className="dispatch-timeline-swatch off-hours" aria-hidden="true" />นอกเวลาบริการ (หลัง 16:00 น.)</li>
+            {isTodayView && <li><i className="dispatch-timeline-swatch now" aria-hidden="true" />เวลาปัจจุบัน</li>}
+          </ul>
+          <div className="dispatch-timeline-scale" aria-hidden="true">
+            {SCALE_HOURS.map(hour => (
+              <span key={hour} style={{ left: `${((hour * 60 - DAY_START_MIN) / DAY_SPAN_MIN) * 100}%` }}>
+                {String(hour).padStart(2, '0')}:00{hour * 60 === DAY_END_MIN ? ' น.' : ''}
+              </span>
+            ))}
+          </div>
+        </>
       )}
 
       <div className="dispatch-timeline-rows">
         {fleetList.map(v => {
           const dayTrips = tripsByVehicle.get(v.id) ?? []
           const latestFree = dayTrips.length > 0 ? dayTrips[dayTrips.length - 1].window.freeClock : ''
+          const working = v.active && !v.held && dayTrips.some(trip => isTripUnderway(trip.booking))
           const statusLabel = !v.active
             ? 'ปิดใช้งาน'
             : v.held
@@ -259,15 +292,20 @@ export function VehicleTimelineView({
             : dayTrips.length > 0
             ? isAllDays
               ? `มี ${dayTrips.length} งานตามแผน`
+              : working
+              ? `กำลังวิ่งงาน · ว่าง ${latestFree} น.`
               : `ว่างอีกครั้ง ${latestFree} น.`
-            : 'พร้อมใช้งานทันที'
+            : isAllDays
+            ? 'ไม่มีงานค้าง'
+            : 'ว่างทั้งวัน'
 
           return (
-            <article key={v.id} className={`dispatch-timeline-row ${!v.active || v.held ? 'inactive' : ''}`}>
+            <article key={v.id} className={`dispatch-timeline-row ${!v.active || v.held ? 'inactive' : ''} ${dayTrips.length === 0 ? 'is-idle' : ''} ${working ? 'is-working' : ''}`}>
               <div className="dispatch-timeline-vehicle-info">
                 <div className="dispatch-timeline-vehicle-head">
                   <strong>{v.label}</strong>
                   <span className={`dispatch-free-badge ${dayTrips.length > 0 ? 'busy' : !v.active || v.held ? 'off' : 'free'}`}>
+                    {working && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
                     {statusLabel}
                   </span>
                 </div>
@@ -284,24 +322,38 @@ export function VehicleTimelineView({
               <div className="dispatch-timeline-track-area">
                 {!isAllDays && (() => {
                   const { items: lanedTrips, laneCount } = assignTimelineLanes(dayTrips.slice(0, 12))
-                  const trackHeight = laneCount > 1 ? laneCount * 28 + (laneCount - 1) * 4 + 6 : 32
+                  const trackHeight = laneCount > 1 ? laneCount * 32 + 6 : 38
                   return (
                     <div className="dispatch-timeline-track" style={{ height: `${trackHeight}px` }} aria-hidden="true">
+                      <div className="dispatch-timeline-off-hours" style={{ left: `${offHoursPct}%` }} />
+                      {dayTrips.length === 0 && <span className="dispatch-timeline-track-empty">{!v.active ? 'ปิดใช้งาน' : v.held ? 'รอยืนยันความพร้อม' : 'ว่างทั้งวัน'}</span>}
                       {lanedTrips.map(({ booking, window, lane }) => {
-                        const leftPct = pctFromClock(window.departureClock)
-                        const rightPct = pctFromClock(window.freeClock)
+                        const leftPct = pctFromMs(window.startMs)
+                        const rightPct = pctFromMs(window.endMs)
                         const widthPct = Math.max(8, rightPct - leftPct)
+                        const arrivalMs = Date.parse(window.arrivalAt)
+                        const total = Math.max(1, window.endMs - window.startMs)
+                        const deadhead = Math.max(0, window.pickupMs - window.startMs)
+                        const transport = Math.max(0, arrivalMs - window.pickupMs)
+                        const turnaround = Math.max(0, window.endMs - arrivalMs)
+                        const started = isTripUnderway(booking)
                         return (
                           <div
                             key={booking.id}
-                            className="dispatch-timeline-block"
-                            style={{ left: `${leftPct}%`, width: `${widthPct}%`, top: `${3 + lane * 32}px`, height: '26px' }}
-                            title={`${booking.patientName} · ${window.windowLabel}`}
+                            className={`dispatch-timeline-block ${started ? 'is-started' : ''} ${onSelectBooking ? 'is-clickable' : ''}`}
+                            style={{ left: `${leftPct}%`, width: `${widthPct}%`, top: `${4 + lane * 32}px`, height: '28px' }}
+                            title={`${booking.patientName} · ${window.windowLabel} · รับ ${window.pickupClock} น. · ถึงโรงพยาบาล ${bangkokClockFromMs(arrivalMs)} น.`}
+                            onClick={onSelectBooking ? () => onSelectBooking(booking) : undefined}
                           >
-                            <span>{window.departureClock}–{window.freeClock}</span>
+                            <i className="dispatch-timeline-seg deadhead" style={{ flexGrow: deadhead / total }} />
+                            <i className="dispatch-timeline-seg transport" style={{ flexGrow: transport / total }} />
+                            <i className="dispatch-timeline-seg turnaround" style={{ flexGrow: turnaround / total }} />
+                            {started && <i className="dispatch-timeline-block-motion" />}
+                            <span className="dispatch-timeline-block-label">{window.departureClock}–{window.freeClock}</span>
                           </div>
                         )
                       })}
+                      {showNow && <div className="dispatch-timeline-now" style={{ left: `${nowPct}%` }} />}
                     </div>
                   )
                 })()}
@@ -311,8 +363,9 @@ export function VehicleTimelineView({
                     {dayTrips.slice(0, 10).map(({ booking, window, mobility }) => {
                       const tripDay = bangkokDateFromMs(Date.parse(booking.schedule?.pickupAt || booking.appointmentAt))
                       return (
-                        <li key={booking.id} className="dispatch-timeline-trip-pill">
+                        <li key={booking.id} className={`dispatch-timeline-trip-pill ${isTripUnderway(booking) ? 'is-working' : ''}`}>
                           <span className="dispatch-timeline-trip-copy">
+                            {isTripUnderway(booking) && <span className="dispatch-timeline-working-tag"><span className="dispatch-fleet-beacon" aria-hidden="true" />กำลังวิ่งงาน</span>}{' '}
                             {isAllDays && <span className="dispatch-timeline-day-tag">{tripDay.slice(8, 10)}/{tripDay.slice(5, 7)}</span>}{' '}
                             <strong>{booking.patientName}</strong> · {booking.details?.hospital || 'ไม่ระบุโรงพยาบาล'} ·{' '}
                             <span className="dispatch-window-tag">{window.windowLabel}</span> · รับ {window.pickupClock} น.
@@ -332,9 +385,9 @@ export function VehicleTimelineView({
                       )
                     })}
                   </ul>
-                ) : (
-                  <p className="dispatch-timeline-empty-note">{isAllDays ? 'ไม่มีงานมอบหมายค้างอยู่ — รถว่างพร้อมใช้งาน' : 'ไม่มีงานมอบหมายในวันที่เลือก — รถว่างตลอดวัน (06:00–18:00 น.)'}</p>
-                )}
+                ) : isAllDays ? (
+                  <p className="dispatch-timeline-empty-note">ไม่มีงานมอบหมายค้างอยู่ — รถว่างพร้อมใช้งาน</p>
+                ) : null}
               </div>
             </article>
           )
