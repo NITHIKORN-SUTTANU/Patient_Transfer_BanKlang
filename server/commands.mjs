@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { transitionTrip } from '../src/domain/lifecycle.ts'
+import { APPROVAL_UNDO_SECONDS, transitionTrip } from '../src/domain/lifecycle.ts'
 import { check, fields, text, uuid } from './errors.mjs'
 import { bookingRow, enqueue, hydrateTrip, saveTrip } from './repository.mjs'
 import {validateCapacityEvidence} from './capacity-evidence.mjs'
@@ -7,7 +7,7 @@ import { pickupCoordinates } from './citizen-fields.mjs'
 import { requireChainedOrigin, requireHandoverTurnaround } from './readiness.mjs'
 
 const allowedCommands = {
-  APPROVE: ['pickup'], REJECT:['reason','rejectionKind','capacityCheckId'], START_TRIP:[], UNDO_START:['reason'], DEPART_ORIGIN:[], CONFIRM_PICKUP:[],
+  APPROVE: ['pickup'], UNDO_APPROVE:[], REJECT:['reason','rejectionKind','capacityCheckId'], START_TRIP:[], UNDO_START:['reason'], DEPART_ORIGIN:[], CONFIRM_PICKUP:[],
   DEPART_FOR_HOSPITAL:[], CONFIRM_HANDOVER:[], CANCEL:['reason'], FAILED_PICKUP:['reason'], REPORT_INCIDENT:['reason'],
   RESOLVE_INCIDENT:['reason'], ABORT:['reason','endedAt','location','disposition'], CONFIRM_READY:['reason'],
   CORRECT_MILESTONE:['target','reason','physicalStateConfirmed'],
@@ -97,11 +97,21 @@ export async function applyCommand(client,row,user,body,now,route) {
     await client.query('UPDATE patient_transfer.resource_holds SET ends_at=$2 WHERE booking_id=$1 AND ends_at IS NULL',[row.id,now])
   }
   await saveTrip(client,row,updated,user,body.eventId,now)
+  if(body.command.type==='UNDO_APPROVE') {
+    // Withdraw the held approval notice; only if delivery already began does the citizen get a correction.
+    const approval=trip.events[trip.events.length-1]
+    const {rowCount}=await client.query(`UPDATE patient_transfer.notifications SET status='WITHDRAWN',next_attempt_at=NULL
+      WHERE event_id=$1 AND status='PENDING' AND attempts=0 AND NOT delivery_in_flight`,[approval.id])
+    const {rows:[{total}]}=await client.query('SELECT count(*)::int AS total FROM patient_transfer.notifications WHERE event_id=$1',[approval.id])
+    if(rowCount===total) return bookingRow(client,row.id)
+  }
   if(body.command.type==='CONFIRM_HANDOVER') await client.query('UPDATE patient_transfer.schedules SET handover_at=$2 WHERE id=$1',[row.schedule_id,now])
   if(validatedCheck)await client.query('INSERT INTO patient_transfer.capacity_rejections(event_id,source_check_id,validated_check_id) VALUES($1,$2,$3)',[body.eventId,body.command.capacityCheckId,validatedCheck])
   const driverAudience=['REJECT','CANCEL','REPORT_INCIDENT','RESOLVE_INCIDENT','CONFIRM_HANDOVER','ABORT'].includes(body.command.type)
   const recipients=[{recipient:'citizen',recipientId:row.requester_id},...(row.driver_id&&driverAudience?[{recipient:'driver',recipientId:row.driver_id}]:[])]
-  await enqueue(client,row,recipients.map(recipient=>({...recipient,key:`${body.eventId}:${recipient.recipient}:${recipient.recipientId}`,event:`TRIP_${body.command.type}`})),body.eventId,now)
+  // Approval notices wait out the undo window so an undone approval is never announced.
+  const notBefore=body.command.type==='APPROVE'?new Date(Date.parse(now)+APPROVAL_UNDO_SECONDS*1000).toISOString():undefined
+  await enqueue(client,row,recipients.map(recipient=>({...recipient,notBefore,key:`${body.eventId}:${recipient.recipient}:${recipient.recipientId}`,event:`TRIP_${body.command.type}`})),body.eventId,now)
   return bookingRow(client,row.id)
 }
 

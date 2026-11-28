@@ -113,3 +113,16 @@ test('retry is idempotent but identifier reuse and old timestamps fail', () => {
   assert.throws(() => act(trip, { type: 'DEPART_ORIGIN' }, driver, 'retry-id'))
   assert.throws(() => transitionTrip(trip, { type: 'DEPART_ORIGIN' }, driver, 'old', '2026-11-11T00:00:00Z'))
 })
+
+test('FR-024 approval undo: same dispatcher, latest event, within 15 seconds', () => {
+  const approved = act(createProductionTrip('trip', citizen.id), { type: 'APPROVE' })
+  const undone = transitionTrip(approved, { type: 'UNDO_APPROVE' }, dispatcher, 'undo', '2026-11-12T01:00:15Z')
+  assert.equal(undone.status, 'REQUESTED')
+  assert.deepEqual(undone.events.map(event => event.command.type), ['APPROVE', 'UNDO_APPROVE'])
+  assert.throws(() => transitionTrip(approved, { type: 'UNDO_APPROVE' }, dispatcher, 'late', '2026-11-12T01:00:16Z'), /undo window/)
+  assert.throws(() => transitionTrip(approved, { type: 'UNDO_APPROVE' }, { id: 'other', role: 'dispatcher' }, 'other', at), /Approving dispatcher required/)
+  assert.throws(() => transitionTrip(approved, { type: 'UNDO_APPROVE' }, citizen, 'citizen', at))
+  const scheduled = act(approved, { type: 'CONFIRM_SCHEDULE' })
+  assert.throws(() => act(scheduled, { type: 'UNDO_APPROVE' }))
+  assert.equal(transitionTrip(undone, { type: 'APPROVE' }, dispatcher, 'again', '2026-11-12T01:00:20Z').status, 'APPROVED')
+})

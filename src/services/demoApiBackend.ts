@@ -1123,6 +1123,10 @@ export async function handleDemoApiRequest<T>(
         case 'APPROVE':
           booking.status = 'APPROVED'
           break
+        case 'UNDO_APPROVE':
+          if (booking.status !== 'APPROVED') throw new ApiError(409, undefined, 'conflict', 'Approval can no longer be undone')
+          booking.status = 'REQUESTED'
+          break
         case 'REJECT':
           booking.status = 'REJECTED'
           booking.rejectionReason = cmd.reason || 'ปฏิเสธคำขอ'

@@ -389,21 +389,47 @@ test('quick approval submits from the card without opening a pop-up', async ({ p
   await enterDispatcher(page)
   const card = page.locator(`#dispatch-queue tr[data-booking-id="${row.id}"]`)
   const quickApprove = card.getByRole('button', { name: 'อนุมัติทันที', exact: true })
-  // Quick approval waits for a 5-second undo window before sending anything.
   await quickApprove.click()
-  await expect(card.getByRole('status')).toContainText('จะอนุมัติใน')
-  expect(attempts).toBe(0)
-  await card.getByRole('button', { name: 'เลิกทำ', exact: true }).click()
-  await page.waitForTimeout(5500)
-  expect(attempts).toBe(0)
-  await quickApprove.click()
-  await expect(card.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว', { timeout: 10_000 })
+  await expect(card.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // Approval is sent immediately; the toast offers undo for 5 seconds, then the approval stands.
   await quickApprove.click()
-  await expect(page.getByRole('link', { name: 'จัดตารางสำหรับคำขอนี้ →' })).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(card).toHaveCount(0)
+  const undo = page.locator('.dispatch-undo-toast')
+  await expect(undo.getByRole('status')).toContainText('อนุมัติคำขอ')
+  await expect(undo.getByRole('button', { name: 'เลิกทำ', exact: true })).toBeFocused()
   expect(attempts).toBe(2)
+  await expect(card).toHaveCount(0)
+  await expect(undo).toHaveCount(0, { timeout: 8_000 })
+  await expect(page.getByRole('link', { name: 'จัดตารางสำหรับคำขอนี้ →' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(attempts).toBe(2)
+})
+
+test('quick approval can be undone from the toast with the approved revision', async ({ page }) => {
+  const row = requestRow()
+  const commands: { type: string; expectedRevision: number }[] = []
+  let status = 'REQUESTED'
+  let revision = row.revision
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [{ ...row, status, revision }] } })
+    const body = route.request().postDataJSON()
+    commands.push({ type: body.command.type, expectedRevision: body.expectedRevision })
+    status = body.command.type === 'APPROVE' ? 'APPROVED' : 'REQUESTED'
+    revision += 1
+    return route.fulfill({ json: { ...row, status, revision } })
+  })
+  await enterDispatcher(page)
+  const card = page.locator(`#dispatch-queue tr[data-booking-id="${row.id}"]`)
+  await card.getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  const undo = page.locator('.dispatch-undo-toast')
+  await expect(undo).toContainText('เลิกทำได้อีก')
+  await undo.getByRole('button', { name: 'เลิกทำ', exact: true }).click()
+  await expect(page.locator('.dispatch-notice').getByRole('status')).toContainText('เลิกทำการอนุมัติ')
+  await expect(undo).toHaveCount(0)
+  await expect(card).toBeVisible()
+  expect(commands).toEqual([{ type: 'APPROVE', expectedRevision: row.revision }, { type: 'UNDO_APPROVE', expectedRevision: row.revision + 1 }])
 })
 
 test('approval pop-up collects missing pickup coordinates before submitting once', async ({ page }) => {

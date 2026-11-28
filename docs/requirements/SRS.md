@@ -3,7 +3,7 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026; timeline revised 28 November 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
 **Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
@@ -171,7 +171,7 @@ Example: appointment 09:00, pickup-to-hospital travel 35 minutes, origin-to-pick
 | ID | Priority | Requirement | Acceptance tests |
 |---|---|---|---|
 | FR-023 | Must | Dispatchers shall view incoming requests, complete transport details and scheduling guidance. | TC-D01 |
-| FR-024 | Must | Dispatchers shall approve valid requests without a mandatory approval reason. | TC-D01 |
+| FR-024 | Must | Dispatchers shall approve valid requests without a mandatory approval reason. The approving dispatcher may undo their own approval within 15 seconds while the booking is unchanged since approval; it returns to REQUESTED, both events are retained in history, and the citizen approval notification is held for those 15 seconds and withdrawn if the approval is undone. | TC-D01 |
 | FR-025 | Must | Dispatchers shall change permitted vehicle/driver/schedule details only after fresh routing, availability and downstream checks. | TC-D03 |
 | FR-026 | Must | Every dispatcher modification shall store a nonblank reason, actor, timestamp and preserved previous history. | TC-D03, TC-P01 |
 | FR-027 | Must | Rejection shall require a persisted nonblank reason visible as appropriate to the requester. | TC-D01 |
@@ -690,7 +690,7 @@ Test evidence shall identify the requirement/test ID, build/version, date, envir
 | TC-C04 | FR-009–FR-010 | GPS refusal/timeout, manual pin, stale GPS race, service-boundary and inactive-village checks |
 | TC-C05 | FR-012, FR-014 | Unique reference/true status; own-only access and cancellation; Start Trip and reassignment cutoff remain enforced |
 | TC-C06 | FR-001–FR-005, FR-008, FR-011, FR-013 | Required/length/Unicode/phone/enum validation at client and server; rejected unknown assistance codes; saved-profile updates do not mutate bookings; current notice required for new intake while historical consent remains intact |
-| TC-D01 | FR-022–FR-024, FR-027–FR-030 | Queue, pending resource handling, approval without reason, justified rejection, conflict investigation, daily view and optional call evidence |
+| TC-D01 | FR-022–FR-024, FR-027–FR-030 | Queue, pending resource handling, approval without reason, own-approval undo within 15 s with withdrawn citizen notice (refused after 15 s, by another actor or after a later change), justified rejection, conflict investigation, daily view and optional call evidence |
 | TC-D02 | FR-008, FR-015–FR-018, FR-020 | Both verified routes, fixed buffer, separate waiting, correct origin, service hours, capabilities and complete windows |
 | TC-D03 | FR-017–FR-018, FR-025–FR-026, FR-031 | Earlier pickup, chained continuity, atomic detail/resource changes, failed-change preservation, fresh post-start handoff and old/new execution handling |
 | TC-D04 | FR-020–FR-021, FR-028 | Vehicle and driver independent conflicts, adjacent intervals, proposals not reserving and concurrent commits with zero collisions |

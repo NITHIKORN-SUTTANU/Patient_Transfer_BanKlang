@@ -22,9 +22,12 @@ export interface ServiceCalendar {
   closesAt: '16:00'
   closureDates: string[]
 }
+/** FR-024: the approving dispatcher may undo their own approval within this window. */
+export const APPROVAL_UNDO_SECONDS = 15
 export type TripCommand =
   | { type: 'REVISE_DESTINATION'; hospitalId: string; reason: string }
   | { type: 'APPROVE'; pickup?: { latitude: number; longitude: number } }
+  | { type: 'UNDO_APPROVE' }
   | { type: 'CONFIRM_SCHEDULE' }
   | { type: 'ASSIGN'; vehicleId: string; driverId: string }
   | { type: 'MODIFY_ASSIGNMENT'; vehicleId: string; driverId: string; reason: string; arrangement?: { locationId: string; confirmedAt: string; note: string } }
@@ -117,6 +120,14 @@ export function transitionTrip(
       break
     case 'APPROVE':
       dispatcher(); from('REQUESTED'); next.status = 'APPROVED'; break
+    case 'UNDO_APPROVE': {
+      // FR-024: only the approving dispatcher, only while nothing else has happened since approval.
+      dispatcher(); from('APPROVED')
+      const last = trip.events[trip.events.length - 1]
+      requireRule(last?.command.type === 'APPROVE' && last.actor.id === actor.id, 'Approving dispatcher required to undo the latest approval')
+      requireRule(Date.parse(at) - Date.parse(last.at) <= APPROVAL_UNDO_SECONDS * 1000, 'Approval undo window has ended; undo no longer permitted')
+      next.status = 'REQUESTED'; break
+    }
     case 'CONFIRM_SCHEDULE':
       dispatcher(); from('APPROVED', 'SCHEDULED'); next.status = 'SCHEDULED'; break
     case 'ASSIGN':

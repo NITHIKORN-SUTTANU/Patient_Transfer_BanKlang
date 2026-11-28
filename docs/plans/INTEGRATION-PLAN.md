@@ -4,7 +4,19 @@
 
 - **Dispatcher UX review fixes (29 November 2026):** a heuristic review (Nielsen, hierarchy, Fitts/Hick, accessibility) found 13 issues; the top five are fixed:
   1. **Live status:** every dispatcher screen shows **อัปเดตล่าสุด HH:MM น.** next to reload. The 25-second auto-refresh now also runs while the trip view is open; decision dialogs still pause it. A failed background refresh keeps the last data on screen with the error, and only 401/403/404 clear it (`useDispatcherData`). The tracking caption says it updates automatically.
-  2. **Quick approval undo:** **อนุมัติทันที** starts a 5-second window (**จะอนุมัติใน N วินาที** + **เลิกทำ**) before sending APPROVE, because the server has no un-approve transition. Leaving the page cancels it, so nothing is approved. Other quick approvals are disabled during the window. Toasts moved to bottom-right so they no longer cover the view switch.
+  2. **Approval undo (FR-024, SRS EN/TH updated 29 November 2026):** **อนุมัติทันที** approves immediately. A dark bottom-right toast shows **อนุมัติคำขอ … แล้ว**, **เลิกทำได้อีก N วินาที**, a countdown bar and **เลิกทำ**, which receives focus. The toast closes after 5 seconds and becomes the usual **จัดตารางสำหรับคำขอนี้ →** notice. Toasts sit bottom-right so they no longer cover the view switch.
+     - **Server:** new `UNDO_APPROVE` command. The domain rule (`APPROVAL_UNDO_SECONDS = 15`) accepts it only for the approving dispatcher, only when APPROVE is the latest event, and only within 15 seconds. It returns the booking to REQUESTED and keeps both events.
+     - **Notifications:** the citizen APPROVE notification is queued with `next_attempt_at = approval + 15 s`. Undo marks it `WITHDRAWN`; only if delivery already began does the citizen get `TRIP_UNDO_APPROVE`.
+     - **Report:** the monthly report no longer counts undone approvals.
+     - **Migration 022** `022_approval_undo` extends the command and notification-status checks; `tests/database.test.mjs` lists it.
+     - **Demo backend:** supports the command.
+     - **Verification:** domain tests (32) passed, including the new undo cases (window, other actor, later change, re-approve), plus 12 intercepted `dispatcher-api` tests including the undo flow; demo mode checked approve → undo end to end.
+     - **Real PostgreSQL (temporary local `postgis/postgis:17-3.5` container on port 54339; the development database was not touched):**
+       - `test:database`: 30/30 passed, including migration 022 up/down.
+       - `test:api`: 20/20 passed. This includes a new FR-024 test covering the 15-second hold, citizen 403, withdrawn notice, both events, the 409 after 15 seconds, and the correction notice when delivery had started.
+       - Notifications integration: 7 passed. Reports and monthly integration: 5 passed. Citizen-cutoff integration: 3 passed.
+       - Collision integration: 4 failures, all expecting the old **งานที่เลือก · ref** heading that commit `88cc6fe` replaced; this is not caused by the undo work.
+       - Next: repair those collision assertions.
   3. **Urgency:** queue rows and scheduling cards show **นัดวันนี้ / นัดพรุ่งนี้** (amber), **อีก 2 วัน**, **อีก N วัน**, or **เลยวันนัดแล้ว** (red), by Bangkok date.
   4. **Wording and disabled reason:** the schedule button is now **คำนวณเวลาเดินทาง** (was an ambiguous ตรวจสอบ). When disabled, a hint linked by `aria-describedby` says why (choose vehicle/driver/origin, waiting minutes, reason, handoff). Tests and the citizen-journey helper were renamed.
   5. **Tracking rows:** plate numbers no longer split; status badges stay on one line; compact step dots get **ตอนนี้: … / ถัดไป: …**.

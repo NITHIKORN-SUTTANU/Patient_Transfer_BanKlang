@@ -187,7 +187,7 @@ export async function enqueue(client,row,notices,eventId,now) {
   for(const [recipient,notice] of recipients) {
     check(['citizen','driver'].includes(notice.recipient),422,'Supported notification audience required')
     await client.query(`INSERT INTO patient_transfer.notifications(booking_id,recipient_id,event_id,deduplication_key,template_key,next_attempt_at,message_data)
-      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[row.id,recipient,eventId,`${eventId??`request:${row.id}`}:recipient:${recipient}`,notice.event,now,messageSnapshot(current,notice.event,notice.recipient,now,notice.meaning)])
+      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[row.id,recipient,eventId,`${eventId??`request:${row.id}`}:recipient:${recipient}`,notice.event,notice.notBefore??now,messageSnapshot(current,notice.event,notice.recipient,now,notice.meaning)])
   }
   await client.query(`INSERT INTO patient_transfer.dispatcher_alerts(booking_id,event_id,deduplication_key,message_data,created_at)
     VALUES($1,$2,$3,$4,$5) ON CONFLICT(deduplication_key) DO NOTHING`,[row.id,eventId,`${eventId??`request:${row.id}`}:dispatcher`,messageSnapshot(current,notices[0].event,'dispatcher',now),now])

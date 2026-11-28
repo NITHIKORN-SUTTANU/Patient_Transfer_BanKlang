@@ -7,6 +7,7 @@ const names={
  SCHEDULE_CONFIRMED:'ยืนยันตารางเสนอแล้ว (SCHEDULED) ยังไม่มอบหมายรถหรือคนขับ',
  DESTINATION_CHANGED:'ปรับโรงพยาบาลปลายทางระหว่างเดินทางแล้ว',
  TRIP_APPROVE:'อนุมัติคำขอแล้ว รอจัดตารางและมอบหมาย',
+ TRIP_UNDO_APPROVE:'แก้ไขสถานะ: คำขอกลับไปรอเจ้าหน้าที่ตรวจสอบ (REQUESTED)',
  TRIP_REJECT:'ไม่อนุมัติคำขอ (REJECTED) เปิดดูเหตุผลในระบบ',
  TRIP_CANCEL:'ยกเลิกคำขอแล้ว (CANCELLED) เปิดดูรายละเอียดในระบบ',
  TRIP_FAILED_PICKUP:'รับผู้ป่วยไม่สำเร็จ ยกเลิกการรับ (CANCELLED) รถและคนขับยังต้องยืนยันความพร้อม',

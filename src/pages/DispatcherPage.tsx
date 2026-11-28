@@ -41,7 +41,8 @@ const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานร
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
 const dispatchStatus = (booking: Booking) => statusLabels[booking.apiStatus || ''] || booking.apiStatus || 'ไม่ทราบสถานะ'
 const AUTO_REFRESH_MS = 25_000
-const QUICK_APPROVE_UNDO_MS = 5_000
+// The toast offers undo for 5 s; the server accepts undo for 15 s (FR-024), leaving room for slow networks.
+const APPROVAL_UNDO_TOAST_MS = 5_000
 const DASHBOARD_VIEW_KEY = 'dispatcher.dashboardView'
 // After final assignment a booking is a trip: it is tracked and operated from one dialog.
 const isTripBooking = (booking: Booking) => !['REQUESTED', 'APPROVED', 'SCHEDULED', 'REJECTED'].includes(booking.apiStatus || '')
@@ -172,8 +173,9 @@ export function DispatcherPage() {
   const [notice, setNotice] = useState<{ message: string; assignmentId?: string } | null>(null)
   const [error, setError] = useState('')
   const [quickApprovalError, setQuickApprovalError] = useState<{ bookingId: string; message: string } | null>(null)
-  const [pendingApproval, setPendingApproval] = useState<{ booking: Booking; endsAt: number } | null>(null)
-  const [, setUndoTick] = useState(0)
+  const [undoableApproval, setUndoableApproval] = useState<{ booking: Booking; endsAt: number } | null>(null)
+  const [undoSecondsLeft, setUndoSecondsLeft] = useState(0)
+  const [undoing, setUndoing] = useState(false)
   const [reason, setReason] = useState('')
   const [verifiedLatitude, setVerifiedLatitude] = useState('')
   const [verifiedLongitude, setVerifiedLongitude] = useState('')
@@ -343,13 +345,17 @@ export function DispatcherPage() {
     submitting.current = true; setBusy(true); setError('')
     if (!inDialog) setQuickApprovalError(null)
     try {
-      await bookingCommand(booking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(),rejectionKind,...(rejectionKind==='capacity'?{capacityCheckId}:{}) })
+      const result = await bookingCommand(booking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(),rejectionKind,...(rejectionKind==='capacity'?{capacityCheckId}:{}) }) as { revision?: number } | undefined
       submitting.current = false
       if (inDialog) closeModal()
       remote.reload()
-      setNotice(decision === 'approved'
-        ? { message: `อนุมัติคำขอ ${booking.reference ?? booking.id} แล้ว`, assignmentId: booking.id }
-        : { message: `ปฏิเสธคำขอ ${booking.reference ?? booking.id} แล้ว` })
+      if (decision === 'approved') {
+        // Approved now; the toast lets the same dispatcher take it back for a few seconds.
+        setNotice(null)
+        setUndoSecondsLeft(APPROVAL_UNDO_TOAST_MS / 1000)
+        setUndoableApproval({ booking: { ...booking, revision: result?.revision ?? (booking.revision ?? 0) + 1 }, endsAt: Date.now() + APPROVAL_UNDO_TOAST_MS })
+        requestAnimationFrame(() => undoButton.current?.focus())
+      } else setNotice({ message: `ปฏิเสธคำขอ ${booking.reference ?? booking.id} แล้ว` })
     }
     catch (e) {
       const message = dispatcherError(e)
@@ -359,21 +365,32 @@ export function DispatcherPage() {
     }
     finally { submitting.current = false; setBusy(false) }
   }
-  const decideRef = useRef(decide)
-  useEffect(() => { decideRef.current = decide })
+  const undoButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (!pendingApproval) return
-    // Nothing is sent until the undo window ends; leaving the page cancels the approval.
-    const tick = window.setInterval(() => setUndoTick(t => t + 1), 250)
-    const commit = window.setTimeout(() => {
-      setPendingApproval(null)
-      void decideRef.current('approved', pendingApproval.booking, true)
-    }, Math.max(0, pendingApproval.endsAt - Date.now()))
-    return () => { window.clearInterval(tick); window.clearTimeout(commit) }
-  }, [pendingApproval])
-  function startQuickApproval(booking: Booking) {
-    setQuickApprovalError(null)
-    setPendingApproval({ booking, endsAt: Date.now() + QUICK_APPROVE_UNDO_MS })
+    if (!undoableApproval || undoing) return
+    const tick = window.setInterval(() => setUndoSecondsLeft(Math.max(1, Math.ceil((undoableApproval.endsAt - Date.now()) / 1000))), 250)
+    // When the window closes the approval simply stands; keep the usual next-step notice.
+    const close = window.setTimeout(() => {
+      setUndoableApproval(null)
+      setNotice({ message: `อนุมัติคำขอ ${undoableApproval.booking.reference ?? undoableApproval.booking.id} แล้ว`, assignmentId: undoableApproval.booking.id })
+    }, Math.max(0, undoableApproval.endsAt - Date.now()))
+    return () => { window.clearInterval(tick); window.clearTimeout(close) }
+  }, [undoableApproval, undoing])
+  async function undoApproval() {
+    if (!undoableApproval || undoing) return
+    const { booking } = undoableApproval
+    const ref = booking.reference ?? booking.id
+    setUndoing(true)
+    try {
+      await bookingCommand(booking, { type: 'UNDO_APPROVE' })
+      setNotice({ message: `เลิกทำการอนุมัติ ${ref} แล้ว คำขอกลับไปรอตรวจสอบ` })
+    } catch (e) {
+      setNotice({ message: `เลิกทำการอนุมัติ ${ref} ไม่ได้: ${dispatcherError(e)}`, assignmentId: booking.id })
+    } finally {
+      setUndoableApproval(null)
+      setUndoing(false)
+      remote.reload()
+    }
   }
   useEffect(() => {
     if (screen !== 'dashboard' || dashboardView !== 'board') return
@@ -655,7 +672,17 @@ export function DispatcherPage() {
           </DispatchButton>
         </div>
       </header>
-      {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{notice && <div className="dispatch-notice"><div><p role="status">{notice.message}</p>{notice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(notice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
+      {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">
+        {undoableApproval && <div className="dispatch-notice dispatch-undo-toast">
+          <div>
+            <p role="status">อนุมัติคำขอ {undoableApproval.booking.reference ?? undoableApproval.booking.id} · {undoableApproval.booking.patientName} แล้ว</p>
+            <span className="dispatch-undo-caption">{undoing ? 'กำลังเลิกทำ…' : `เลิกทำได้อีก ${undoSecondsLeft} วินาที`}</span>
+            <span className="dispatch-undo-progress" aria-hidden="true"><i style={{ animationDuration: `${APPROVAL_UNDO_TOAST_MS}ms` }} /></span>
+          </div>
+          <button ref={undoButton} type="button" className="dispatch-undo-button" disabled={undoing} onClick={() => void undoApproval()}>เลิกทำ</button>
+        </div>}
+        {notice && <div className="dispatch-notice"><div><p role="status">{notice.message}</p>{notice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(notice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
+      </div>}
 
       {remote.data && remote.hasMore && <div className="dispatch-dialog-actions"><p>จำนวนและตัวกรองครอบคลุมเฉพาะรายการที่โหลดแล้ว</p><DispatchButton secondary disabled={remote.loading || busy} onClick={remote.loadMore}>โหลดรายการเพิ่มเติม</DispatchButton></div>}
 
@@ -739,18 +766,15 @@ export function DispatcherPage() {
                         {decision && <span className={pickupNeedsVerification || row?.scheduleReviewRequired ? 'dispatch-dashboard-blocker' : 'dispatch-dashboard-secondary'}>{decision}</span>}
                         {proposal && !reviewing && <time className="dispatch-dashboard-secondary" dateTime={proposal.pickupAt}>เวลารับตามแผน {dispatchDate(proposal.pickupAt)} · {dispatchTime(proposal.pickupAt)} น.</time>}
                       </div>}
-                      {pendingApproval?.booking.id === b.id ? <div className="dispatch-dashboard-action-buttons dispatch-quick-approve-pending">
-                        <p role="status">จะอนุมัติใน {Math.max(1, Math.ceil((pendingApproval.endsAt - Date.now()) / 1000))} วินาที</p>
-                        <DispatchButton secondary onClick={() => setPendingApproval(null)}>เลิกทำ</DispatchButton>
-                      </div> : <div className="dispatch-dashboard-action-buttons">
+                      <div className="dispatch-dashboard-action-buttons">
                         <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ตรวจสอบ →</DispatchButton>
                         {reviewing
-                          ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || Boolean(pendingApproval)} onClick={() => {
+                          ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || undoing} onClick={() => {
                             if (pickupNeedsVerification) openDetails(b)
-                            else startQuickApproval(b)
+                            else void decide('approved', b, true)
                           }}>อนุมัติทันที</DispatchButton>
                           : <DispatchButton className={primaryClass} onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
-                      </div>}
+                      </div>
                       {reviewing && quickApprovalError?.bookingId === b.id && <p className="dispatch-dashboard-blocker" role="alert">{quickApprovalError.message}</p>}
                     </div>
                   </td>

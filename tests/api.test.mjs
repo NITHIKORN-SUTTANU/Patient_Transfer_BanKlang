@@ -319,6 +319,33 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal(unchanged.status,'APPROVED')
       assert.equal(unchanged.revision,booking.revision)
     })
+    await t.test('FR-024 approval undo withdraws the held citizen notice and enforces actor and window',async()=>{
+      const later=seconds=>new Date(Date.parse(now)+seconds*1000).toISOString()
+      const notices=async id=>(await pool.query("SELECT template_key,status,next_attempt_at FROM patient_transfer.notifications WHERE booking_id=$1 AND template_key LIKE 'TRIP_%' ORDER BY created_at,template_key",[id])).rows
+      let booking=await intake('16')
+      const approved=await command(booking,'APPROVE')
+      let held=await notices(booking.id)
+      assert.deepEqual(held.map(row=>[row.template_key,row.status]),[['TRIP_APPROVE','PENDING']])
+      assert.equal(held[0].next_attempt_at.toISOString(),later(15))
+      await command(approved,'UNDO_APPROVE',{},'citizen',403)
+      now=later(10)
+      const undone=await command(approved,'UNDO_APPROVE')
+      assert.equal(undone.status,'REQUESTED')
+      assert.deepEqual((await notices(booking.id)).map(row=>[row.template_key,row.status,row.next_attempt_at]),[['TRIP_APPROVE','WITHDRAWN',null]])
+      const events=(await pool.query('SELECT command FROM patient_transfer.trip_events WHERE booking_id=$1 ORDER BY sequence',[booking.id])).rows.map(row=>row.command)
+      assert.deepEqual(events,['APPROVE','UNDO_APPROVE'])
+      // After 15 seconds the approval stands.
+      const again=await command(undone,'APPROVE')
+      now=later(16)
+      await command(again,'UNDO_APPROVE',{},'officer',409)
+      // If the notice was already being delivered, the citizen gets a correction instead of silence.
+      booking=await intake('17')
+      const delivered=await command(booking,'APPROVE')
+      await pool.query("UPDATE patient_transfer.notifications SET status='SENT',attempts=1,sent_at=$2 WHERE booking_id=$1 AND template_key='TRIP_APPROVE'",[booking.id,now])
+      now=later(5)
+      await command(delivered,'UNDO_APPROVE')
+      assert.deepEqual((await notices(booking.id)).map(row=>[row.template_key,row.status]),[['TRIP_APPROVE','SENT'],['TRIP_UNDO_APPROVE','PENDING']])
+    })
     await t.test('waiting modification, breakdown and ABORTED persist history and holds',async()=>{
       let booking=await assigned('15')
       const master=(await request('/catalog','admin')).vehicles.find(row=>row.id===ids.vehicle)

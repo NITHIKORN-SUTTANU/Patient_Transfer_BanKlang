@@ -20,7 +20,8 @@ export async function monthlyReport(client,user,month,asOf) {
  const {rows:[data]}=await client.query(`WITH cohort AS (
   SELECT b.village_id,b.mobility,
    CASE WHEN b.status='CANCELLED' THEN CASE WHEN EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='FAILED_PICKUP' AND e.recorded_at<=$2) THEN 'failed_pickup' ELSE 'other_cancelled' END ELSE lower(b.status::text) END AS outcome,
-   EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='APPROVE' AND e.recorded_at<=$2) AS approved,
+   EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='APPROVE' AND e.recorded_at<=$2
+     AND NOT EXISTS(SELECT 1 FROM patient_transfer.trip_events u WHERE u.booking_id=b.id AND u.command='UNDO_APPROVE' AND u.sequence>e.sequence AND u.recorded_at<=$2)) AS approved,
    coalesce(leg.hospital_id,b.hospital_id) AS hospital_id,coalesce(leg.hospital_name,b.hospital_name_snapshot,'ไม่ทราบชื่อที่บันทึก') AS hospital_name,
    s.vehicle_id,s.driver_id,s.vehicle_name_snapshot,s.vehicle_plate_snapshot,s.driver_name_snapshot
   FROM patient_transfer.bookings b
