@@ -9,6 +9,7 @@ import {
 } from '../domain/capacity'
 import { statusLabels } from '../services/dispatcherApi'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
+import { DateFilterButton } from './DateFilterButton'
 import { ServiceSymbol } from './ServiceSymbol'
 
 type PinTone = 'pending' | 'approved' | 'active' | 'completed' | 'closed'
@@ -299,15 +300,7 @@ export function DailyDispatchMapView({
         </div>
 
         <div className="dispatch-map-controls-locked">
-          <label className="dispatch-date-filter dispatch-map-date-control">
-            <span>{isAllDays ? 'ทุกวัน · เลือกวัน' : 'วันที่บนแผนที่'}</span>
-            <input
-              type="date"
-              aria-label="วันที่แสดงแผนที่รายวัน"
-              value={effectiveDate}
-              onChange={e => changeDate(e.target.value ? e.target.value : 'ALL')}
-            />
-          </label>
+          <DateFilterButton value={effectiveDate} label="วันที่แสดงแผนที่รายวัน" placeholder="ทุกวัน · เลือกวัน" onChange={value => changeDate(value || 'ALL')} />
           <div className="dispatch-timeline-date-chips dispatch-map-status-chips" role="group" aria-label="กรองสถานะบนแผนที่">
             <button
               type="button"

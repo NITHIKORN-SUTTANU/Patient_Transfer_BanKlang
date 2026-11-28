@@ -11,6 +11,7 @@ import {
 } from '../domain/capacity'
 import type { Catalog } from '../services/dispatcherApi'
 import { dispatchDate } from '../services/dispatch'
+import { DateFilterButton } from './DateFilterButton'
 import { ServiceSymbol } from './ServiceSymbol'
 
 const DAY_START_MIN = 6 * 60 // 06:00
@@ -220,15 +221,7 @@ export function VehicleTimelineView({
           </p>
         </div>
         <div className="dispatch-timeline-controls">
-          <label className="dispatch-date-filter">
-            <span>{isAllDays ? 'ทุกวัน · เลือกวัน' : 'วันที่ดูไทม์ไลน์'}</span>
-            <input
-              type="date"
-              aria-label="วันที่ดูไทม์ไลน์รถ"
-              value={selectedDate}
-              onChange={e => setDateSelection(e.target.value ? e.target.value : 'ALL')}
-            />
-          </label>
+          <DateFilterButton value={selectedDate} label="วันที่ดูไทม์ไลน์รถ" placeholder="ทุกวัน · เลือกวัน" onChange={value => setDateSelection(value || 'ALL')} />
           <div className="dispatch-timeline-date-chips" role="group" aria-label="วันที่มีงาน">
             <button
               type="button"

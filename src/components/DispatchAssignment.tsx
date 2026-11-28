@@ -4,6 +4,10 @@ import type { Booking, DemoSchedule, DemoState } from '../data/seed'
 import { assignBooking, checkAssignment, DEFAULT_DEMO_TRAVEL, dispatchDate, dispatchTime, estimateParkingTravel, makeDemoSchedule } from '../services/dispatch'
 import { DispatchButton, DispatchModal, ResourcePicker } from './DispatcherUI'
 
+function readyCaption(schedule: DemoSchedule) {
+  const minutes = Math.round((Date.parse(schedule.endsAt) - Date.parse(schedule.arrivalAt)) / 60000)
+  return minutes > 0 ? `หลังถึง รพ. ${minutes} นาที` : 'เมื่อถึงโรงพยาบาล'
+}
 export function ScheduleSummary({ booking, schedule, showAppointment = true }: { booking: Booking; schedule: DemoSchedule; showAppointment?: boolean }) {
   return <div className="dispatch-schedule-summary">
     {showAppointment && <><p>เวลานัดหมาย · {dispatchDate(booking.appointmentAt)}</p><strong>{dispatchTime(booking.appointmentAt)} น.</strong></>}
@@ -11,6 +15,7 @@ export function ScheduleSummary({ booking, schedule, showAppointment = true }: {
       <li><span>ออกศูนย์</span><strong>{dispatchTime(schedule.departureAt)}</strong><small>{dispatchDate(schedule.departureAt)}</small></li>
       <li><span>รับผู้ป่วย</span><strong>{dispatchTime(schedule.pickupAt)}</strong><small>{dispatchDate(schedule.pickupAt)}</small></li>
       <li><span>ถึงโรงพยาบาล</span><strong>{dispatchTime(schedule.arrivalAt)}</strong><small>{dispatchDate(schedule.arrivalAt)}</small></li>
+      {schedule.endsAt && <li className="is-ready"><span>พร้อมรับงานต่อ</span><strong>{dispatchTime(schedule.endsAt)}</strong><small>{readyCaption(schedule)}</small></li>}
     </ol>
     <b>ถึงโรงพยาบาลก่อนนัด 20 นาที</b>
   </div>

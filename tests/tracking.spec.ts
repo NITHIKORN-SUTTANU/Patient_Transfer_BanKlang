@@ -56,10 +56,10 @@ test('tracking opens on all jobs, prioritizes Bangkok today, and filters dates',
     return `rgb(${parseInt(value.slice(0, 2), 16)}, ${parseInt(value.slice(2, 4), 16)}, ${parseInt(value.slice(4, 6), 16)})`
   }))
   await expect(page.getByRole('button', { name: 'ทั้งหมด', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('group', { name: 'ช่วงเวลาของงานรับส่ง' }).getByRole('button')).toHaveCount(2)
+  await expect(page.getByRole('group', { name: 'ช่วงเวลาของงานรับส่ง' }).getByRole('button')).toHaveCount(3)
   await expect(page.locator('.dispatch-tracking-day')).toHaveCount(0)
-  await expect(page.locator('.dispatch-tracking-metrics article').first()).toContainText('4 พ.ย. 2569')
-  await expect(ids).toHaveText(['activePatient active', 'waiting-earlyPatient waiting-early', 'waiting-latePatient waiting-late', 'donePatient done', 'pastPatient past', 'futurePatient future'])
+  await expect(page.locator('.dispatch-tracking-card').first()).toContainText('4 พ.ย. 2569')
+  await expect(ids).toHaveText(['Patient activeactive', 'Patient waiting-earlywaiting-early', 'Patient waiting-latewaiting-late', 'Patient donedone', 'Patient pastpast', 'Patient futurefuture'])
   await expect(page.getByRole('row').filter({ hasText: 'waiting-early' }).locator('.dispatch-status-badge')).toContainText('รอเริ่มเดินทาง')
   await expect(page.getByRole('row').filter({ hasText: 'Patient done' }).locator('.dispatch-status-badge')).toContainText('ส่งถึงโรงพยาบาลแล้ว')
   for (const [stage, label] of [
@@ -78,7 +78,7 @@ test('tracking opens on all jobs, prioritizes Bangkok today, and filters dates',
     await expect(active.locator('.dispatch-status-badge')).toContainText(label)
   }
   await page.getByLabel('วันรับผู้ป่วย', { exact: true }).fill('2026-11-03')
-  await expect(ids).toHaveText(['pastPatient past'])
+  await expect(ids).toHaveText(['Patient pastpast'])
   await page.getByRole('button', { name: 'วันนี้', exact: true }).click()
   await expect(ids).toHaveCount(4)
   for (const width of [1440, 768, 390, 320]) {
