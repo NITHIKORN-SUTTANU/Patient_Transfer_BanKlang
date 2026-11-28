@@ -821,3 +821,23 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-trip-caption { display: block; margin-top: 4px; color: #52685f; font-size: 13px; text-align: center; white-space: nowrap; }
 .dispatch-urgency { display: flex; }
 .dispatch-monitoring .dispatch-status-stack .dispatch-status-badge { width: max-content; min-width: 100%; max-width: none; }
+
+/* --- UX review, remaining items --- */
+/* Queues: fade the bottom edge while more rows are hidden below */
+.dispatch-dashboard-queue .service-table-wrap.has-more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
+/* Queues: one filled primary action (soonest row); the rest are tonal */
+.dispatch-dashboard-action-buttons .dispatch-button-tonal:not(:disabled) { background: #e3f1ec; color: var(--color-primary); border: 1px solid #bcd9cf; box-shadow: none; }
+.dispatch-dashboard-action-buttons .dispatch-button-tonal:not(:disabled):hover { background: #d3e9e1; border-color: var(--color-primary); }
+/* Fleet cards: five across on wide screens */
+.dispatch-fleet-matrix { grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr)); }
+/* Fleet job link: at least 32px tall */
+.dispatch-fleet-trip-link { min-height: 32px; padding: 4px 8px; margin: -4px 0 -4px -8px; }
+/* Sidebar: distinct badge for "waiting assignment", labels on one line */
+.nav-badge-count.info { background: #e0ecfb; color: #1e3a8a; border: 1px solid #93b4e6; }
+.dispatch-sidebar nav a { padding-left: 10px; padding-right: 10px; gap: 10px; }
+.dispatch-sidebar nav a > span { white-space: nowrap; font-size: 15px; }
+/* Tracking exports look like the reload button */
+.dispatch-tracking-exports { gap: 8px; }
+.dispatch-tracking-exports .dispatch-report-link { min-height: 44px; padding: 8px 14px; border: 1px solid #bccfc8; border-radius: 10px; background: white; color: var(--color-primary); text-decoration: none; }
+.dispatch-tracking-exports .dispatch-report-link:hover { background: var(--color-accent); border-color: var(--color-primary); }
+.dispatch-tracking-exports .dispatch-report-link:focus-visible { outline: 3px solid #276ac0; outline-offset: 2px; }

@@ -375,6 +375,15 @@ export function DispatcherPage() {
     setQuickApprovalError(null)
     setPendingApproval({ booking, endsAt: Date.now() + QUICK_APPROVE_UNDO_MS })
   }
+  useEffect(() => {
+    if (screen !== 'dashboard' || dashboardView !== 'board') return
+    const wraps = [...document.querySelectorAll<HTMLElement>('.dispatch-dashboard-queue .service-table-wrap')]
+    const update = (el: HTMLElement) => el.classList.toggle('has-more-below', el.scrollHeight - el.scrollTop - el.clientHeight > 4)
+    const handlers = wraps.map(el => { const onScroll = () => update(el); update(el); el.addEventListener('scroll', onScroll, { passive: true }); return onScroll })
+    const resize = new ResizeObserver(() => wraps.forEach(update))
+    wraps.forEach(el => resize.observe(el))
+    return () => { resize.disconnect(); wraps.forEach((el, i) => el.removeEventListener('scroll', handlers[i])) }
+  }, [screen, dashboardView, queue.length, waiting.length, queuePage, waitingPage, remote.data])
   const effectiveTrackingScope = (trackingScope === 'incidents' && activeIncidentBookings.length === 0) || (trackingScope === 'active' && inProgressTripsCount === 0) ? 'all' : trackingScope
   const monitoring = assigned.filter(b => {
     const needle = search.trim().toLocaleLowerCase()
@@ -501,7 +510,7 @@ export function DispatcherPage() {
       return queue.length > 0 ? <i className="nav-badge-count amber" aria-hidden="true">{queue.length > 99 ? '99+' : queue.length}</i> : null
     }
     if (path.endsWith('assignment')) {
-      return waiting.length > 0 ? <i className="nav-badge-count amber" aria-hidden="true">{waiting.length > 99 ? '99+' : waiting.length}</i> : null
+      return waiting.length > 0 ? <i className="nav-badge-count info" aria-hidden="true">{waiting.length > 99 ? '99+' : waiting.length}</i> : null
     }
     if (path.endsWith('tracking')) {
       if (sidebarIncidentCount > 0) {
@@ -591,11 +600,7 @@ export function DispatcherPage() {
                     </button>
                     {unit.freeClock ? ` · พร้อมตามแผน ${unit.freeClock} น.` : ''}
                   </p>
-                ) : unit.statusKind === 'free' && (
-                  <p className="dispatch-fleet-unit-meta">
-                    ไม่มีงานที่จัดไว้วันนี้
-                  </p>
-                )}
+                ) : null}
               </article>
             ))}
           </div>
@@ -704,7 +709,8 @@ export function DispatcherPage() {
             <header><h2 id={panel.titleId} tabIndex={-1}>{panel.title}</h2><span className="dispatch-queue-count">{panel.jobs.length} รายการ</span></header>
             <p>{panel.description}</p>
             <ServiceTable headings={['ผู้ป่วย / หมู่บ้าน', 'เวลานัด / โรงพยาบาล', 'การช่วยเหลือ', panel.status === 'pending' ? 'สิ่งที่ต้องตรวจสอบ' : 'ความพร้อมจัดรถ']} label={panel.title}>
-              {panel.pagedJobs.length ? panel.pagedJobs.map(b => {
+              {panel.pagedJobs.length ? panel.pagedJobs.map((b, rowIndex) => {
+                const primaryClass = rowIndex > 0 || panel.page > 1 ? 'dispatch-button-tonal' : undefined
                 const row = queueRowsById.get(b.id)
                 const village = row?.villageId ? queueVillagesById.get(row.villageId) : undefined
                 const pickupNeedsVerification = row?.latitude == null || row.longitude == null
@@ -739,11 +745,11 @@ export function DispatcherPage() {
                       </div> : <div className="dispatch-dashboard-action-buttons">
                         <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ตรวจสอบ →</DispatchButton>
                         {reviewing
-                          ? <DispatchButton disabled={busy || remote.loading || Boolean(pendingApproval)} onClick={() => {
+                          ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || Boolean(pendingApproval)} onClick={() => {
                             if (pickupNeedsVerification) openDetails(b)
                             else startQuickApproval(b)
                           }}>อนุมัติทันที</DispatchButton>
-                          : <DispatchButton onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
+                          : <DispatchButton className={primaryClass} onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
                       </div>}
                       {reviewing && quickApprovalError?.bookingId === b.id && <p className="dispatch-dashboard-blocker" role="alert">{quickApprovalError.message}</p>}
                     </div>

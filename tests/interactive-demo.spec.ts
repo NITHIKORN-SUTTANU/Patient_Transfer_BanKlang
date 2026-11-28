@@ -604,7 +604,7 @@ test('Master operational visibility: Live Fleet Matrix, upfront dropdown readine
   // Dispatcher sidebar pending & awaiting-assignment amber badges (aria-hidden keeps accessible names exact)
   const dispSidebar = page.locator('#dispatcher-sidebar')
   await expect(dispSidebar.getByRole('link', { name: 'แดชบอร์ดงานรับส่ง', exact: true }).locator('.nav-badge-count.amber')).toHaveAttribute('aria-hidden', 'true')
-  await expect(dispSidebar.getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).locator('.nav-badge-count.amber')).toHaveAttribute('aria-hidden', 'true')
+  await expect(dispSidebar.getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).locator('.nav-badge-count.info')).toHaveAttribute('aria-hidden', 'true')
 
   // Upfront dropdown readiness on /dispatcher/assignment (BK-DEMO-1002 needs stretcher)
   await dispSidebar.getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).click()

@@ -9,7 +9,19 @@
   4. **Wording and disabled reason:** the schedule button is now **คำนวณเวลาเดินทาง** (was an ambiguous ตรวจสอบ). When disabled, a hint linked by `aria-describedby` says why (choose vehicle/driver/origin, waiting minutes, reason, handoff). Tests and the citizen-journey helper were renamed.
   5. **Tracking rows:** plate numbers no longer split; status badges stay on one line; compact step dots get **ตอนนี้: … / ถัดไป: …**.
   - **Verification:** TypeScript and all 11 intercepted `dispatcher-api` tests passed; the quick-approval test now covers undo and the delayed commit. Chromium at 1440/390 px: no page errors or horizontal overflow.
-  - **Remaining review items, not done:** lighter secondary buttons in the queues; a shorter dashboard (the fleet cards repeat the timeline); a horizontally scrollable timeline on phones; the sidebar label wrap and two identical badge counts; the 23 px fleet job link; consistent export controls.
+  - **Remaining review items, done in a follow-up commit:**
+    - **Queue hierarchy:** only the soonest row keeps the filled **อนุมัติทันที** / **จัดรถ →**; other rows and later pages use a tonal button.
+    - **Queue scroll:** the queue scroll box fades at the bottom while rows remain below (`has-more-below`).
+    - **Fleet cards:** five across from about 1,000 px. Free vehicles no longer repeat **ไม่มีงานที่จัดไว้วันนี้**. The dashboard is about 100 px shorter at 1440 px.
+    - **Small fixes:** the fleet job link is 32 px tall. The sidebar labels stay on one line. The assignment badge is blue (`nav-badge-count info`), separate from the amber review badge. The tracking export controls are outlined buttons matching reload.
+  - **Not changed:**
+    - Phone fleet cards stay one column; two columns did not reduce height.
+    - The phone timeline keeps its compact bar because each trip row already prints exact times as text.
+  - **Follow-up verification:**
+    - All 11 `dispatcher-api` tests passed.
+    - Accessibility: six of nine passed, including the 1280 px WCAG scan, which failed before this change.
+    - The staff-dialog accessibility failure was already there before this change. The citizen consent-checkbox failures are in untouched citizen screens.
+    - The demo specs have the same 35 failures as the previous commit, with no new ones.
 - **Booking details dialogs aligned with the other screens:**
   - **Status:** shared `StatusBadge` colours: amber waiting review, blue waiting assignment, green assigned/active, slate completed; cancelled/rejected unchanged. These match the map and apply to tracking rows, the details dialog and the tracking dialog. Started trips show **กำลังวิ่งงาน** with the blinking dot.
   - **Progress:** a labelled step strip appears in the details dialog (scheduled trips) and the tracking dialog. The tracking dialog no longer repeats the plain status line when the strip is shown.
