@@ -17,10 +17,23 @@ import { ApiError } from './apiError'
 import type { AdminResource, AvailabilityWindow, StaffAccount } from './adminApi'
 import type { CitizenBooking, PatientProfile } from './citizenApi'
 import type { ApiBooking } from './dispatcherApi'
+import { INTERACTIVE_DEMO_DATABASE_KEY as DB_KEY } from './interactiveDemo'
 import { seedOverlay } from './seedOverlay'
 import { bookingToApiBooking, mobilityCodeFromLabel } from '../utils/seedCsvImport'
 
-const DB_KEY = 'ban-klang-transit:interactive-demo-db:v1'
+// Citizen booking choices from docs/requirements/data.md, in village-number order.
+const MUNICIPAL_VILLAGE_NAMES = [
+  'บ้านพญาผาบ', 'บ้านท่าล้อ-ศรีคำ', 'บ้านขี้เหล็ก', 'บ้านสันป่าฝ้าย',
+  'บ้านศรีชุม', 'บ้านสิงห์เคิ่ง', 'บ้านร่องส้าว', 'บ้านแม่ยาก',
+  'บ้านกลาง', 'บ้านประตูโขง', 'บ้านหอชัย', 'บ้านแจ่มพัฒนา',
+]
+
+// Public map points for demo routing only. Operational points are managed by the API.
+const MUNICIPAL_DEMO_HOSPITALS = [
+  { id: 'hospital-lamphun', name: 'โรงพยาบาลลำพูน', latitude: 18.582642, longitude: 98.994694 },
+  { id: 'hospital-hariphunchai', name: 'โรงพยาบาลหริภุญชัย', latitude: 18.586873, longitude: 99.046708 },
+  { id: 'hospital-prince-lamphun', name: 'โรงพยาบาลพริ้นซ์ลำพูน', latitude: 18.5630301, longitude: 99.035929 },
+]
 
 interface DemoHospital {
   id: string
@@ -88,12 +101,14 @@ interface DemoDatabase {
   }
   hospitals: DemoHospital[]
   villages: DemoVillage[]
+  municipalCatalogApplied?: true
   closures: DemoClosure[]
   accounts: StaffAccount[]
   vehicles: AdminResource[]
   drivers: AdminResource[]
   windows: AvailabilityWindow[]
   bookings: CitizenBooking[]
+  dispatcherQueueSamplesAdded?: true
   profiles: PatientProfile[]
   auditEvents: DemoAudit[]
   verifications: Record<string, DemoVerificationEntry[]>
@@ -357,7 +372,7 @@ function createInitialDemoDatabase(): DemoDatabase {
     },
   ]
 
-  return {
+  return applyMunicipalDemoCatalog({
     seq: 1005,
     configurationRevision: 1,
     settings: {
@@ -391,7 +406,26 @@ function createInitialDemoDatabase(): DemoDatabase {
       },
     ],
     verifications: {},
+  })
+}
+
+function applyMunicipalDemoCatalog(db: DemoDatabase): DemoDatabase {
+  for (const village of db.villages) {
+    const name = MUNICIPAL_VILLAGE_NAMES[village.number - 1]
+    if (village.revision === 1 && name) village.name = name
   }
+
+  const retiredHospitals = new Set(SUPPORTED_HOSPITALS.slice(2).map(hospital => hospital.id))
+  for (const hospital of db.hospitals) {
+    if (hospital.revision === 1 && retiredHospitals.has(hospital.id)) hospital.active = false
+  }
+  for (const entry of MUNICIPAL_DEMO_HOSPITALS) {
+    const hospital = db.hospitals.find(row => row.id === entry.id)
+    if (!hospital) db.hospitals.push({ ...entry, location_id: entry.id, active: true, revision: 1 })
+    else if (hospital.revision === 1) Object.assign(hospital, entry)
+  }
+  db.municipalCatalogApplied = true
+  return db
 }
 
 function loadDb(): DemoDatabase {
@@ -400,7 +434,9 @@ function loadDb(): DemoDatabase {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<DemoDatabase>
       if (parsed && Array.isArray(parsed.vehicles) && Array.isArray(parsed.bookings) && Array.isArray(parsed.hospitals)) {
-        return parsed as DemoDatabase
+        const db = parsed as DemoDatabase
+        if (!db.municipalCatalogApplied) saveDb(applyMunicipalDemoCatalog(db))
+        return db
       }
     }
   } catch {
@@ -413,9 +449,45 @@ function loadDb(): DemoDatabase {
 
 let inMemoryFallback: DemoDatabase | null = null
 
+function addDispatcherQueueSamples(db: DemoDatabase) {
+  if (!import.meta.env.DEV || import.meta.env.MODE !== 'demo' || db.dispatcherQueueSamplesAdded) return
+
+  const hospitals = db.hospitals.filter(hospital => hospital.active)
+  const villages = db.villages.filter(village => village.active)
+  if (!hospitals.length || !villages.length) return
+
+  for (const status of ['REQUESTED', 'APPROVED'] as const) {
+    const isApproved = status === 'APPROVED'
+    for (let index = 0; index < 6; index++) {
+      const number = String(index + 1).padStart(2, '0')
+      const id = `BK-SEED-QUEUE-${isApproved ? 'A' : 'R'}${number}`
+      const hospital = hospitals[index % hospitals.length]
+      const village = villages[index % villages.length]
+      const mobility = ['standard', 'wheelchair', 'stretcher'][index % 3]
+      const patientName = `ผู้ป่วยสาธิต ${isApproved ? 'จัดรถ' : 'ตรวจสอบ'} ${number}`
+      const clock = index % 2 === 0 ? (isApproved ? '10:00' : '09:00') : (isApproved ? '14:00' : '13:00')
+      db.bookings.push({
+        id, reference: id, status, revision: isApproved ? 2 : 1, executionVersion: 0,
+        patientName, requesterName: patientName, bookingFor: 'self', contactPhone: '0800000000', patientProfileId: null,
+        villageId: village.id, pickupAddress: `จุดรับสาธิต หมู่ ${village.number} ${village.name}`,
+        latitude: village.latitude, longitude: village.longitude, mobility,
+        assistance: mobility === 'standard' ? [] : ['boarding_support'],
+        hospitalId: hospital.id, hospitalName: hospital.name, hospitalLocationId: hospital.location_id,
+        depotLocationId: db.settings.id, originName: db.settings.name,
+        appointmentAt: isoOffsetDays(5 + Math.floor(index / 2), clock), submittedAt: isoOffsetDays(-1, '09:00'),
+        vehicleId: null, driverId: null, startedAt: null, incidentOpen: false, resourceHold: false,
+        scheduleReviewRequired: false, schedule: null, proposedSchedule: null,
+      })
+    }
+  }
+  db.dispatcherQueueSamplesAdded = true
+  saveDb(db)
+}
+
 function readDb(): DemoDatabase {
   try {
     const db = loadDb()
+    addDispatcherQueueSamples(db)
     inMemoryFallback = db
     return db
   } catch {

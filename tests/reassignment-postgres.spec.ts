@@ -63,9 +63,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
       await read
       await page.getByRole('combobox', { name: 'การดำเนินการ', exact: true }).selectOption('modify')
       await page.getByRole('button', { name: /^รถรับส่ง:/ }).click()
-      const catalog = await f.request('/catalog')
-      const vehicle = catalog.vehicles.find((row: { id: string }) => row.id === '50000000-0000-4000-8000-000000000002')
-      await page.getByRole('option', { name: new RegExp(vehicle.plate) }).click()
+      await page.getByRole('listbox', { name: 'รถรับส่ง' }).getByRole('option', { name: /Synthetic vehicle 2/ }).click()
       await page.getByRole('button', { name: /^คนขับ:/ }).click()
       await page.getByRole('option', { name: /Synthetic replacement driver/ }).click()
       await page.getByLabel('เวลารอที่จุดรับเพิ่มเติม (นาที)', { exact: true }).fill(String(index ? 10 : 5))
@@ -282,7 +280,7 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
     await expect(submit).toBeDisabled()
     if (incident) {
       await dispatcher.getByRole('button', { name: /^รถรับส่ง:/ }).click()
-      const retained = dispatcher.getByRole('option', { name: /Synthetic vehicle 1/ })
+      const retained = dispatcher.getByRole('listbox', { name: 'รถรับส่ง' }).getByRole('option', { name: /Synthetic vehicle 1/ })
       await expect(retained).toBeEnabled(); await retained.click()
     }
     if (replaceVehicle) {
@@ -450,7 +448,7 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
       await expect(newDriver.getByText(booking.patientName, { exact: false })).toHaveCount(0)
       await expect(newDriver.locator('a[href^="tel:"]')).toHaveCount(0)
       const completed = await f.get(booking.id)
-      expect(completed.status).toBe('COMPLETED'); expect(completed.resourceHold).toBe(false)
+      expect(completed.status).toBe('COMPLETED'); expect(completed.resourceHold).toBe(true)
       expect(completed.driverId).toBe(currentDriver); expect(completed.vehicleId).toBe(currentVehicle)
       expect(completed.schedule).toEqual(reassigned.schedule)
       const events = (await f.pool.query('SELECT command,actor_id,recorded_at FROM patient_transfer.trip_events WHERE booking_id=$1 ORDER BY sequence', [booking.id])).rows
@@ -468,7 +466,10 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
       await expect(citizen.getByText('ผู้ป่วยเดินทางถึงโรงพยาบาลแล้ว', { exact: true })).toBeVisible()
       await expect(citizen.getByText('Synthetic hospital', { exact: true })).toBeVisible()
       await expect(citizen.getByRole('button', { name: 'ยกเลิกการจอง', exact: true })).toHaveCount(0)
-      expect(await holds()).toEqual([])
+      expect(await holds()).toEqual(expect.arrayContaining([
+        { vehicle_id: currentVehicle, driver_id: null }, { vehicle_id: null, driver_id: currentDriver },
+      ]))
+      expect(await holds()).toHaveLength(2)
       expect(completed.cancellationLocked).toBe(true)
       for (const [index, [kind, key, id]] of currentResources.entries()) {
         const positions = (await f.pool.query(`SELECT * FROM patient_transfer.resource_position_updates WHERE ${key}=$1 ORDER BY confirmed_at,id`, [id])).rows

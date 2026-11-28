@@ -7,7 +7,7 @@ import { recoveryFingerprint } from '../scripts/database/recovery.mjs'
 test.use({ actionTimeout: 10000 })
 test.beforeEach(() => test.skip(!process.env.DATABASE_TEST_ADMIN_URL, 'Local test database required'))
 
-test('original driver reconciles a lost committed handover response into minimized history while releasing normal occupancy', async ({ page }) => {
+test('original driver reconciles a lost committed handover response into minimized history while retaining readiness holds', async ({ page }) => {
   test.setTimeout(60000)
   const f = await startOperationalTestApi()
   try {
@@ -52,7 +52,7 @@ test('original driver reconciles a lost committed handover response into minimiz
     await expect(page.getByRole('dialog').getByRole('alert')).toContainText('ตรวจสอบสถานะล่าสุดก่อนทำรายการซ้ำ')
     await expect(page.getByText('บันทึกสถานะงานแล้ว', { exact: true })).toHaveCount(0)
     const completed = await f.get(booking.id)
-    expect(completed.status).toBe('COMPLETED'); expect(completed.resourceHold).toBe(false)
+    expect(completed.status).toBe('COMPLETED'); expect(completed.resourceHold).toBe(true)
     expect(completed.revision).toBe(booking.revision + 1)
     const committed = await recoveryFingerprint(f.pool)
     await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิก', exact: true }).click()
@@ -75,7 +75,10 @@ test('original driver reconciles a lost committed handover response into minimiz
     expect(await recoveryFingerprint(f.pool)).toEqual(committed)
     expect(commandCount).toBe(1)
     const holds = (await f.pool.query('SELECT vehicle_id,driver_id,starts_at,ends_at FROM patient_transfer.resource_holds WHERE booking_id=$1 ORDER BY vehicle_id NULLS LAST', [booking.id])).rows
-    expect(holds).toEqual([])
+    expect(holds).toEqual([
+      { vehicle_id: ids.vehicle, driver_id: null, starts_at: new Date(f.control.now), ends_at: null },
+      { vehicle_id: null, driver_id: ids.driver, starts_at: new Date(f.control.now), ends_at: null },
+    ])
     expect((await f.pool.query("SELECT id FROM patient_transfer.trip_events WHERE booking_id=$1 AND command='CONFIRM_HANDOVER'", [booking.id])).rows).toEqual([{ id: eventId }])
     expect((await f.pool.query("SELECT 1 FROM patient_transfer.audit_logs WHERE entity_id=$1 AND action='CONFIRM_HANDOVER'", [booking.id])).rowCount).toBe(1)
     const outbox = (await f.pool.query('SELECT recipient_id,template_key,status,attempts FROM patient_transfer.notifications WHERE event_id=$1 ORDER BY recipient_id', [eventId])).rows
@@ -371,7 +374,7 @@ test('original screen keeps waiting separate from verified routes through propos
     for (const key of ['departureAt', 'pickupAt'] as const) expect(Date.parse(a[key]) - Date.parse(b[key])).toBe(5 * 60000)
     for (const key of ['arrivalAt', 'readyAt'] as const) expect(Date.parse(b[key])).toBe(Date.parse(a[key]))
     expect(Date.parse(b.arrivalAt)).toBe(Date.parse(approved.appointmentAt) - 20 * 60000)
-    expect(b.readyAt).toBe(b.arrivalAt)
+    expect(Date.parse(b.readyAt) - Date.parse(b.arrivalAt)).toBe(30 * 60000)
     await expect(page.getByRole('list', { name: 'กำหนดการเดินทาง' })).toContainText('07:45')
     await expect(page.getByRole('list', { name: 'กำหนดการเดินทาง' })).toContainText('08:00')
     const proposalRow = (await f.pool.query('SELECT * FROM patient_transfer.schedules WHERE booking_id=$1 AND NOT committed AND released_at IS NULL', [approved.id])).rows[0]
@@ -524,32 +527,12 @@ for (const boundary of ['opening', 'closing'] as const) test(`original screen en
     await page.getByRole('option', { name: /Synthetic driver/ }).click()
     const response = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
-    expect((await response).status()).toBe(200)
-    const proposal = await f.get(exact.id)
-    expect(proposal.status).toBe('SCHEDULED')
-    const key = boundary === 'opening' ? 'departureAt' : 'readyAt'
-    const instant = Date.parse(boundary === 'opening' ? '2030-01-15T04:50:00+07:00' : '2030-01-15T15:40:00+07:00')
-    expect(Date.parse(proposal.proposedSchedule![key])).toBe(instant)
-    expect((await f.pool.query('SELECT 1 FROM patient_transfer.schedules WHERE committed AND released_at IS NULL')).rowCount).toBe(0)
-    await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
-    const committed = page.waitForResponse(r => r.url().endsWith('/assignment') && r.request().method() === 'POST')
-    await page.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()
-    expect((await committed).status()).toBe(200)
-    const final = await f.get(exact.id)
-    expect(final.status).toBe('ASSIGNED')
-    expect(final.vehicleId).toBe(ids.vehicle); expect(final.driverId).toBe(ids.driver)
-    expect(Date.parse(final.schedule![key])).toBe(instant)
-    const reservations = (await f.pool.query('SELECT departure_at,ready_at FROM patient_transfer.schedules WHERE committed AND released_at IS NULL')).rows
-    expect(reservations).toHaveLength(1)
-    expect(reservations[0][boundary === 'opening' ? 'departure_at' : 'ready_at'].getTime()).toBe(instant)
-    if (boundary === 'opening') {
-      expect(Date.parse(final.schedule!.pickupAt)).toBe(Date.parse('2030-01-15T05:05:00+07:00'))
-      f.control.now = final.schedule!.departureAt
-      await f.login('driver')
-      const started = await f.command(final, 'START_TRIP', {}, 'driver')
-      expect(started.startedAt).toBe(f.control.now)
-      expect((await f.command(started, 'DEPART_ORIGIN', {}, 'driver')).status).toBe('PICKING_UP')
-    }
+    const rejectedSchedule = await response
+    expect(rejectedSchedule.status()).toBe(409)
+    expect((await rejectedSchedule.json()).details).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'HOURS' })]))
+    await expect(page.getByRole('alert')).toBeVisible()
+    expect(await f.get(exact.id)).toEqual(exact)
+    expect((await f.pool.query('SELECT 1 FROM patient_transfer.schedules')).rowCount).toBe(0)
     const messages = (await f.pool.query('SELECT status,attempts FROM patient_transfer.notifications')).rows
     expect(messages.every(r => r.status === 'PENDING' && r.attempts === 0)).toBe(true)
   } finally {
@@ -563,7 +546,7 @@ test('original screen enforces driver availability boundaries to the millisecond
   try {
     const field = 'driver_id'
     const resourceId = ids.driver
-    const start = '2030-01-15T07:50:00+07:00', end = '2030-01-15T08:40:00+07:00'
+    const start = '2030-01-15T07:50:00+07:00', end = '2030-01-15T09:10:00+07:00'
     // Fixture-only narrowing isolates this resource; the other keeps its full service window.
     const window = (await f.pool.query(`UPDATE patient_transfer.availability_windows SET starts_at=$2,ends_at=$3
       WHERE ${field}=$1 AND starts_at='2030-01-15T06:00:00+07:00' RETURNING id`, [resourceId, start, end])).rows
@@ -585,7 +568,7 @@ test('original screen enforces driver availability boundaries to the millisecond
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
     await page.locator('#dispatcher-main').waitFor()
     for (const booking of [early, late, exact]) {
-      if (booking.id !== early.id) await page.locator('.dispatch-waiting-list article').filter({ hasText: booking.id }).getByRole('button', { name: /เลือกงานนี้/ }).click()
+      if (booking.id !== early.id) await page.locator(`.dispatch-waiting-list article[data-booking-id="${booking.id}"]`).getByRole('button', { name: /เลือกงานนี้/ }).click()
       await expect(page.getByText(`งานที่เลือก · ${booking.reference}`, { exact: true })).toBeVisible()
       await page.getByRole('button', { name: /^รถรับส่ง:/ }).click()
       await page.getByRole('option', { name: /Synthetic vehicle 1/ }).click()
@@ -641,7 +624,7 @@ test('original screen enforces driver availability boundaries to the millisecond
   }
 })
 
-test('original assignment screen accepts exact arrival adjacency and rejects one millisecond overlap', async ({ page }) => {
+test('original assignment screen accepts an exact hospital chain and rejects one millisecond overlap', async ({ page }) => {
   test.setTimeout(60000)
   const f = await startOperationalTestApi()
   try {
@@ -654,8 +637,8 @@ test('original assignment screen accepts exact arrival adjacency and rejects one
       return rows
     }
     const previousHistory = await ledger(predecessor.id)
-    const early = await f.command(await f.requested('09:49:59.999'), 'APPROVE')
-    const exact = await f.command(await f.requested('09:50'), 'APPROVE')
+    const early = await f.command(await f.requested('10:19:59.999'), 'APPROVE')
+    const exact = await f.command(await f.requested('10:20'), 'APPROVE')
     expect(Date.parse(exact.appointmentAt) - Date.parse(early.appointmentAt)).toBe(1)
     expect(Date.parse(exact.appointmentAt) - 70 * 60000).toBe(Date.parse(predecessor.schedule!.readyAt))
     await page.route('**/api/**', async route => {
@@ -673,6 +656,7 @@ test('original assignment screen accepts exact arrival adjacency and rejects one
       await page.getByRole('option', { name: /Synthetic vehicle 1/ }).click()
       await page.getByRole('button', { name: /^คนขับ:/ }).click()
       await page.getByRole('option', { name: /Synthetic driver/ }).click()
+      await page.getByRole('combobox', { name: 'ต้นทาง', exact: true }).selectOption(predecessor.id)
     }
     await chooseCrew()
     const before = await recoveryFingerprint(f.pool)
@@ -683,7 +667,7 @@ test('original assignment screen accepts exact arrival adjacency and rejects one
     expect(await recoveryFingerprint(f.pool)).toEqual(before)
     await f.request(`/bookings/${early.id}/assignment`, 'dispatcher', f.selection(early), 409)
     expect(await recoveryFingerprint(f.pool)).toEqual(before)
-    await page.locator('.dispatch-waiting-list article').filter({ hasText: exact.id }).getByRole('button', { name: /เลือกงานนี้/ }).click()
+    await page.locator(`.dispatch-waiting-list article[data-booking-id="${exact.id}"]`).getByRole('button', { name: /เลือกงานนี้/ }).click()
     await expect(page.getByText(`งานที่เลือก · ${exact.reference}`, { exact: true })).toBeVisible()
     await chooseCrew()
     const proposed = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
@@ -692,8 +676,8 @@ test('original assignment screen accepts exact arrival adjacency and rejects one
     const proposal = await f.get(exact.id)
     expect(proposal.status).toBe('SCHEDULED')
     expect(Date.parse(proposal.proposedSchedule!.departureAt)).toBe(Date.parse(predecessor.schedule!.readyAt))
-    expect(proposal.proposedSchedule?.originKind).toBe('depot')
-    expect(proposal.proposedSchedule?.originLocationId).toBe(ids.depot)
+    expect(proposal.proposedSchedule?.originKind).toBe('previous_hospital')
+    expect(proposal.proposedSchedule?.originLocationId).toBe(predecessor.hospitalLocationId)
     expect((await f.pool.query('SELECT 1 FROM patient_transfer.schedules WHERE committed AND released_at IS NULL')).rowCount).toBe(1)
     await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
     const assigned = page.waitForResponse(r => r.url().endsWith('/assignment') && r.request().method() === 'POST')

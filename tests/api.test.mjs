@@ -370,7 +370,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.ok(resolved.resolved_at);assert.equal(resolved.resolved_by,ids.officer);assert.ok(resolved.resolution)
       assert.equal((await pool.query("SELECT count(*)::int AS count FROM patient_transfer.audit_logs WHERE entity_id=$1 AND action='CONFIRM_TERMINAL_READY'",[booking.id])).rows[0].count,1)
     })
-    await t.test('normal completion releases resources at handover; retry does not duplicate events',async()=>{
+    await t.test('normal completion holds both resources through turnaround; retry does not duplicate events',async()=>{
       let booking=await assigned('16')
       now=stamp('16','07:50')
       const startId=randomUUID()
@@ -387,9 +387,11 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const history=await request('/driver/history','driver')
       assert.ok(history.bookings.some(item=>item.id===booking.id))
       assert.ok(history.bookings.every(item=>!Object.hasOwn(item,'patientName')&&!Object.hasOwn(item,'contactPhone')&&!Object.hasOwn(item,'pickupAddress')))
-      assert.equal(booking.resourceHold,false)
+      assert.equal(booking.resourceHold,true)
       const {rows:[completion]}=await pool.query('SELECT handover_at FROM patient_transfer.schedules WHERE booking_id=$1 AND committed AND released_at IS NULL',[booking.id])
       assert.equal(completion.handover_at.toISOString(),new Date(now).toISOString())
+      await readyAll('16','09:10')
+      assert.equal((await request(`/bookings/${booking.id}`)).resourceHold,false)
     })
     await t.test('failed pickup cancels reservation but preserves hold until readiness',async()=>{
       let booking=await assigned('17')

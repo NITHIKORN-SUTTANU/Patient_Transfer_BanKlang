@@ -607,7 +607,7 @@ test('<48h lead time is blocked with 1669 notice and 4-actor Happy Path reaches 
   await dispPage.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
   await dispPage.getByRole('link', { name: 'เปิดหน้าจัดรถ' }).click()
 
-  await dispPage.getByRole('button', { name: 'ดูรายละเอียด →' }).first().click()
+  await dispPage.getByRole('button', { name: 'ตรวจสอบ →' }).first().click()
   await dispPage.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
   await dispPage.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
 
@@ -703,7 +703,7 @@ test('admin 320+ seed load, analytics 12-village dashboard, pagination, reset, d
   await expect(dispPage.locator('.dispatch-fleet-bar')).toContainText('รถทั้งหมด / เปิดใช้งาน')
   await expect(dispPage.locator('.dispatch-fleet-bar')).toContainText('ว่างพร้อมจัด')
   await expect(dispPage.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' })).toBeVisible()
-  await expect(dispPage.locator('.dispatch-window-chip').first()).toContainText('รถออก')
+  await expect(dispPage.locator('#dispatch-queue .dispatch-dashboard-appointment').first()).toContainText('นัด')
   await expect(dispPage.locator('.dispatch-timeline-panel')).toContainText('ไทม์ไลน์รถและช่วงเวลาว่าง')
 
   // Phase 5: Switch to Daily Dispatch Map View and inspect selected pin details.

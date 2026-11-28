@@ -145,7 +145,7 @@ test('failure, incident, rejection and cancellation audiences use web alerts and
  }
 })
 
-test('destination, ABORTED and real handover messages preserve distinct outcomes without a turnaround estimate',async()=>{
+test('destination, ABORTED and real handover messages preserve distinct outcomes and driver readiness guidance',async()=>{
  for(const mode of ['abort','handover']) {
   const f=await startOperationalTestApi()
   try {
@@ -170,7 +170,11 @@ test('destination, ABORTED and real handover messages preserve distinct outcomes
     expect(item.text).not.toContain(mode==='abort'?'COMPLETED':'ABORTED')
     for(const secret of ['PRIVATE_REASON','PRIVATE_LOCATION','PRIVATE_DISPOSITION',booking.patientName])expect(item.text).not.toContain(secret)
    }
-   if(mode==='handover')expect(selected.every(row=>row.message_data.readyAt===null)).toBe(true)
+   if(mode==='handover') {
+    const driverReady=new Date(Date.parse(f.control.now)+30*60000).toISOString()
+    expect(selected.find(row=>row.message_data.audience==='driver')?.message_data.readyAt).toBe(driverReady)
+    expect(selected.find(row=>row.message_data.audience==='citizen')?.message_data.readyAt).toBeNull()
+   }
   } finally {await f.close()}
  }
 })

@@ -2,6 +2,7 @@ import { DestinationRevisionSummary } from './DestinationRevisionSummary'
 import { Link } from 'react-router'
 import { useState } from 'react'
 import type { Booking } from '../data/seed'
+import { compactReference } from '../services/booking'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { BookingModal } from './BookingUI'
 import { PickupMap } from './LocationMap'
@@ -17,10 +18,6 @@ function additionalAssistanceLabel(assistance: string) {
   if (assistance.includes('พยุงขึ้น-ลงรถ')) return 'ช่วยพยุงขึ้น-ลงรถ'
   if (assistance.includes('ผู้ดูแลเดินทาง')) return 'มีผู้ดูแลร่วมเดินทาง'
   return assistance
-}
-
-function compactReference(reference: string) {
-  return reference.length > 20 ? `${reference.slice(0, 11)}…${reference.slice(-4)}` : reference
 }
 
 function statusIcon(booking: Booking) {

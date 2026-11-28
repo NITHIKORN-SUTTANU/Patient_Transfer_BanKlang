@@ -1,6 +1,6 @@
 import { MunicipalLogo } from '../components/MunicipalLogo'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Booking } from '../data/seed'
 import { bangkokDate } from '../services/booking'
@@ -12,6 +12,7 @@ import { MonthlyReportExport } from '../components/MonthlyReportExport'
 import {DailyManifestExport} from '../components/DailyManifestExport'
 import { DispatcherOperations, ResourceReadiness } from '../components/DispatcherOperations'
 import { bookingCommand, dispatcherError, statusLabels, useDispatcherData } from '../services/dispatcherApi'
+import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
 
 import { DispatcherPickupMap } from '../components/DispatcherPickupMap'
@@ -25,12 +26,11 @@ import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
 import {
   bangkokDateFromMs,
-  checkCitizenSlotCapacity,
   computeBackwardBlockedWindow,
   isNonTerminalBooking,
+  mobilityThaiLabel,
   normalizeMobilityCode,
   parseVehicleCapabilities,
-  type CapacityBookingInput,
   type CapacityVehicleInput,
 } from '../domain/capacity'
 import '../booking.css'
@@ -39,6 +39,7 @@ import '../dispatcher.css'
 const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานรับส่ง' }, { path: '/dispatcher/assignment', label: 'จัดตารางและมอบหมาย' }, { path: '/dispatcher/tracking', label: 'ติดตามงานรับส่ง' }]
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
 const dispatchStatus = (booking: Booking) => statusLabels[booking.apiStatus || ''] || booking.apiStatus || 'ไม่ทราบสถานะ'
+const hasStartedTrip = (booking: Booking) => booking.status === 'in_transit' || (booking.apiStatus === 'ASSIGNED' && Boolean(booking.startedAt))
 
 function CopyInlineButton({ value, subject }: { value: string; subject: string }) {
   const [copied, setCopied] = useState(false)
@@ -63,10 +64,52 @@ function CopyInlineButton({ value, subject }: { value: string; subject: string }
   )
 }
 
+function BookingAssistanceBadges({ booking }: { booking: Booking }) {
+  const mobility = normalizeMobilityCode(booking.details?.assistance)
+  const mobilityIcon = mobility === 'stretcher' ? 'bed' : mobility === 'wheelchair' ? 'wheel' : 'walk'
+
+  return (
+    <div className="dispatch-dashboard-assistance">
+      <span className={`dispatch-mobility-badge ${mobility}`}><ServiceSymbol kind={mobilityIcon} />{mobility === 'standard' ? 'เดินได้' : mobilityThaiLabel(mobility)}</span>
+      {booking.details?.extras.map(extra => {
+        const caregiver = extra.includes('ผู้ดูแลเดินทาง')
+        const label = caregiver ? 'ผู้ดูแลไปด้วย' : extra.includes('พยุงขึ้น-ลงรถ') ? 'ช่วยขึ้นลงรถ' : extra
+        return <span key={extra} className="dispatch-mobility-badge extra-assistance">
+          <ServiceSymbol kind={caregiver ? 'people' : 'person'} />{label}
+        </span>
+      })}
+    </div>
+  )
+}
+
+function revealAssignmentCard(card: HTMLElement) {
+  const list = card.parentElement!
+  const listTop = list.getBoundingClientRect().top
+  const cardBeforeScroll = card.getBoundingClientRect()
+  if (cardBeforeScroll.top < listTop) {
+    list.scrollTop += cardBeforeScroll.top - listTop
+  } else if (cardBeforeScroll.bottom > listTop + list.clientHeight) {
+    list.scrollTop += cardBeforeScroll.bottom - (listTop + list.clientHeight)
+  }
+
+  const demoBarHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--demo-bar-height')) || 0
+  const mobileHeaderHeight = window.matchMedia('(max-width: 767px)').matches
+    ? document.getElementById('dispatcher-sidebar')?.offsetHeight ?? 0
+    : 0
+  const visibleTop = demoBarHeight + mobileHeaderHeight + 8
+  const visibleBottom = window.innerHeight - 8
+  const { top, bottom, height } = card.getBoundingClientRect()
+  const scrollBy = top < visibleTop || height > visibleBottom - visibleTop
+    ? top - visibleTop
+    : Math.max(0, bottom - visibleBottom)
+  if (scrollBy) window.scrollBy({ top: scrollBy, behavior: 'instant' })
+}
+
 export function DispatcherPage() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const { active: demoActive } = useInteractiveDemo()
   const screen = pathname.replace(/\/$/, '').split('/')[2] || 'dashboard'
   const remote = useDispatcherData(params.get('booking') ?? undefined)
   const state = remote.data?.state ?? createSeedState()
@@ -74,6 +117,7 @@ export function DispatcherPage() {
   const submitting = useRef(false)
   const [notice, setNotice] = useState<{ message: string; assignmentId?: string } | null>(null)
   const [error, setError] = useState('')
+  const [quickApprovalError, setQuickApprovalError] = useState<{ bookingId: string; message: string } | null>(null)
   const [reason, setReason] = useState('')
   const [verifiedLatitude, setVerifiedLatitude] = useState('')
   const [verifiedLongitude, setVerifiedLongitude] = useState('')
@@ -89,9 +133,15 @@ export function DispatcherPage() {
   const monitoringPage = monitoringPageState.key === monitoringFilterKey ? monitoringPageState.page : 1
   const setMonitoringPage = (nextPage: number) => setMonitoringPageState({ key: monitoringFilterKey, page: nextPage })
   const [dashboardView, setDashboardView] = useState<'board' | 'map'>('board')
+  function showRequestQueue() {
+    setDashboardView('board')
+    requestAnimationFrame(() => {
+      const heading = document.getElementById('queue-title')
+      heading?.focus({ preventScroll: true })
+      heading?.scrollIntoView({ block: 'start' })
+    })
+  }
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [fleetMatrixExpanded, setFleetMatrixExpanded] = useState(false)
-  const fleetRailRef = useRef<HTMLDivElement>(null)
   const trackingSectionRef = useRef<HTMLElement>(null)
   const [readinessFeedback, setReadinessFeedback] = useState('')
   const [now, setNow] = useState(() => Date.now())
@@ -134,95 +184,112 @@ export function DispatcherPage() {
   const activeIncidentBookings = state.bookings
     .filter(isActiveIncident)
     .sort((a, b) => Number(Boolean(b.incidentOpen)) - Number(Boolean(a.incidentOpen)) || Date.parse(a.schedule?.pickupAt || a.appointmentAt) - Date.parse(b.schedule?.pickupAt || b.appointmentAt))
-  const inProgressTripsCount = assigned.filter(b => b.status === 'in_transit' || (b.apiStatus === 'ASSIGNED' && Boolean(b.startedAt))).length
+  const inProgressTripsCount = assigned.filter(hasStartedTrip).length
   const todaysJobs = assigned.filter(b => bangkokDate(Date.parse((b.schedule?.pickupAt || b.appointmentAt))) === today)
   const selectedId = params.get('booking')
   const selected = selectedId ? waiting.find(b => b.id === selectedId) : waiting[0]
+  const selectedCard = useRef<HTMLElement>(null)
   const modalBooking = state.bookings.find(b => b.id === selectedId)
   const modalRow = remote.data?.rows.find(row => row.id === selectedId)
-  const needsPickupVerification = modalRow?.latitude === null
+  const modalVillage = remote.data?.catalog.villages?.find(village => village.id === modalRow?.villageId)?.name
+  const needsPickupVerification = modalRow?.latitude == null || modalRow.longitude == null
   const dialog = params.get('dialog')
+  const assignmentToReveal = screen === 'assignment' && !dialog && selected?.id === selectedId ? selectedId : null
+  useEffect(() => {
+    if (!assignmentToReveal) return
+    const frame = requestAnimationFrame(() => {
+      if (selectedCard.current) revealAssignmentCard(selectedCard.current)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [assignmentToReveal])
+  const latitude = verifiedLatitude.trim() ? Number(verifiedLatitude) : NaN
+  const longitude = verifiedLongitude.trim() ? Number(verifiedLongitude) : NaN
+  const verifiedPickup = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : undefined
   useEffect(() => {
     if (busy || dialog) return
+    const onDemoStorage = (event: StorageEvent) => {
+      if (event.key === INTERACTIVE_DEMO_DATABASE_KEY && !submitting.current) reloadRef.current()
+    }
+    if (demoActive) window.addEventListener('storage', onDemoStorage)
     const timer = window.setInterval(() => {
       if (!submitting.current && document.visibilityState === 'visible') {
         reloadRef.current()
       }
     }, 25_000)
-    return () => window.clearInterval(timer)
-  }, [busy, dialog])
-  const previousDialog = useRef(dialog)
-  useLayoutEffect(() => {
-    if (dialog === 'approve') document.getElementById(needsPickupVerification ? 'verified-latitude' : 'approval-back')?.focus()
-    else if (dialog === 'details' && previousDialog.current === 'approve') document.getElementById('approval-start')?.focus()
-    previousDialog.current = dialog
-  }, [dialog, needsPickupVerification])
-  const closeModal = () => { if (submitting.current) return; setError(''); setParams(screen === 'assignment' && selectedId ? { booking: selectedId } : {}, { replace: true }) }
-  function openDetails(b: Booking) { setError(''); setReason(''); setParams({ booking: b.id, dialog: screen === 'tracking' ? 'tracking' : 'details' }) }
-  function openDecision(decision: 'approve' | 'reject' | 'capacity') { if(submitting.current)return; setError('');setCapacityCheckId(null);setVerifiedLatitude('');setVerifiedLongitude(''); setParams({ booking: selectedId!, dialog: decision }, { replace: true }) }
-  async function decide(decision: 'approved' | 'rejected') {
+    return () => {
+      window.clearInterval(timer)
+      if (demoActive) window.removeEventListener('storage', onDemoStorage)
+    }
+  }, [busy, demoActive, dialog])
+  const closeModal = () => {
+    if (submitting.current) return
+    setError('')
+    setVerifiedLatitude('')
+    setVerifiedLongitude('')
+    setParams(screen === 'assignment' && selectedId ? { booking: selectedId } : {}, { replace: true })
+  }
+  function openDetails(b: Booking) {
+    setError('')
+    setReason('')
+    setVerifiedLatitude('')
+    setVerifiedLongitude('')
+    setParams({ booking: b.id, dialog: screen === 'tracking' ? 'tracking' : 'details' })
+  }
+  function openDecision(decision: 'reject' | 'capacity') {
+    if (!selectedId || submitting.current) return
+    setError('')
+    if (!dialog) setReason('')
+    setCapacityCheckId(null)
+    setVerifiedLatitude('')
+    setVerifiedLongitude('')
+    setParams({ booking: selectedId, dialog: decision }, { replace: true })
+  }
+  function checkApprovalPickup() {
+    if (!needsPickupVerification || verifiedPickup) return true
+    setError('กรุณาระบุพิกัดจุดรับที่ตรวจสอบแล้ว')
+    if (dialog === 'approve' && modalBooking) {
+      setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true })
+    } else {
+      document.getElementById('verified-latitude')?.focus()
+    }
+    return false
+  }
+  function openApprovalConfirmation() {
+    if (!modalBooking || !checkApprovalPickup()) return
+    setError('')
+    setParams({ booking: modalBooking.id, dialog: 'approve' }, { replace: true })
+  }
+  function returnToApprovalDetails() {
+    if (!modalBooking || submitting.current) return
+    setError('')
+    setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true })
+  }
+  async function decide(decision: 'approved' | 'rejected', booking = modalBooking) {
     const rejectionKind = dialog === 'reject-capacity' ? 'capacity' : 'other'
-    if (!modalBooking || submitting.current || remote.loading) return
+    if (booking?.status !== 'pending' || submitting.current || remote.loading) return
     if (decision === 'rejected' && !reason.trim()) { setError('กรุณาระบุเหตุผลการปฏิเสธ'); return }
     if(decision==='rejected'&&rejectionKind==='capacity'&&!capacityCheckId){setError('กรุณาบันทึกหลักฐานกำลังรถที่เป็นปัจจุบันก่อนปฏิเสธ');return}
-    const pickup = decision === 'approved' && needsPickupVerification
-      ? { latitude: verifiedLatitude.trim() ? Number(verifiedLatitude) : NaN, longitude: verifiedLongitude.trim() ? Number(verifiedLongitude) : NaN }
-      : undefined
-    if (pickup && (!Number.isFinite(pickup.latitude) || Math.abs(pickup.latitude) > 90 ||
-      !Number.isFinite(pickup.longitude) || Math.abs(pickup.longitude) > 180)) {
-      setError('กรุณาระบุพิกัดจุดรับที่ตรวจสอบแล้ว')
-      return
-    }
+    const confirming = decision === 'approved' && dialog === 'approve'
+    if (confirming && !checkApprovalPickup()) return
+    const pickup = confirming && needsPickupVerification ? verifiedPickup : undefined
     submitting.current = true; setBusy(true); setError('')
+    if (!dialog) setQuickApprovalError(null)
     try {
-      await bookingCommand(modalBooking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(),rejectionKind,...(rejectionKind==='capacity'?{capacityCheckId}:{}) })
-      submitting.current = false; closeModal(); remote.reload()
-      setNotice(decision === 'approved'
-        ? { message: `อนุมัติคำขอ ${modalBooking.reference ?? modalBooking.id} แล้ว`, assignmentId: modalBooking.id }
-        : { message: `ปฏิเสธคำขอ ${modalBooking.reference ?? modalBooking.id} แล้ว` })
-    }
-    catch (e) { setError(dispatcherError(e)); if (decision === 'rejected') requestAnimationFrame(() => document.getElementById('rejection-reason')?.focus()) }
-    finally { submitting.current = false; setBusy(false) }
-  }
-  async function quickApprove(b: Booking, goAssign = false) {
-    if (submitting.current || remote.loading || b.status !== 'pending') return
-    submitting.current = true; setBusy(true); setError('')
-    try {
-      await bookingCommand(b, { type: 'APPROVE' })
+      await bookingCommand(booking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(),rejectionKind,...(rejectionKind==='capacity'?{capacityCheckId}:{}) })
       submitting.current = false
+      if (dialog) closeModal()
       remote.reload()
-      if (goAssign) {
-        setNotice({ message: `อนุมัติคำขอ ${b.id} แล้ว กำลังไปยังหน้าจัดรถ` })
-        navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)
-      } else {
-        setNotice({ message: `อนุมัติคำขอ ${b.id} แล้ว กรุณาจัดรถและคนขับ` })
-      }
-    } catch (e) {
-      setError(dispatcherError(e))
-    } finally {
-      submitting.current = false; setBusy(false)
+      setNotice(decision === 'approved'
+        ? { message: `อนุมัติคำขอ ${booking.reference ?? booking.id} แล้ว`, assignmentId: booking.id }
+        : { message: `ปฏิเสธคำขอ ${booking.reference ?? booking.id} แล้ว` })
     }
-  }
-  function rowAction(b: Booking, index: number) {
-    if (b.status === 'pending') {
-      return (
-        <div className="dispatch-row-actions">
-          <DispatchButton secondary={index !== 0} onClick={() => openDetails(b)}>ดูรายละเอียด →</DispatchButton>
-          <button
-            type="button"
-            className="dispatch-quick-approve-btn"
-            disabled={busy || remote.loading}
-            aria-busy={busy}
-            onClick={() => void quickApprove(b)}
-          >
-            อนุมัติทันที
-          </button>
-        </div>
-      )
+    catch (e) {
+      const message = dispatcherError(e)
+      if (dialog) setError(message)
+      else setQuickApprovalError({ bookingId: booking.id, message })
+      if (decision === 'rejected') requestAnimationFrame(() => document.getElementById('rejection-reason')?.focus())
     }
-    return b.status === 'approved' && !b.schedule
-      ? <DispatchButton secondary onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถและคนขับ →</DispatchButton>
-      : <DispatchButton secondary={index !== 0} onClick={() => openDetails(b)}>ดูรายละเอียด →</DispatchButton>
+    finally { submitting.current = false; setBusy(false) }
   }
   const effectiveTrackingScope = trackingScope === 'incidents' && activeIncidentBookings.length === 0 ? 'all' : trackingScope
   const monitoring = assigned.filter(b => {
@@ -258,27 +325,29 @@ export function DispatcherPage() {
     : state.vehicles
   const totalFleetCount = fleetVehiclesForCap.length
   const activeFleetVehicles = fleetVehiclesForCap.filter(v => v.active && !v.held)
-  const matrixVehicles = fleetVehiclesForCap.filter(v => v.active)
   const focusDate = selected
     ? bangkokDateFromMs(Date.parse(selected.appointmentAt))
     : queue[0]
     ? bangkokDateFromMs(Date.parse(queue[0].appointmentAt))
     : today
-  const busyVehicleIdsOnFocusDate = new Set(
-    state.bookings
-      .filter(b => isNonTerminalBooking(b) && b.vehicleId && (bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)) === today || bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)) === focusDate))
-      .map(b => b.vehicleId!),
-  )
+  const fleetTrips = state.bookings.filter(b => {
+    if (!b.vehicleId || !isNonTerminalBooking(b)) return false
+    if (hasStartedTrip(b)) return true
+    const tripDate = bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt))
+    return tripDate === today || tripDate === focusDate
+  })
+  const busyVehicleIds = new Set(fleetTrips.map(b => b.vehicleId!))
   const shortHospital = (name?: string) => (name ? name.replace(/^โรงพยาบาล/, 'รพ.') : 'โรงพยาบาล')
   const driverLabelFor = (driverId?: string) =>
     driverId ? (state.drivers.find(d => d.id === driverId)?.name || remote.data?.catalog.drivers.find(d => d.id === driverId)?.name || driverId) : ''
 
-  const activeFleetLiveStatus = matrixVehicles.map(v => {
+  const fleetLiveStatus = fleetVehiclesForCap.map(v => {
     const incidentTrip = state.bookings.find(b => isActiveIncident(b) && b.vehicleId === v.id)
-    const activeTrips = state.bookings
-      .filter(b => isNonTerminalBooking(b) && b.vehicleId === v.id && (bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)) === today || bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)) === focusDate))
+    const vehicleTrips = fleetTrips
+      .filter(b => b.vehicleId === v.id)
       .sort((a, b) => Date.parse(a.schedule?.pickupAt || a.appointmentAt) - Date.parse(b.schedule?.pickupAt || b.appointmentAt))
-    const currentTrip = activeTrips.find(b => b.status === 'in_transit') ?? activeTrips[0]
+    const workingTrip = vehicleTrips.find(hasStartedTrip)
+    const currentTrip = workingTrip ?? vehicleTrips[0]
     const completedTodayTrip = state.bookings
       .filter(b => b.vehicleId === v.id && b.status === 'completed' && bangkokDateFromMs(Date.parse(b.schedule?.arrivalAt || b.appointmentAt)) === today)
       .sort((a, b) => Date.parse(b.schedule?.endsAt || b.appointmentAt) - Date.parse(a.schedule?.endsAt || a.appointmentAt))[0]
@@ -288,14 +357,20 @@ export function DispatcherPage() {
       : null
     const capabilities = parseVehicleCapabilities(v)
     const hasIncident = Boolean(incidentTrip || v.held)
-    const statusKind: 'incident' | 'busy' | 'free' = hasIncident ? 'incident' : currentTrip ? 'busy' : 'free'
-    const statusText = statusKind === 'incident' ? 'มีเหตุขัดข้อง' : statusKind === 'busy' ? 'กำลังวิ่งงาน' : 'ว่างพร้อมรับงาน'
+    const statusKind = !v.active ? 'inactive' : hasIncident ? 'incident' : currentTrip ? 'busy' : 'free'
+    const working = statusKind === 'busy' && Boolean(workingTrip)
+    const statusText = statusKind === 'inactive' ? 'ปิดใช้งาน'
+      : statusKind === 'incident' ? incidentTrip ? 'มีเหตุขัดข้อง' : 'รอยืนยันความพร้อม'
+      : working ? 'กำลังวิ่งงาน'
+      : statusKind === 'busy' ? 'มีงานตามแผน' : 'ว่างพร้อมรับงาน'
     const locationText = hasIncident
       ? incidentTrip
         ? `มีเหตุขัดข้อง · งาน ${incidentTrip.reference ?? incidentTrip.id}`
-        : 'มีเหตุขัดข้อง · รอยืนยันความพร้อม'
+        : completedTodayTrip?.resourceHold
+          ? `ส่งถึง ${shortHospital(completedTodayTrip.details?.hospital)} · รอยืนยันความพร้อม`
+          : 'ระงับการใช้งาน · รอยืนยันความพร้อม'
       : currentTrip
-      ? `กำลังรับ-ส่ง · ปลายทาง ${shortHospital(currentTrip.details?.hospital)}`
+      ? `${working ? 'กำลังรับ-ส่ง' : 'งานถัดไป'} · ปลายทาง ${shortHospital(currentTrip.details?.hospital)}`
       : completedTodayTrip
       ? `จบงานล่าสุดที่ ${shortHospital(completedTodayTrip.details?.hospital)} (พร้อมต่อรอบ)`
       : 'ประจำที่ศูนย์รถ ทต.บ้านกลาง'
@@ -309,9 +384,11 @@ export function DispatcherPage() {
     return {
       id: v.id,
       label: v.label || v.id,
+      needsIncidentResolution: !!incidentTrip,
       capabilities,
       driverName: driverLabelFor(referenceTrip?.driverId) || 'ยังไม่ระบุคนขับ',
       statusKind,
+      working,
       statusText,
       locationText,
       locationTone,
@@ -320,72 +397,12 @@ export function DispatcherPage() {
       freeClock: !hasIncident && currentTrip ? (win?.freeClock ?? '') : '',
     }
   })
-  const fleetInUseCount = busyVehicleIdsOnFocusDate.size
+  const fleetInUseCount = busyVehicleIds.size
   const fleetAvailableCount = Math.max(0, activeFleetVehicles.length - fleetInUseCount)
   const wheelchairCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('wheelchair')).length
   const stretcherCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('stretcher')).length
-  const bookingsByDay = (() => {
-    const map = new Map<string, CapacityBookingInput[]>()
-    for (const row of state.bookings) {
-      if (!isNonTerminalBooking(row)) continue
-      const ms = Date.parse(row.appointmentAt)
-      if (!Number.isFinite(ms)) continue
-      const day = bangkokDateFromMs(ms)
-      const list = map.get(day) ?? []
-      list.push({
-        id: row.id,
-        appointmentAt: row.appointmentAt,
-        status: row.apiStatus || row.status,
-        mobility: row.details?.assistance,
-        hospitalName: row.details?.hospital,
-        vehicleId: row.vehicleId,
-        schedule: row.schedule,
-      })
-      map.set(day, list)
-    }
-    return map
-  })()
-
-  function renderDecisionBadges(b: Booking) {
-    const mob = normalizeMobilityCode(b.details?.assistance)
-    const mobText = mob === 'stretcher' ? 'เปลนอน' : mob === 'wheelchair' ? 'รถเข็น' : 'ทั่วไป'
-    const mobIcon = mob === 'stretcher' ? 'bed' : mob === 'wheelchair' ? 'wheel' : 'walk'
-    const win = computeBackwardBlockedWindow(b.appointmentAt, {
-      hospitalName: b.details?.hospital,
-      existingSchedule: b.schedule,
-    })
-    const day = win ? bangkokDateFromMs(Date.parse(win.appointmentAt)) : ''
-    const dayPeers = day ? bookingsByDay.get(day) ?? [] : []
-    const cap = fleetVehiclesForCap.length > 0 && win
-      ? checkCitizenSlotCapacity({
-          appointmentAt: b.appointmentAt,
-          hospitalName: b.details?.hospital,
-          mobility: mob,
-          vehicles: fleetVehiclesForCap,
-          existingBookings: dayPeers,
-          excludeBookingId: b.id,
-        })
-      : null
-    const remainingAfterThis = cap ? cap.compatibleVehiclesCount - cap.occupiedCompatibleCount - 1 : null
-    const nearCapacity = cap && (!cap.available || (remainingAfterThis !== null && remainingAfterThis <= 0))
-
-    return (
-      <div className="dispatch-decision-badges">
-        <span className={`dispatch-mobility-badge ${mob}`}><ServiceSymbol kind={mobIcon} />{mobText}</span>
-        {win && (
-          <>
-            <span className="dispatch-pickup-chip">รับ ~{win.pickupClock} น.</span>
-            <span className="dispatch-window-chip">{win.windowLabel}</span>
-          </>
-        )}
-        {nearCapacity && (
-          <span className={`dispatch-warning-badge ${!cap?.available ? 'full' : 'near'}`}>
-            {!cap?.available ? '⚠ คิวทับซ้อน / รถเต็ม' : '⚠ ใกล้เต็มกำลังรถ'}
-          </span>
-        )}
-      </div>
-    )
-  }
+  const queueRowsById = new Map(remote.data?.rows.map(row => [row.id, row]))
+  const queueVillagesById = new Map(remote.data?.catalog.villages?.map(village => [village.id, village.name]))
 
   if (!Object.hasOwn(headers, screen)) return <Navigate to="/dispatcher" replace />
   const [title, subtitle] = headers[screen as keyof typeof headers]
@@ -416,155 +433,142 @@ export function DispatcherPage() {
       : (screen !== 'dashboard' && queue.length > 0) || (screen !== 'assignment' && waiting.length > 0)
       ? 'amber'
       : null
+  const fleetOverview = totalFleetCount > 0 && (
+    <section className="dispatch-fleet-bar" aria-label="สถานะรถรับส่งทั้งหมด">
+      <div className="dispatch-fleet-bar-top">
+        <div className="dispatch-fleet-pill">
+          <span>รถทั้งหมด / เปิดใช้งาน</span>
+          <strong>{activeFleetVehicles.length} / {totalFleetCount} คัน</strong>
+        </div>
+        <div className="dispatch-fleet-pill busy">
+          <span>กำลังใช้งาน</span>
+          <strong>{fleetInUseCount} คัน</strong>
+        </div>
+        <div className="dispatch-fleet-pill free">
+          <span>ว่างพร้อมจัด</span>
+          <strong>{fleetAvailableCount} คัน</strong>
+        </div>
+        <div className="dispatch-fleet-caps">
+          <span className="dispatch-mobility-badge wheelchair"><ServiceSymbol kind="wheel" />รถเข็น {wheelchairCapCount} คัน</span>
+          <span className="dispatch-mobility-badge stretcher"><ServiceSymbol kind="bed" />เปลนอน {stretcherCapCount} คัน</span>
+        </div>
+      </div>
+      {screen === 'dashboard' && (
+        <div className="dispatch-fleet-matrix-wrap">
+          <div className="dispatch-fleet-matrix-head">
+            <strong>สถานะรถแต่ละคัน</strong>
+            <span className="dispatch-fleet-source-note">ตำแหน่งอ้างอิงจากงานล่าสุด</span>
+          </div>
+          <div className="dispatch-fleet-matrix" aria-label="สถานะความพร้อมรถแต่ละคัน">
+            {fleetLiveStatus.map(unit => (
+              <article key={unit.id} className={`dispatch-fleet-unit is-${unit.statusKind}`}>
+                <div className="dispatch-fleet-unit-head">
+                  <strong>{unit.label}</strong>
+                  <span className={`dispatch-unit-badge ${unit.statusKind}`}>
+                    {unit.working && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
+                    {unit.statusText}
+                  </span>
+                </div>
+                <div className="dispatch-fleet-unit-caps" aria-label="อุปกรณ์ที่รองรับ">
+                  {unit.capabilities.map(cap => (
+                    <span key={cap} className={`dispatch-unit-cap ${cap}`}>
+                      <ServiceSymbol kind={cap === 'stretcher' ? 'bed' : cap === 'wheelchair' ? 'wheel' : 'walk'} />
+                      {cap === 'stretcher' ? 'เปลนอน' : cap === 'wheelchair' ? 'รถเข็น' : 'เดินได้'}
+                    </span>
+                  ))}
+                </div>
+                {unit.statusKind !== 'inactive' && <div className="dispatch-fleet-unit-details">
+                  <span className="dispatch-fleet-driver"><ServiceSymbol kind="person" />{unit.driverName}</span>
+                  <span className={`dispatch-fleet-loc tone-${unit.locationTone}`}>{unit.locationText}</span>
+                </div>}
+                {unit.statusKind === 'incident' ? (
+                  <>
+                    <p className="dispatch-fleet-unit-meta">
+                      {unit.needsIncidentResolution ? 'ระงับคิวชั่วคราวจนกว่าเจ้าหน้าที่จะคลี่คลายเหตุและยืนยันความพร้อม' : 'รอเจ้าหน้าที่ตรวจสอบตำแหน่งและยืนยันความพร้อม'}
+                    </p>
+                    <button
+                      type="button"
+                      className="dispatch-fleet-action-btn is-incident"
+                      onClick={() => navigate(`/dispatcher/tracking?focus=readiness&resource=${encodeURIComponent(`vehicles/${unit.id}`)}`)}
+                    >
+                      {unit.needsIncidentResolution ? 'คลี่คลายเหตุ / ยืนยันความพร้อม →' : 'ยืนยันความพร้อม →'}
+                    </button>
+                  </>
+                ) : unit.statusKind === 'busy' && unit.tripId ? (
+                  <p className="dispatch-fleet-unit-meta">
+                    <button
+                      type="button"
+                      className="dispatch-fleet-trip-link"
+                      onClick={() => navigate(`/dispatcher/tracking?booking=${encodeURIComponent(unit.tripId)}&dialog=tracking`)}
+                    >
+                      งาน {unit.tripRef} →
+                    </button>
+                    {unit.freeClock ? ` · พร้อมตามแผน ${unit.freeClock} น.` : ''}
+                  </p>
+                ) : unit.statusKind === 'free' && (
+                  <p className="dispatch-fleet-unit-meta">
+                    พร้อมจัดคิวรับ–ส่งทันที
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
   return <div className={`dispatch-shell ${sidebarCollapsed ? 'dispatch-sidebar-collapsed' : ''}`}><a className="skip-link" href="#dispatcher-main">ข้ามไปยังเนื้อหา</a>
     <aside id="dispatcher-sidebar" className="dispatch-sidebar"><div className="dispatch-sidebar-tools"><MunicipalLogo /></div><div className="workspace-nav-heading">ระบบรับส่งผู้ป่วย</div><p className="workspace-role-label">เจ้าหน้าที่จัดรถ</p><ResponsiveNavigation id="dispatcher-navigation" label="เมนูเจ้าหน้าที่จัดรถ" statusDot={mobileMenuDot}>{nav.map(item => <NavLink end to={item.path} key={item.path} aria-label={item.label} title={item.label}><ServiceSymbol kind={item.path.endsWith('assignment') ? 'calendar' : item.path.endsWith('tracking') ? 'route' : 'home'} /><span>{item.label}</span>{renderSidebarIndicator(item.path)}</NavLink>)}</ResponsiveNavigation><button type="button" className="dispatch-sidebar-toggle" aria-label={sidebarCollapsed ? 'ขยายเมนูด้านข้าง' : 'ย่อเมนูด้านข้าง'} title={sidebarCollapsed ? 'ขยายเมนูด้านข้าง' : 'ย่อเมนูด้านข้าง'} aria-expanded={!sidebarCollapsed} aria-controls="dispatcher-sidebar" onClick={() => setSidebarCollapsed(hidden => !hidden)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={sidebarCollapsed ? "m5 6 6 6-6 6m8-12 6 6-6 6" : "m11 6-6 6 6 6m8-12-6 6 6 6"} /></svg></button>
       <StaffSidebarProfile />
     </aside>
-    <main tabIndex={-1} ref={main} id="dispatcher-main" className={`dispatch-main dispatch-${screen}`}><header className="dispatch-page-header"><h1 tabIndex={-1}>{title}</h1><p>{subtitle}</p></header>
-      {screen === 'tracking' && <><DailyManifestExport /><MonthlyReportExport /></>}<div className="dispatch-dialog-actions"><DispatchButton secondary disabled={remote.loading || busy} onClick={remote.reload}>โหลดข้อมูลล่าสุด</DispatchButton></div>{remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{notice && <div className="dispatch-notice"><div><p role="status">{notice.message}</p>{notice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(notice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
+    <main tabIndex={-1} ref={main} id="dispatcher-main" className={`dispatch-main dispatch-${screen}`}>
+      <header className="dispatch-page-header dispatch-workspace-header">
+        <div>
+          {screen === 'dashboard' && <p className="dispatch-workspace-date">{dispatchDate(new Date(now).toISOString())}</p>}
+          <h1 tabIndex={-1}>{title}</h1>
+          {screen !== 'dashboard' && <p>{subtitle}</p>}
+        </div>
+        <DispatchButton secondary className="dispatch-workspace-refresh" disabled={remote.loading || busy} onClick={remote.reload}>
+          <ServiceSymbol kind="history" />โหลดข้อมูลล่าสุด
+        </DispatchButton>
+      </header>
+      {screen === 'tracking' && <><DailyManifestExport /><MonthlyReportExport /></>}
+      {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{notice && <div className="dispatch-notice"><div><p role="status">{notice.message}</p>{notice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(notice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
 
       {remote.data && remote.hasMore && <div className="dispatch-dialog-actions"><p>จำนวนและตัวกรองครอบคลุมเฉพาะรายการที่โหลดแล้ว</p><DispatchButton secondary disabled={remote.loading || busy} onClick={remote.loadMore}>โหลดรายการเพิ่มเติม</DispatchButton></div>}
 
-      {(screen === 'dashboard' || screen === 'assignment') && totalFleetCount > 0 && (
-        <section className="dispatch-fleet-bar" aria-label="สถานะรถรับส่งทั้งหมด">
-          <div className="dispatch-fleet-bar-top">
-            <div className="dispatch-fleet-pill">
-              <span>รถทั้งหมด / เปิดใช้งาน</span>
-              <strong>{activeFleetVehicles.length} / {totalFleetCount} คัน</strong>
-            </div>
-            <div className="dispatch-fleet-pill busy">
-              <span>กำลังใช้งาน</span>
-              <strong>{fleetInUseCount} คัน</strong>
-            </div>
-            <div className="dispatch-fleet-pill free">
-              <span>ว่างพร้อมจัด</span>
-              <strong>{fleetAvailableCount} คัน</strong>
-            </div>
-            <div className="dispatch-fleet-caps">
-              <span className="dispatch-mobility-badge wheelchair"><ServiceSymbol kind="wheel" />รถเข็น {wheelchairCapCount} คัน</span>
-              <span className="dispatch-mobility-badge stretcher"><ServiceSymbol kind="bed" />เปลนอน {stretcherCapCount} คัน</span>
-            </div>
-          </div>
-          {screen === 'dashboard' && activeFleetLiveStatus.length > 0 && (
-            <div className="dispatch-fleet-matrix-wrap">
-              <div className="dispatch-fleet-matrix-head">
-                <div className="dispatch-fleet-matrix-title-group">
-                  <strong>สถานะรถปฏิบัติงานจริง (Live Fleet Matrix)</strong>
-                  <span className="dispatch-fleet-source-note">ตำแหน่งอ้างอิงจากสถานะงานล่าสุด</span>
-                </div>
-                <div className="dispatch-fleet-matrix-controls">
-                  {!fleetMatrixExpanded && activeFleetLiveStatus.length > 5 && (
-                    <div className="dispatch-fleet-scroll-btns" role="group" aria-label="เลื่อนดูสถานะรถรับส่ง">
-                      <button
-                        type="button"
-                        className="dispatch-fleet-scroll-btn"
-                        aria-label="เลื่อนดูรถก่อนหน้า"
-                        title="เลื่อนดูรถก่อนหน้า"
-                        onClick={() => fleetRailRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
-                      >
-                        ‹
-                      </button>
-                      <button
-                        type="button"
-                        className="dispatch-fleet-scroll-btn"
-                        aria-label="เลื่อนดูรถถัดไป"
-                        title="เลื่อนดูรถถัดไป"
-                        onClick={() => fleetRailRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
-                      >
-                        ›
-                      </button>
-                    </div>
-                  )}
-                  {activeFleetLiveStatus.length > 4 && (
-                    <button
-                      type="button"
-                      className="dispatch-fleet-toggle-btn"
-                      aria-expanded={fleetMatrixExpanded}
-                      onClick={() => setFleetMatrixExpanded(prev => !prev)}
-                    >
-                      {fleetMatrixExpanded ? 'ย่อเป็นแถวเดียว' : `ดูทั้งหมด (${activeFleetLiveStatus.length})`}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div
-                ref={fleetRailRef}
-                className={`dispatch-fleet-live-strip dispatch-fleet-matrix ${fleetMatrixExpanded ? 'is-expanded' : ''}`}
-                aria-label="สถานะความพร้อมรถแต่ละคัน"
-              >
-                {activeFleetLiveStatus.map(unit => (
-                  <article key={unit.id} className={`dispatch-fleet-unit is-${unit.statusKind}`}>
-                    <div className="dispatch-fleet-unit-head">
-                      <strong>{unit.label}</strong>
-                      <span className={`dispatch-unit-badge ${unit.statusKind}`}>{unit.statusText}</span>
-                    </div>
-                    <div className="dispatch-fleet-unit-caps" aria-label="อุปกรณ์ที่รองรับ">
-                      {unit.capabilities.map(cap => (
-                        <span key={cap} className={`dispatch-unit-cap ${cap}`}>
-                          <ServiceSymbol kind={cap === 'stretcher' ? 'bed' : cap === 'wheelchair' ? 'wheel' : 'walk'} />
-                          {cap === 'stretcher' ? 'เปลนอน' : cap === 'wheelchair' ? 'รถเข็น' : 'เดินได้'}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="dispatch-fleet-unit-details">
-                      <span className="dispatch-fleet-driver"><ServiceSymbol kind="person" />{unit.driverName}</span>
-                      <span className={`dispatch-fleet-loc tone-${unit.locationTone}`}>{unit.locationText}</span>
-                    </div>
-                    {unit.statusKind === 'incident' ? (
-                      <>
-                        <p className="dispatch-fleet-unit-meta">
-                          ระงับคิวชั่วคราวจนกว่าเจ้าหน้าที่จะคลี่คลายเหตุและยืนยันความพร้อม
-                        </p>
-                        <button
-                          type="button"
-                          className="dispatch-fleet-action-btn is-incident"
-                          onClick={() => navigate(`/dispatcher/tracking?focus=readiness&resource=${encodeURIComponent(`vehicles/${unit.id}`)}`)}
-                        >
-                          คลี่คลายเหตุ / ยืนยันความพร้อม →
-                        </button>
-                      </>
-                    ) : unit.statusKind === 'busy' && unit.tripId ? (
-                      <p className="dispatch-fleet-unit-meta">
-                        <button
-                          type="button"
-                          className="dispatch-fleet-trip-link"
-                          onClick={() => navigate(`/dispatcher/tracking?booking=${encodeURIComponent(unit.tripId)}&dialog=tracking`)}
-                        >
-                          งาน {unit.tripRef} →
-                        </button>
-                        {unit.freeClock ? ` · ว่างอีกครั้ง ${unit.freeClock} น.` : ''}
-                      </p>
-                    ) : (
-                      <p className="dispatch-fleet-unit-meta">
-                        พร้อมจัดคิวรับ–ส่งทันที
-                      </p>
-                    )}
-                  </article>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+      {screen === 'assignment' && fleetOverview}
 
       {screen === 'dashboard' && <>
-        <div className="dispatch-view-switcher" role="group" aria-label="รูปแบบการแสดงผลงานจัดรถ">
-          <button
-            type="button"
-            className={`dispatch-view-btn ${dashboardView === 'board' ? 'active' : ''}`}
-            aria-pressed={dashboardView === 'board'}
-            onClick={() => setDashboardView('board')}
-          >
-            มุมมองตารางงาน
+        {activeIncidentBookings.length > 0 && <Link className="dispatch-work-alert" to="/dispatcher/tracking">
+          <strong>มีเหตุขัดข้อง {activeIncidentBookings.length} งาน</strong><span>ตรวจสอบเหตุขัดข้อง →</span>
+        </Link>}
+        <section className="dispatch-work-actions" aria-label="ภาพรวมคำขอ">
+          <button type="button" className="dispatch-work-card dispatch-work-card-priority" onClick={showRequestQueue}>
+            <span className="dispatch-work-icon"><ServiceSymbol kind="list" /></span>
+            <span className="dispatch-work-copy"><strong>ตรวจสอบคำขอ</strong><span>รอตรวจสอบ</span></span>
+            <span className="dispatch-work-count">{remote.data ? queue.length : '—'}</span>
+            <span className="dispatch-work-arrow" aria-hidden="true">→</span>
           </button>
-          <button
-            type="button"
-            className={`dispatch-view-btn ${dashboardView === 'map' ? 'active' : ''}`}
-            aria-pressed={dashboardView === 'map'}
-            onClick={() => setDashboardView('map')}
-          >
-            มุมมองแผนที่รายวัน ({state.bookings.length})
-          </button>
+          <Link className="dispatch-work-card" to="/dispatcher/assignment">
+            <span className="dispatch-work-icon"><ServiceSymbol kind="calendar" /></span>
+            <span className="dispatch-work-copy"><strong>จัดรถและคนขับ</strong><span>รอจัดตาราง</span></span>
+            <span className="dispatch-work-count">{remote.data ? waiting.length : '—'}</span>
+            <span className="dispatch-work-arrow" aria-hidden="true">→</span>
+          </Link>
+          <Link className="dispatch-work-card" to="/dispatcher/tracking">
+            <span className="dispatch-work-icon"><ServiceSymbol kind="route" /></span>
+            <span className="dispatch-work-copy"><strong>ติดตามงานรับส่ง</strong><span>งานวันนี้</span></span>
+            <span className="dispatch-work-count">{remote.data ? todaysJobs.length : '—'}</span>
+            <span className="dispatch-work-arrow" aria-hidden="true">→</span>
+          </Link>
+        </section>
+        <div className="dispatch-work-view-heading">
+          <h2>คิวงานรับส่ง</h2>
+          <div className="dispatch-view-switcher" role="group" aria-label="รูปแบบการแสดงผลงานจัดรถ">
+            <button type="button" className={`dispatch-view-btn ${dashboardView === 'board' ? 'active' : ''}`} aria-pressed={dashboardView === 'board'} onClick={() => setDashboardView('board')}>มุมมองตารางงาน</button>
+            <button type="button" className={`dispatch-view-btn ${dashboardView === 'map' ? 'active' : ''}`} aria-pressed={dashboardView === 'map'} onClick={() => setDashboardView('map')}>มุมมองแผนที่รายวัน</button>
+          </div>
         </div>
 
         {dashboardView === 'map' ? (
@@ -575,7 +579,6 @@ export function DispatcherPage() {
             onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}
           />
         ) : <>
-        <section className="dispatch-metrics" aria-label="ภาพรวมคำขอ"><article><p>คำขอรอตรวจสอบ</p><strong>{state.bookings.filter(b => b.status === 'pending').length}</strong><button type="button" onClick={() => { document.getElementById('dispatch-queue')?.scrollIntoView(); document.getElementById('queue-title')?.focus() }}>ตรวจสอบคำขอ →</button></article><article><p>รอจัดรถและคนขับ</p><strong>{waiting.length}</strong><Link to="/dispatcher/assignment">จัดตาราง →</Link></article><article><p>งานรับส่งวันนี้</p><strong>{todaysJobs.length}</strong><Link to="/dispatcher/tracking">ดูงานรับส่งทั้งหมด →</Link></article></section>
         <div className="dispatch-dashboard-queues">
           {[
             { id: 'dispatch-queue', titleId: 'queue-title', title: 'คำขอรอตรวจสอบ', description: 'ตรวจสอบข้อมูล แล้วอนุมัติหรือปฏิเสธคำขอ', jobs: queue, pagedJobs: pagedQueue, page: queuePage, onPageChange: setQueuePage, paginationLabel: 'แบ่งหน้าคำขอรอตรวจสอบ', empty: 'ไม่มีคำขอรอตรวจสอบ', status: 'pending' },
@@ -583,20 +586,116 @@ export function DispatcherPage() {
           ].map(panel => <section key={panel.id} id={panel.id} className={`dispatch-queue dispatch-dashboard-queue ${panel.status}`} aria-labelledby={panel.titleId}>
             <header><h2 id={panel.titleId} tabIndex={-1}>{panel.title}</h2><span className="dispatch-queue-count">{panel.jobs.length} รายการ</span></header>
             <p>{panel.description}</p>
-            <ServiceTable headings={['คำขอ / ผู้ป่วย / อุปกรณ์', 'นัดหมาย / ช่วงเวลารถ', 'ดำเนินการ']} label={panel.title}>
-              {panel.pagedJobs.length ? panel.pagedJobs.map((b, i) => <tr key={b.id}>
-                <th scope="row"><span>{b.id}</span><span className="dispatch-dashboard-patient">{b.patientName}</span><span className={`dispatch-status ${b.status}`}>{dispatchStatus(b)}</span></th>
-                <td><strong>{dispatchDate(b.appointmentAt)} · นัด {dispatchTime(b.appointmentAt)} น.</strong><span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>{renderDecisionBadges(b)}</td>
-                <td>{rowAction(b, i)}</td>
-              </tr>) : <tr><td colSpan={3} className="dispatch-empty">{panel.empty}</td></tr>}
+            <ServiceTable headings={['ผู้ป่วย / หมู่บ้าน', 'เวลานัด / โรงพยาบาล', 'การช่วยเหลือ', panel.status === 'pending' ? 'สิ่งที่ต้องตรวจสอบ' : 'ความพร้อมจัดรถ']} label={panel.title}>
+              {panel.pagedJobs.length ? panel.pagedJobs.map(b => {
+                const row = queueRowsById.get(b.id)
+                const village = row?.villageId ? queueVillagesById.get(row.villageId) : undefined
+                const pickupNeedsVerification = row?.latitude == null || row.longitude == null
+                const reviewing = panel.status === 'pending'
+                const proposal = row?.scheduleReviewRequired ? null : row?.proposedSchedule
+                const decision = pickupNeedsVerification ? 'ต้องยืนยันจุดรับ'
+                  : reviewing ? null
+                  : row?.scheduleReviewRequired ? 'ต้องตรวจตารางอีกครั้ง'
+                  : proposal ? 'มีตารางเสนอ' : null
+                return <tr key={b.id} data-booking-id={b.id}>
+                  <th scope="row">
+                    <strong className="dispatch-dashboard-patient">{b.patientName}</strong>
+                    <span className="dispatch-dashboard-secondary">{village ?? (pickupNeedsVerification ? 'ไม่ระบุหมู่บ้าน' : 'มีพิกัดจุดรับ')}</span>
+                  </th>
+                  <td>
+                    <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>นัด {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span></time>
+                    <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
+                  </td>
+                  <td className="dispatch-dashboard-assistance-cell">
+                    <BookingAssistanceBadges booking={b} />
+                  </td>
+                  <td className="dispatch-dashboard-action-cell">
+                    <div className="dispatch-dashboard-action">
+                      {(decision || (proposal && !reviewing)) && <div className="dispatch-dashboard-readiness">
+                        {decision && <span className={pickupNeedsVerification || row?.scheduleReviewRequired ? 'dispatch-dashboard-blocker' : 'dispatch-dashboard-secondary'}>{decision}</span>}
+                        {proposal && !reviewing && <time className="dispatch-dashboard-secondary" dateTime={proposal.pickupAt}>เวลารับตามแผน {dispatchDate(proposal.pickupAt)} · {dispatchTime(proposal.pickupAt)} น.</time>}
+                      </div>}
+                      <div className="dispatch-dashboard-action-buttons">
+                        <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ตรวจสอบ →</DispatchButton>
+                        {reviewing
+                          ? <DispatchButton disabled={busy || remote.loading} onClick={() => {
+                            if (pickupNeedsVerification) openDetails(b)
+                            else void decide('approved', b)
+                          }}>อนุมัติทันที</DispatchButton>
+                          : <DispatchButton onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
+                      </div>
+                      {reviewing && quickApprovalError?.bookingId === b.id && <p className="dispatch-dashboard-blocker" role="alert">{quickApprovalError.message}</p>}
+                    </div>
+                  </td>
+                </tr>
+              }) : <tr><td colSpan={4} className="dispatch-empty">{panel.empty}</td></tr>}
             </ServiceTable>
             <PaginationControls totalItems={panel.jobs.length} pageSize={DISPATCHER_PAGE_SIZE} page={panel.page} onPageChange={panel.onPageChange} label={panel.paginationLabel} />
           </section>)}
         </div>
+        {fleetOverview}
         <VehicleTimelineView bookings={state.bookings} vehicles={state.vehicles} catalogVehicles={remote.data?.catalog.vehicles} defaultDate={focusDate} onSelectBooking={openDetails} />
         </>}
       </>}
-      {screen === 'assignment' && <div className="dispatch-assignment-grid"><section className="dispatch-panel dispatch-waiting"><h2>1. เลือกงานที่รอจัดตาราง</h2><p>เลือกงาน แล้วจัดรถและคนขับ</p><div className="dispatch-waiting-list">{waiting.map(b => <article key={b.id} className={selected?.id === b.id ? 'selected' : ''}><button type="button" aria-pressed={selected?.id === b.id} onClick={() => { setError(''); setParams({ booking: b.id }) }}><div className="dispatch-job-card-heading"><strong>{b.id}</strong><span>{selected?.id === b.id ? '✓ เลือกแล้ว' : 'เลือกงานนี้ →'}</span></div><span className="dispatch-job-patient">{b.patientName}</span><b>{dispatchDate(b.appointmentAt)} · นัด {dispatchTime(b.appointmentAt)} น.</b><span>{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span><span className="dispatch-status approved">รอจัดตาราง</span></button><button type="button" className="dispatch-details-link" onClick={() => openDetails(b)}>ดูรายละเอียด</button></article>)}</div>{!waiting.length && <p className="dispatch-empty">ไม่มีงานรอจัดตาราง กรุณาอนุมัติคำขอจากแดชบอร์ดก่อน</p>}<p className="dispatch-small">แสดงเฉพาะงานที่ยังไม่ได้จัดรถ</p></section>{selected ? <ApiDispatchAssignment key={`${selected.id}:${selected.revision}`} booking={remote.data!.rows.find(row => row.id === selected.id)!} catalog={remote.data!.catalog} reload={remote.reload} refreshing={remote.loading} onAssigned={() => { remote.reload(); setNotice({ message: `มอบหมายงาน ${selected.id} แล้ว` }); navigate('/dispatcher/tracking') }} /> : <section className="dispatch-panel dispatch-empty"><h2>{selectedId ? 'ไม่พบงานที่รอจัดตารางนี้' : 'เลือกงานที่รอจัดตาราง'}</h2><p>งานอาจถูกมอบหมายแล้ว หรือยังไม่ได้รับอนุมัติ</p><Link to="/dispatcher">กลับแดชบอร์ด</Link></section>}</div>}
+      {screen === 'assignment' && (
+        <div className="dispatch-assignment-grid">
+          <section className="dispatch-panel dispatch-waiting">
+            <h2>1. เลือกงานที่รอจัดตาราง</h2>
+            {waiting.length ? (
+              <div className="dispatch-waiting-list">
+                {waiting.map(b => {
+                  const row = queueRowsById.get(b.id)
+                  const village = row?.villageId ? queueVillagesById.get(row.villageId) : undefined
+                  const hasPickup = row?.latitude != null && row.longitude != null
+                  const isSelected = selected?.id === b.id
+                  return (
+                    <article ref={isSelected ? selectedCard : undefined} key={b.id} data-booking-id={b.id} className={`dispatch-assignment-card${isSelected ? ' selected' : ''}`}>
+                      <div>
+                        <h3 className="dispatch-dashboard-patient">{b.patientName}</h3>
+                        <span className="dispatch-dashboard-secondary">{village ?? (hasPickup ? 'มีพิกัดจุดรับ' : 'ไม่ระบุหมู่บ้าน')}</span>
+                      </div>
+                      <div>
+                        <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>
+                          นัด {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span>
+                        </time>
+                        <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
+                      </div>
+                      <BookingAssistanceBadges booking={b} />
+                      <div className="dispatch-dashboard-action-buttons">
+                        <DispatchButton secondary onClick={() => openDetails(b)}>ดูรายละเอียด</DispatchButton>
+                        <DispatchButton aria-pressed={isSelected} onClick={() => { setError(''); setParams({ booking: b.id }) }}>
+                          {isSelected ? '✓ เลือกแล้ว' : 'เลือกงานนี้ →'}
+                        </DispatchButton>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            ) : <p className="dispatch-empty">ไม่มีงานรอจัดตาราง กรุณาอนุมัติคำขอจากแดชบอร์ดก่อน</p>}
+          </section>
+          {selected ? (
+            <ApiDispatchAssignment
+              key={`${selected.id}:${selected.revision}`}
+              booking={remote.data!.rows.find(row => row.id === selected.id)!}
+              catalog={remote.data!.catalog}
+              bookings={remote.data!.rows}
+              reload={remote.reload}
+              refreshing={remote.loading}
+              onAssigned={() => {
+                remote.reload()
+                setNotice({ message: `มอบหมายงาน ${selected.id} แล้ว` })
+                navigate('/dispatcher/tracking')
+              }}
+            />
+          ) : (
+            <section className="dispatch-panel dispatch-empty">
+              <h2>{selectedId ? 'ไม่พบงานที่รอจัดตารางนี้' : 'เลือกงานที่รอจัดตาราง'}</h2>
+              <p>งานอาจถูกมอบหมายแล้ว หรือยังไม่ได้รับอนุมัติ</p>
+              <Link to="/dispatcher">กลับแดชบอร์ด</Link>
+            </section>
+          )}
+        </div>
+      )}
       {screen === 'tracking' && <>{remote.data && <ResourceReadiness key={remote.data.rows.map(row => row.revision).join(':') + remote.data.catalog.vehicles.filter(v => v.held).length + ':' + remote.data.catalog.drivers.filter(d => d.held).length} catalog={remote.data.catalog} onSaved={() => { remote.reload(); setNotice({ message: 'ยืนยันความพร้อมทรัพยากรแล้ว' }) }} />}
         <section className="dispatch-metrics dispatch-tracking-metrics" aria-label="ภาพรวมการรับส่งวันนี้">{[['งานทั้งหมดวันนี้', todaysJobs.length], ['อยู่ระหว่างรับส่ง', todaysJobs.filter(b => b.status === 'in_transit').length], ['ดำเนินการเสร็จแล้ว', todaysJobs.filter(b => b.status === 'completed').length]].map(([label, value]) => <article key={label}><p>{label}</p><strong>{value}</strong>{label === 'งานทั้งหมดวันนี้' && <span className="dispatch-tracking-secondary">{dispatchDate(new Date(now).toISOString())}</span>}</article>)}</section>
         <div className="dispatch-tracking-scopes" role="group" aria-label="ช่วงเวลาของงานรับส่ง">
@@ -619,62 +718,79 @@ export function DispatcherPage() {
       </>}
     </main>
     {dialog && !modalBooking && <DispatchModal title="ไม่พบคำขอนี้" onClose={closeModal}><p>รายการนี้ไม่มีอยู่แล้ว กรุณาตรวจสอบรายการล่าสุด</p><DispatchButton secondary onClick={closeModal}>กลับไปตรวจสอบ</DispatchButton></DispatchModal>}
-    {(dialog === 'details' || dialog === 'approve') && modalBooking && <DispatchModal
+    {dialog === 'details' && modalBooking && <DispatchModal
       title="รายละเอียดงาน" kind="dispatch-details-modal dispatch-booking-review" onClose={closeModal}
-      footer={modalBooking.status === 'pending' && <div className="dispatch-dialog-actions">
-        {dialog === 'approve' ? <>
-          <DispatchButton id="approval-back" secondary disabled={busy} onClick={() => { setError(''); setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true }) }}>กลับไปตรวจสอบ</DispatchButton>
-          <DispatchButton disabled={busy || remote.loading} onClick={() => decide('approved')}>{busy ? 'กำลังอนุมัติ…' : 'ยืนยันอนุมัติ'}</DispatchButton>
-        </> : <>
-          <DispatchButton id="approval-start" disabled={busy} onClick={() => openDecision('approve')}>อนุมัติคำขอ</DispatchButton>
+      footer={modalBooking.status === 'pending' && <>
+        {error && <p className="dispatch-alert dispatch-review-error" role="alert">{error}</p>}
+        <div className="dispatch-dialog-actions">
           <DispatchButton secondary danger disabled={busy} onClick={() => openDecision('reject')}>ปฏิเสธคำขอ</DispatchButton>
-        </>}
-      </div>}
-    >
-      {screen === 'tracking' && <button type="button" className="dispatch-details-link" onClick={() => setParams({ booking: modalBooking.id, dialog: 'tracking' })}>← กลับไปติดตามสถานะ</button>}
-      <div className="dispatch-details-heading"><p>{modalBooking.reference ?? modalBooking.id}</p><span>{dispatchStatus(modalBooking)}</span></div>
-      <section className="dispatch-appointment">
-        <p>นัดหมาย</p><div><strong>{dispatchDate(modalBooking.appointmentAt)}</strong><b>{dispatchTime(modalBooking.appointmentAt)} น.</b></div>
-        <h3>{modalBooking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</h3>
-      </section>
-      {dialog === 'approve' && <>
-        <p className="dispatch-muted">อนุมัติแล้วจึงจะจัดตารางและมอบหมายรถได้</p>
-        {needsPickupVerification && <fieldset className="dispatch-detail-section">
-          <legend>พิกัดจุดรับที่ตรวจสอบแล้ว</legend>
-          <label className="booking-field">ละติจูด<input id="verified-latitude" type="number" step="any" required disabled={busy} value={verifiedLatitude} onChange={event => setVerifiedLatitude(event.target.value)} /></label>
-          <label className="booking-field">ลองจิจูด<input type="number" step="any" required disabled={busy} value={verifiedLongitude} onChange={event => setVerifiedLongitude(event.target.value)} /></label>
-        </fieldset>}
-        {modalBooking.status !== 'pending' && <p role="alert" className="dispatch-alert">คำขอนี้ได้รับการพิจารณาแล้ว</p>}
-        {error && <p className="dispatch-alert" role="alert">{error}</p>}
+          <DispatchButton disabled={busy || remote.loading} onClick={openApprovalConfirmation}>อนุมัติคำขอ</DispatchButton>
+        </div>
       </>}
+    >
+      {screen === 'tracking' && <button type="button" className="dispatch-details-link dispatch-details-back" onClick={() => setParams({ booking: modalBooking.id, dialog: 'tracking' })}>← กลับไปติดตามสถานะ</button>}
+      <div className="dispatch-details-heading">
+        <div>
+          <h3>{modalBooking.patientName}</h3>
+          <p>เลขที่คำขอ · {modalBooking.reference ?? modalBooking.id}</p>
+          {modalBooking.createdAt && <p>ส่งคำขอ {dispatchDate(modalBooking.createdAt)} {dispatchTime(modalBooking.createdAt)} น.</p>}
+        </div>
+        <span className={`dispatch-status-badge ${modalBooking.status}`}>{dispatchStatus(modalBooking)}</span>
+      </div>
+      <section className="dispatch-appointment">
+        <h3><ServiceSymbol kind="calendar" />นัดหมาย</h3>
+        <strong>{modalBooking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</strong>
+        <time dateTime={modalBooking.appointmentAt}>{dispatchDate(modalBooking.appointmentAt)} · <span>{dispatchTime(modalBooking.appointmentAt)} น.</span></time>
+      </section>
       <section className="dispatch-detail-section">
-        <h3>จุดรับและความช่วยเหลือ</h3>
+        <h3><ServiceSymbol kind="pin" />จุดรับและความช่วยเหลือ</h3>
         <dl>
-          <div><dt>จุดรับ</dt><dd>{modalBooking.details?.pickup?.label || 'ไม่มีจุดรับ'}</dd></div>
-          <div><dt>ความช่วยเหลือ</dt><dd>{modalBooking.details?.assistance || 'ไม่มีข้อมูล'}</dd><dd>{modalBooking.details?.extras.join(' · ')}</dd></div>
+          <div><dt>จุดรับ</dt><dd>{modalBooking.details?.pickup?.label || 'ไม่มีจุดรับ'}</dd>{modalVillage && <dd className="dispatch-detail-note">{modalVillage}</dd>}</div>
+          <div><dt>ความช่วยเหลือ</dt><dd>{modalBooking.details?.assistance || 'ไม่มีข้อมูล'}</dd>
+            {!!modalBooking.details?.extras.length && <dd className="dispatch-detail-note"><ul>{modalBooking.details.extras.map(extra => <li key={extra}>{extra}</li>)}</ul></dd>}
+          </div>
         </dl>
         {needsPickupVerification
-          ? <p>หมู่บ้านที่แจ้ง: {remote.data?.catalog.villages?.find(village => village.id === modalRow?.villageId)?.name || '—'} · รอตรวจสอบพิกัด</p>
+          ? <p className="dispatch-dashboard-blocker">รอตรวจสอบพิกัด</p>
           : <DispatcherPickupMap key={modalBooking.id} pickup={modalBooking.details?.pickup} />}
+        {needsPickupVerification && modalBooking.status === 'pending' && <fieldset className="dispatch-review-coordinates">
+          <legend>พิกัดจุดรับที่ตรวจสอบแล้ว</legend>
+          <label className="booking-field">ละติจูด<input id="verified-latitude" data-initial-focus type="number" step="any" required disabled={busy} value={verifiedLatitude} onChange={event => setVerifiedLatitude(event.target.value)} /></label>
+          <label className="booking-field">ลองจิจูด<input type="number" step="any" required disabled={busy} value={verifiedLongitude} onChange={event => setVerifiedLongitude(event.target.value)} /></label>
+        </fieldset>}
       </section>
       <section className="dispatch-detail-section">
-        <h3>ผู้รับบริการและผู้ติดต่อ</h3>
+        <h3><ServiceSymbol kind="person" />ผู้ติดต่อ</h3>
         <dl>
-          <div><dt>ชื่อผู้รับบริการ</dt><dd>{modalBooking.patientName}</dd>{modalBooking.details?.bookingFor === 'other' && <dd>{modalBooking.details.contactName} · {modalBooking.details.relationship}</dd>}</div>
+          {modalBooking.details?.bookingFor === 'other' && modalBooking.details.contactName && <div><dt>ชื่อผู้ติดต่อ</dt><dd>{modalBooking.details.contactName}{modalBooking.details.relationship && ` · ${modalBooking.details.relationship}`}</dd></div>}
           <div><dt>เบอร์ติดต่อ</dt><dd>{modalBooking.details?.phone ? <a href={`tel:${modalBooking.details.phone}`}>{modalBooking.details.phone}</a> : 'ไม่มีข้อมูล'}</dd></div>
         </dl>
       </section>
       {modalBooking.schedule && <section className="dispatch-detail-section">
-        <h3>รถและคนขับที่ได้รับมอบหมาย</h3>
-        <p>{state.vehicles.find(v => v.id === modalBooking.vehicleId)?.label || modalBooking.vehicleId} · {state.drivers.find(d => d.id === modalBooking.driverId)?.name || modalBooking.driverId}</p>
-        <ScheduleSummary booking={modalBooking} schedule={modalBooking.schedule} />
+        <h3><ServiceSymbol kind="vehicle" />รถและคนขับที่ได้รับมอบหมาย</h3>
+        <dl>
+          <div><dt>รถรับส่ง</dt><dd>{state.vehicles.find(v => v.id === modalBooking.vehicleId)?.label || modalBooking.vehicleId || 'ยังไม่ระบุรถ'}</dd></div>
+          <div><dt>คนขับ</dt><dd>{state.drivers.find(d => d.id === modalBooking.driverId)?.name || modalBooking.driverId || 'ยังไม่ระบุคนขับ'}</dd></div>
+        </dl>
+        <ScheduleSummary booking={modalBooking} schedule={modalBooking.schedule} showAppointment={false} />
       </section>}
-      {modalBooking.createdAt && <p className="dispatch-small">ส่งคำขอ {dispatchDate(modalBooking.createdAt)} {dispatchTime(modalBooking.createdAt)} น.</p>}
       {dialog === 'details' && modalBooking.status === 'pending' && <DispatchButton secondary disabled={busy} onClick={() => openDecision('capacity')}>ตรวจสอบกำลังรถ</DispatchButton>}
-      {dialog !== 'approve' && modalBooking.status === 'approved' && !modalBooking.schedule && <DispatchButton onClick={() => { setError(''); navigate(`/dispatcher/assignment?booking=${encodeURIComponent(modalBooking.id)}`) }}>ไปจัดรถและคนขับ →</DispatchButton>}
+      {modalBooking.status === 'approved' && !modalBooking.schedule && <DispatchButton onClick={() => { setError(''); navigate(`/dispatcher/assignment?booking=${encodeURIComponent(modalBooking.id)}`) }}>ไปจัดรถและคนขับ →</DispatchButton>}
+    </DispatchModal>}
+    {dialog === 'approve' && modalBooking && <DispatchModal
+      title="ยืนยันอนุมัติคำขอ" onClose={returnToApprovalDetails}
+      footer={<div className="dispatch-dialog-actions">
+        <DispatchButton secondary data-initial-focus disabled={busy} onClick={returnToApprovalDetails}>กลับไปตรวจสอบ</DispatchButton>
+        <DispatchButton disabled={busy || remote.loading || modalBooking.status !== 'pending'} onClick={() => void decide('approved')}>{busy ? 'กำลังอนุมัติ…' : 'ยืนยันอนุมัติ'}</DispatchButton>
+      </div>}
+    >
+      <p>{modalBooking.patientName}</p>
+      <p>เลขที่คำขอ · {modalBooking.reference ?? modalBooking.id}</p>
+      {modalBooking.status !== 'pending' && <p className="dispatch-alert" role="alert">คำขอนี้ได้รับการพิจารณาแล้ว</p>}
+      {error && <p className="dispatch-alert" role="alert">{error}</p>}
     </DispatchModal>}
     {dialog === 'capacity' && modalBooking && remote.data && <DispatchModal title="ตรวจสอบกำลังรถ" onClose={closeModal}>
-      <CapacityEvidence key={modalBooking.id} bookingId={modalBooking.id} revision={modalBooking.revision??0} catalog={remote.data.catalog} onEvidence={setCapacityCheckId} onBusyChange={value=>{submitting.current=value;setBusy(value)}} />
+      <CapacityEvidence key={modalBooking.id} bookingId={modalBooking.id} revision={modalBooking.revision??0} catalog={remote.data.catalog} bookings={remote.data.rows} onEvidence={setCapacityCheckId} onBusyChange={value=>{submitting.current=value;setBusy(value)}} />
       <div className="dispatch-dialog-actions">
         <DispatchButton secondary disabled={busy} onClick={() => setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true })}>กลับไปตรวจสอบ</DispatchButton>
         <DispatchButton danger disabled={busy || !capacityCheckId || modalBooking.status !== 'pending'} onClick={() => setParams({ booking: modalBooking.id, dialog: 'reject-capacity' }, { replace: true })}>ปฏิเสธคำขอ</DispatchButton>
@@ -688,6 +804,43 @@ export function DispatcherPage() {
       </form>
       <div className="dispatch-dialog-actions"><DispatchButton secondary disabled={busy} onClick={() => { setError(''); if (dialog === 'reject-capacity') openDecision('capacity'); else setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true }) }}>กลับไปตรวจสอบ</DispatchButton><DispatchButton danger disabled={busy || remote.loading || modalBooking.status !== 'pending'} type="submit" form="dispatcher-reject-form">ยืนยันปฏิเสธคำขอ</DispatchButton></div>
     </DispatchModal>}
-    {dialog === 'tracking' && modalBooking && <DispatchModal title="ติดตามสถานะงานรับส่ง" kind="dispatch-tracking-modal" onClose={closeModal}><div className="dispatch-copy-inline"><p className="dispatch-muted">{modalBooking.id} · {dispatchDate(modalBooking.appointmentAt)}</p><CopyInlineButton value={modalBooking.id} subject="รหัสงาน" /></div><section className="dispatch-result-card"><h3>{dispatchStatus(modalBooking)}</h3><p>เวลารับตามแผน {modalBooking.schedule ? dispatchTime(modalBooking.schedule.pickupAt) : 'ยังไม่ได้มอบหมาย'} น. · {state.vehicles.find(v => v.id === modalBooking.vehicleId)?.label || 'ยังไม่มีรถ'}</p><p>{state.drivers.find(d => d.id === modalBooking.driverId)?.name || 'ยังไม่มีคนขับ'} · {modalBooking.details?.hospital}</p></section><h3>ความคืบหน้าของงาน</h3>{modalBooking.cancellation && <p className="dispatch-alert">ยกเลิกแล้ว · {modalBooking.cancellation.reason}</p>}<ol className="dispatch-tracking-steps"><li>{dispatchStatus(modalBooking)}</li>{modalBooking.incidentOpen && <li>มีเหตุขัดข้องที่ยังไม่คลี่คลาย</li>}{modalBooking.resourceHold && <li>รถหรือคนขับยังถูกระงับความพร้อม</li>}</ol><p className="dispatch-small">สถานะล่าสุดที่คนขับรายงาน</p><DispatchButton secondary onClick={() => setParams({ booking: modalBooking.id, dialog: 'details' })}>ดูรายละเอียดงาน →</DispatchButton><DispatchButton secondary onClick={closeModal}>ปิดรายละเอียด</DispatchButton>{remote.data && <DispatcherOperations key={`${modalBooking.id}:${modalBooking.revision}`} booking={remote.data.rows.find(row => row.id === modalBooking.id)!} catalog={remote.data.catalog} onBusyChange={value => { submitting.current = value; setBusy(value) }} onSaved={() => { submitting.current = false; setBusy(false); closeModal(); remote.reload(); setNotice({ message: 'บันทึกการดำเนินการแล้ว' }) }} />}</DispatchModal>}
+    {dialog === 'tracking' && modalBooking && <DispatchModal
+      title="ติดตามสถานะงานรับส่ง" kind="dispatch-tracking-modal" onClose={closeModal}
+      footer={<button type="button" className="dispatch-details-link" disabled={busy} onClick={() => setParams({ booking: modalBooking.id, dialog: 'details' })}>ดูรายละเอียดงาน →</button>}
+    >
+      <div className="dispatch-details-heading">
+        <div>
+          <h3>{modalBooking.patientName}</h3>
+          <div className="dispatch-copy-inline">
+            <p>{modalBooking.reference ?? modalBooking.id}</p>
+            <CopyInlineButton value={modalBooking.reference ?? modalBooking.id} subject="รหัสงาน" />
+          </div>
+        </div>
+        <span className={`dispatch-status-badge ${modalBooking.status}`}>{dispatchStatus(modalBooking)}</span>
+      </div>
+      <section className="dispatch-appointment">
+        <h3><ServiceSymbol kind="calendar" />กำหนดการรับส่ง</h3>
+        <strong>{modalBooking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</strong>
+        <p>นัดหมาย · <time dateTime={modalBooking.appointmentAt}>{dispatchDate(modalBooking.appointmentAt)} · <span>{dispatchTime(modalBooking.appointmentAt)} น.</span></time></p>
+        <p>เวลารับตามแผน · {modalBooking.schedule
+          ? <time dateTime={modalBooking.schedule.pickupAt}>{dispatchDate(modalBooking.schedule.pickupAt)} · <span>{dispatchTime(modalBooking.schedule.pickupAt)} น.</span></time>
+          : 'ยังไม่ได้มอบหมาย'}</p>
+        <dl className="dispatch-tracking-resources">
+          <div><dt>รถรับส่ง</dt><dd>{state.vehicles.find(v => v.id === modalBooking.vehicleId)?.label || 'ยังไม่มีรถ'}</dd></div>
+          <div><dt>คนขับ</dt><dd>{state.drivers.find(d => d.id === modalBooking.driverId)?.name || 'ยังไม่มีคนขับ'}</dd></div>
+        </dl>
+      </section>
+      <section className="dispatch-tracking-progress">
+        <h3><ServiceSymbol kind="route" />ความคืบหน้าของงาน</h3>
+        {modalBooking.cancellation && <p className="dispatch-alert">ยกเลิกแล้ว · {modalBooking.cancellation.reason}</p>}
+        <ol className="dispatch-tracking-steps">
+          <li>{dispatchStatus(modalBooking)}</li>
+          {modalBooking.incidentOpen && <li>มีเหตุขัดข้องที่ยังไม่คลี่คลาย</li>}
+          {modalBooking.resourceHold && <li>รถหรือคนขับยังถูกระงับความพร้อม</li>}
+        </ol>
+        <p className="dispatch-small">สถานะล่าสุดที่คนขับรายงาน</p>
+      </section>
+      {remote.data && <DispatcherOperations key={`${modalBooking.id}:${modalBooking.revision}`} booking={remote.data.rows.find(row => row.id === modalBooking.id)!} catalog={remote.data.catalog} bookings={remote.data.rows} onBusyChange={value => { submitting.current = value; setBusy(value) }} onSaved={() => { submitting.current = false; setBusy(false); closeModal(); remote.reload(); setNotice({ message: 'บันทึกการดำเนินการแล้ว' }) }} />}
+    </DispatchModal>}
   </div>
 }

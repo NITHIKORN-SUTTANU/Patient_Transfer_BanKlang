@@ -8,6 +8,7 @@ async function setup(page: Page, enabled = true) {
   const rows: Record<string, unknown>[] = []
   const decisions: boolean[] = []
   const writes: Record<string, unknown>[] = []
+  const profileWrites: Record<string, unknown>[] = []
   const controls = { failSubmit: false, fieldError: '', revoked: false, forbidden: false, rejectCancel: false, failConsent: false, failRead: false }
   await page.clock.install({ time: new Date('2030-01-12T00:00:00Z') })
   // Replace only the external SDK adapter in the test browser. No runtime login bypass exists.
@@ -27,6 +28,11 @@ async function setup(page: Page, enabled = true) {
     if (path === '/auth/me') return route.fulfill({ json: { id: 'owner', role: 'citizen', name: 'ผู้จองทดสอบ' } })
     if (path === '/catalog') return route.fulfill({ json: { hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], villages: [{ id: 'village', number: 1, name: 'หมู่บ้านทดสอบ' }] } })
     if (path === '/profiles') return route.fulfill({ json: post ? { ...body, id: 'new-profile' } : { profiles } })
+    if (path === '/profiles/profile' && post) {
+      profileWrites.push(body)
+      Object.assign(profiles[0], body)
+      return route.fulfill({ json: profiles[0] })
+    }
     if (path === '/consents') {
       if (controls.failConsent) return route.fulfill({ status: 503, json: { error: 'Unavailable' } })
       decisions.push(body.accepted)
@@ -53,7 +59,7 @@ async function setup(page: Page, enabled = true) {
     if (path.startsWith('/bookings/')) return route.fulfill({ status: controls.forbidden || !rows.length ? 403 : 200, json: rows[0] ?? { error: 'Denied' } })
     return route.fulfill({ status: 404, json: { error: 'Missing' } })
   })
-  return { config, profiles, rows, decisions, writes, controls }
+  return { config, profiles, rows, decisions, writes, profileWrites, controls }
 }
 async function consent(page: Page) {
   await page.goto('/booking')
@@ -91,6 +97,35 @@ test('appointment picker offers only 06:00 through 16:00 Bangkok time', async ({
   await expect(dialog.getByText('16:00 น.', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
   await expect(page.locator('.booking-input-trigger').nth(1)).toContainText('16:00')
+})
+
+test('citizen selects a Thai patient title and saves it with the booking and profile', async ({ page }) => {
+  const fixture = await setup(page)
+  fixture.profiles[0].patientName = 'นางสาวผู้ป่วยที่บันทึกไว้'
+  await page.setViewportSize({ width: 320, height: 800 })
+  await consent(page)
+  const title = page.getByRole('combobox', { name: 'คำนำหน้า', exact: true })
+  await expect(title.locator('option')).toHaveText(['ไม่ระบุ', 'นาย', 'นาง', 'นางสาว'])
+  await expect(title).toHaveValue('')
+  await patient(page)
+  await page.getByRole('button', { name: 'ย้อนกลับ', exact: true }).click()
+  const name = page.getByLabel('ชื่อผู้ป่วย *', { exact: true })
+  await expect(title).toHaveValue('นางสาว')
+  await expect(name).toHaveValue('ผู้ป่วยที่บันทึกไว้')
+  await title.selectOption('นาง')
+  await name.fill('ก'.repeat(118))
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await name.fill('ผู้ป่วยทดสอบ')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(page.getByText('นางผู้ป่วยทดสอบ', { exact: true })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'บันทึกข้อมูลผู้ป่วยไว้ใช้ครั้งต่อไป', exact: true }).check()
+  await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'ส่งคำขอแล้ว', exact: true })).toBeVisible()
+  expect(fixture.profileWrites).toMatchObject([{ patientName: 'นางผู้ป่วยทดสอบ' }])
+  expect(fixture.writes).toMatchObject([{ patientName: 'นางผู้ป่วยทดสอบ', requesterName: 'นางผู้ป่วยทดสอบ' }])
 })
 
 test('verified citizen reuses only API profiles, reviews, submits and cancels authoritative booking', async ({ page }) => {

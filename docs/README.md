@@ -1,6 +1,6 @@
 # Project documentation
 
-The [main SRS v2.1](requirements/SRS.md) is the source of truth for requirements, design diagrams, data, user documentation, tests, acceptance and November 2026 delivery. Implementation progress is recorded separately; a source-code pointer or passing foundation test is not full requirement acceptance.
+The [main SRS v2.1](requirements/SRS.md) is the source of truth for requirements, design diagrams, data, user documentation, tests, acceptance and the 15 December 2026 real-environment go-live. Implementation progress is recorded separately; a source-code pointer or passing foundation test is not full requirement acceptance.
 
 The same SRS v2.1 is available in [Thai](requirements/SRS-TH.md) and [English](requirements/SRS.md). The Thai edition translates the complete document while retaining the same IDs, values, tables, links and English diagrams/formulas. Both editions represent the same requirements baseline; future requirement changes must update both together.
 

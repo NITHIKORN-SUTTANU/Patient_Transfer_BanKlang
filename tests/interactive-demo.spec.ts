@@ -1,6 +1,79 @@
 import { expect, test } from '@playwright/test'
 import { setPickerTime } from './time-picker'
 
+test('local dispatcher shows the active vehicle beacon when a driver starts a trip in another tab', async ({ context, page }) => {
+  await context.route('https://**', route => route.abort())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/dispatcher')
+  const fleet = page.locator('.dispatch-fleet-matrix')
+  await expect(fleet).toContainText('มีงานตามแผน')
+  const beacon = fleet.locator('.dispatch-fleet-beacon')
+  await expect(beacon).toHaveCount(0)
+
+  const driver = await context.newPage()
+  await driver.goto('/driver')
+  await driver.getByRole('button', { name: 'ดูรายละเอียดงาน', exact: true }).click()
+  await driver.getByRole('button', { name: 'เริ่มงาน', exact: true }).click()
+  await driver.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
+
+  await expect(fleet).toContainText('กำลังวิ่งงาน')
+  await expect(beacon).toHaveCSS('animation-name', 'dispatch-beacon-blink')
+  const [on, fadingOut, off, fadingIn, onAgain] = await beacon.evaluate(async dot => {
+    const [animation] = dot.getAnimations()
+    animation.pause()
+    await animation.ready
+    return [0, 598, 700, 1248, 1350].map(milliseconds => {
+      animation.currentTime = milliseconds
+      return Number(getComputedStyle(dot).opacity)
+    })
+  })
+  expect([on, off, onAgain]).toEqual([1, 0, 1])
+  expect(fadingOut).toBeCloseTo(0.5, 1)
+  expect(fadingIn).toBeCloseTo(0.5, 1)
+})
+
+test('citizen booking offers the municipal villages and hospitals in the local demo', async ({ page }) => {
+  await page.route('https://**', route => route.abort())
+  await page.goto('/booking')
+  await page.getByRole('button', { name: 'เริ่มจองรถ →' }).click()
+  await page.getByLabel(/รับทราบการใช้ข้อมูล/).check()
+  await page.getByRole('button', { name: 'รับทราบและถัดไป' }).click()
+
+  await page.getByLabel(/ชื่อผู้ป่วย/).fill('ผู้ป่วยทดสอบ')
+  await page.getByLabel(/เบอร์โทรศัพท์ของคุณ/).fill('0800000000')
+  const hospital = page.getByLabel('โรงพยาบาล', { exact: false })
+  await expect(hospital.locator('option')).toHaveText([
+    'เลือกโรงพยาบาล', 'โรงพยาบาลลำพูน', 'โรงพยาบาลหริภุญชัย', 'โรงพยาบาลพริ้นซ์ลำพูน',
+  ])
+  await hospital.selectOption({ label: 'โรงพยาบาลพริ้นซ์ลำพูน' })
+
+  await page.locator('button.booking-input-trigger').first().click()
+  await page.getByRole('button', { name: 'เดือนถัดไป', exact: true }).click()
+  await page.locator('.booking-calendar button:not([disabled])', { hasText: /(?:^|\s)15\s*$/ }).first().click()
+  await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
+  await page.locator('button.booking-input-trigger').nth(1).click()
+  await setPickerTime(page, 'ชั่วโมง', '13')
+  await setPickerTime(page, 'นาที', '30')
+  await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  await page.getByRole('button', { name: 'ถัดไป →' }).click()
+
+  await page.getByRole('radio', { name: 'กรอกที่อยู่แทนแผนที่' }).check()
+  const village = page.getByLabel(/หมู่บ้านในเขตบริการ/)
+  await expect(village.locator('option')).toHaveText([
+    'เลือกหมู่บ้าน', 'หมู่ 1 · บ้านพญาผาบ', 'หมู่ 2 · บ้านท่าล้อ-ศรีคำ', 'หมู่ 3 · บ้านขี้เหล็ก',
+    'หมู่ 4 · บ้านสันป่าฝ้าย', 'หมู่ 5 · บ้านศรีชุม', 'หมู่ 6 · บ้านสิงห์เคิ่ง', 'หมู่ 7 · บ้านร่องส้าว',
+    'หมู่ 8 · บ้านแม่ยาก', 'หมู่ 9 · บ้านกลาง', 'หมู่ 10 · บ้านประตูโขง', 'หมู่ 11 · บ้านหอชัย', 'หมู่ 12 · บ้านแจ่มพัฒนา',
+  ])
+  await village.selectOption({ label: 'หมู่ 9 · บ้านกลาง' })
+  await page.getByLabel(/ที่อยู่จุดรับ/).fill('12 หมู่ 9 บ้านกลาง')
+  await page.getByRole('button', { name: 'เดินได้', exact: true }).click()
+  await page.getByRole('button', { name: 'ถัดไป →' }).click()
+  await expect(page.getByText('โรงพยาบาลพริ้นซ์ลำพูน', { exact: true })).toBeVisible()
+  await expect(page.getByText('บ้านกลาง', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ' }).click()
+  await expect(page.getByRole('heading', { name: 'ส่งคำขอแล้ว', exact: true })).toBeVisible()
+})
+
 test('interactive demo mode works end-to-end across all 4 roles and all 5 phases without any backend API or LINE LIFF', async ({ page }) => {
   // Block external map tiles/LINE CDN so test proves 100% offline/local interactive demo works without any backend route mock!
   await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis|line).*/, route => route.abort())
@@ -89,7 +162,7 @@ test('interactive demo mode works end-to-end across all 4 roles and all 5 phases
   await page.locator('.demo-role-bar').getByRole('button', { name: 'เจ้าหน้าที่จัดรถ' }).click()
   await expect(page).toHaveURL(/\/dispatcher$/)
   await expect(page.locator('.dispatch-fleet-bar')).toContainText('2 / 5 คัน')
-  await expect(page.locator('.dispatch-window-chip').first()).toContainText('รถออก')
+  await expect(page.locator('#dispatch-queue .dispatch-dashboard-appointment').first()).toContainText('นัด')
   await expect(page.locator('.dispatch-timeline-panel')).toContainText('ไทม์ไลน์รถและช่วงเวลาว่าง')
 
   // Verify Phase 5 Daily Dispatch Map View tab.
@@ -98,8 +171,10 @@ test('interactive demo mode works end-to-end across all 4 roles and all 5 phases
   await expect(page.locator('.dispatch-map-popup-card')).toContainText('ช่วงเวลาปิดรถ')
   await page.getByRole('button', { name: 'มุมมองตารางงาน', exact: true }).click()
 
-  // Approve 1st citizen booking with 1-click quick approve and assign to Vehicle 01 + Driver A.
-  await page.getByRole('button', { name: 'อนุมัติทันที' }).first().click()
+  // Review and approve the first citizen booking before assigning a vehicle and driver.
+  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).first().click()
+  await page.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
+  await page.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
   await expect(page.locator('.dispatch-notice')).toContainText('อนุมัติคำขอ')
   await page.getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).click()
   await page.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
@@ -267,7 +342,7 @@ test('UX clarity elevation: disabled reasons, hospital origin helper, edit-propo
   await page.locator('[data-actor-id="ACT-02"]').click()
   await expect(page).toHaveURL(/\/dispatcher$/)
   await expect(page.locator('.dispatch-fleet-matrix')).toBeVisible()
-  await page.getByRole('button', { name: 'ดูรายละเอียด →' }).first().click()
+  await page.getByRole('button', { name: 'ตรวจสอบ →' }).first().click()
   const apptBox = (await page.locator('.dispatch-details-summary-grid .dispatch-appointment').boundingBox())!
   const contactBox = (await page.locator('.dispatch-details-summary-grid .dispatch-detail-contact').boundingBox())!
   expect(contactBox.x).toBeGreaterThanOrEqual(apptBox.x + apptBox.width - 1)
@@ -339,13 +414,13 @@ test('Field-readiness & layout geometry audit across 1440px, 1280px, and 390px v
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   // Live Fleet Status Strip visible with active vehicle status pills
-  const fleetStrip = page.locator('.dispatch-fleet-live-strip')
+  const fleetStrip = page.locator('.dispatch-fleet-matrix')
   await expect(fleetStrip).toBeVisible()
   await expect(fleetStrip).toContainText('ว่างพร้อมรับงาน')
-  await expect(fleetStrip).toContainText('กำลังวิ่งงาน')
+  await expect(fleetStrip).toContainText('มีงานตามแผน')
 
   // Request Review modal: duplicate check gives unmistakable green confirmation + non-touching footer buttons inside modal
-  await page.getByRole('button', { name: 'ดูรายละเอียด →' }).first().click()
+  await page.getByRole('button', { name: 'ตรวจสอบ →' }).first().click()
   const reviewDialog = page.getByRole('dialog')
   await expect(reviewDialog).toBeVisible()
   await reviewDialog.getByRole('button', { name: 'ตรวจรายการอาจซ้ำ / โหลดประวัติล่าสุด' }).click()
@@ -519,7 +594,7 @@ test('Master operational visibility: Live Fleet Matrix, upfront dropdown readine
   await expect(matrix).toContainText('รถคันที่ 01')
   await expect(matrix).toContainText('เปลนอน')
   await expect(matrix).toContainText('นายสมชาย ใจดี')
-  await expect(matrix).toContainText('กำลังรับ-ส่ง · ปลายทาง รพ.ลำพูน')
+  await expect(matrix).toContainText('งานถัดไป · ปลายทาง รพ.ลำพูน')
   await expect(matrix).toContainText('ประจำที่ศูนย์รถ ทต.บ้านกลาง')
   await expect(matrix).toContainText('ว่างอีกครั้ง')
 
@@ -707,7 +782,7 @@ test('Pre-UAT polish: pickup map auto-village & non-destructive suggestion pill,
   await expect(suggestionPill).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
-  // 2. Desktop 1280px: Load 320 seed rows -> check Timeline ทุกวัน toggle, Live Fleet Matrix horizontal scroll row, & Driver History 12-item pagination + filters
+  // 2. Desktop 1280px: Check the fleet grid, timeline date filter and driver history with 320 seed rows.
   await page.setViewportSize({ width: 1280, height: 900 })
   const demoBar = page.locator('.demo-role-bar')
   await demoBar.getByRole('button', { name: 'ผู้ดูแลระบบ' }).click()
@@ -718,16 +793,11 @@ test('Pre-UAT polish: pickup map auto-village & non-destructive suggestion pill,
   await demoBar.getByRole('button', { name: 'เจ้าหน้าที่จัดรถ' }).click()
   await expect(page).toHaveURL(/\/dispatcher$/)
 
-  // Live Fleet Matrix horizontal flex scroll track on desktop >=1024px + expand toggle
   const matrix = page.locator('.dispatch-fleet-matrix')
   await expect(matrix).toBeVisible()
-  expect(await matrix.evaluate(el => getComputedStyle(el).display)).toBe('flex')
-  expect(await matrix.evaluate(el => getComputedStyle(el).flexWrap)).toBe('nowrap')
-  expect(await matrix.locator('.dispatch-fleet-unit').count()).toBe(5)
-  await page.getByRole('button', { name: 'ดูทั้งหมด (5)' }).click()
-  expect(await matrix.evaluate(el => getComputedStyle(el).display)).toBe('grid')
-  await page.getByRole('button', { name: 'ย่อเป็นแถวเดียว' }).click()
-  expect(await matrix.evaluate(el => getComputedStyle(el).display)).toBe('flex')
+  await expect(matrix).toHaveCSS('display', 'grid')
+  await expect(matrix.locator('.dispatch-fleet-unit')).toHaveCount(5)
+  await expect(page.getByRole('button', { name: 'ย่อเป็นแถวเดียว' })).toHaveCount(0)
 
   // Timeline date chips: defaults to single active day (no multi-day bar overlap) -> switch to ทุกวัน hides shared 06:00-18:00 track -> click date chip returns cleanly
   const timeline = page.locator('.dispatch-timeline-panel')
@@ -825,7 +895,7 @@ test('Hard-block double-booking overlap & vehicle/driver location mismatch warni
   await page.locator('#dispatcher-sidebar').getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).click()
   await expect(page).toHaveURL(/\/dispatcher\/assignment$/)
   await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด', exact: true }).click()
-  await page.locator('.dispatch-waiting-list article', { hasText: 'BK-DEMO-OVERLAP' }).locator('button').first().click()
+  await page.locator('.dispatch-waiting-list article[data-booking-id="BK-DEMO-OVERLAP"]').getByRole('button', { name: /เลือกงานนี้/ }).click()
 
   // Selecting demo-vehicle-1 (assigned to BK-DEMO-1003 at overlapping window) MUST show red blocking conflict & HARD-DISABLE submit!
   await page.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
@@ -1874,7 +1944,7 @@ test('Pre-PR hardening: demo driver switcher (Driver A-E), Buddhist Era CSV date
   // 1. Assign BK-DEMO-1002 (stretcher) explicitly to Driver B (demo-driver-B) -> switch to Driver B via DemoRoleBar -> verify Driver B sees it!
   await page.locator('#dispatcher-sidebar').getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).click()
   await expect(page).toHaveURL(/\/dispatcher\/assignment$/)
-  await page.locator('.dispatch-waiting-list article', { hasText: 'BK-DEMO-1002' }).getByRole('button').first().click()
+  await page.locator('.dispatch-waiting-list article[data-booking-id="BK-DEMO-1002"]').getByRole('button', { name: /เลือกงานนี้/ }).click()
   await page.getByRole('button', { name: /^รถรับส่ง:/ }).click()
   await page.getByRole('option', { name: /รถคันที่ 04/ }).click()
   await page.getByRole('button', { name: /^คนขับ:/ }).click()

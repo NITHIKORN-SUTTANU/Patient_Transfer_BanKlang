@@ -6,7 +6,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { BookingTripTimeline } from '../components/BookingTripTimeline'
 import { AppointmentPicker } from '../components/AppointmentPicker'
 import { BookingButton, BookingCard, BookingHeader, BookingIcon, BookingModal, BookingProgress, EmergencyLink } from '../components/BookingUI'
-import { emptyBooking, thaiDate, validatePatient, validatePickup } from '../services/booking'
+import { emptyBooking, PATIENT_TITLES, patientNameWithTitle, thaiDate, validatePatient, validatePickup } from '../services/booking'
 import type { BookingDetails } from '../services/booking'
 import { statusLabels } from '../services/dispatcherApi'
 import { bookingPages } from '../services/bookingPages'
@@ -109,7 +109,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   const refresh = () => { rememberScroll(); setVersion(value => value + 1) }
   const update = <K extends keyof BookingDetails>(key: K, value: BookingDetails[K]) => {
     setDraft(d => ({ ...d, [key]: value }))
-    setErrors(e => { const next = { ...e }; delete next[key]; return next })
+    setErrors(e => { const next = { ...e }; delete next[key === 'patientTitle' ? 'patientName' : key]; return next })
   }
   useLayoutEffect(() => {
     if (scrollRestore.current?.pathname !== pathname) {
@@ -326,7 +326,16 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
         locationRequest.current += 1
         setDraft(current => applyProfile(current, savedProfile))
       }}>ใช้ข้อมูลบันทึกไว้</button> : profiles.length > 0 && <label className="booking-field">ข้อมูลผู้ป่วยที่บันทึกไว้<select value={draft.patientProfileId ?? ''} onChange={event => { const profile = profiles.find(row => row.id === event.target.value); locationRequest.current += 1; setDraft(current => profile ? applyProfile(current, profile) : { ...current, patientProfileId: undefined }) }}><option value="">กรอกข้อมูลเอง</option>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.patientName}</option>)}</select></label>}
-      {field('patientName', 'ชื่อผู้ป่วย', 'ชื่อและนามสกุล')}
+      <div className="booking-name-fields">
+        <div className="booking-field">
+          <label htmlFor="patientTitle">คำนำหน้า</label>
+          <select id="patientTitle" name="patientTitle" value={draft.patientTitle ?? ''} onChange={event => update('patientTitle', PATIENT_TITLES.find(title => title === event.target.value))}>
+            <option value="">ไม่ระบุ</option>
+            {PATIENT_TITLES.map(title => <option key={title} value={title}>{title}</option>)}
+          </select>
+        </div>
+        {field('patientName', 'ชื่อผู้ป่วย', 'ชื่อและนามสกุล')}
+      </div>
       {draft.bookingFor === 'other' && field('contactName', 'ชื่อผู้ดูแล / ผู้ติดต่อ', 'ชื่อผู้จองหรือผู้ดูแล')}
       {field('phone', draft.bookingFor === 'self' ? 'เบอร์โทรศัพท์ของคุณ' : 'เบอร์โทรศัพท์ผู้ติดต่อ', '08X-XXX-XXXX')}
       {draft.bookingFor === 'other' && selection('relationship', 'ความสัมพันธ์กับผู้ป่วย', 'เลือกความสัมพันธ์ เช่น บุตร / ญาติ / ผู้ดูแล', ['บุตร', 'ญาติ', 'ผู้ดูแล'])}
@@ -367,7 +376,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   else if (screen === 'review') content = <>
     <BookingHeader title="ตรวจสอบข้อมูล" /><BookingProgress step={3} />
     <section className="booking-review-section"><header><h2>ข้อมูลผู้ป่วย</h2>{edit('patient', 'ข้อมูลผู้ป่วย')}</header><dl>
-      <div><dt>ชื่อผู้ป่วย</dt><dd>{draft.patientName}</dd></div>
+      <div><dt>ชื่อผู้ป่วย</dt><dd>{patientNameWithTitle(draft)}</dd></div>
       <div><dt>{draft.bookingFor === 'self' ? 'เบอร์โทรศัพท์' : 'เบอร์โทรศัพท์ผู้ติดต่อ'}</dt><dd>{draft.phone}</dd></div>
       {draft.bookingFor === 'other' && <><div><dt>ชื่อผู้ดูแล / ผู้ติดต่อ</dt><dd>{draft.contactName}</dd></div><div><dt>ความสัมพันธ์กับผู้ป่วย</dt><dd>{draft.relationship}</dd></div></>}
     </dl></section>

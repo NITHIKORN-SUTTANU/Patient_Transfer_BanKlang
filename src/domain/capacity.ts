@@ -1,11 +1,10 @@
 import { SUPPORTED_HOSPITALS } from '../data/realisticSeed.ts'
-import type { Mobility } from './scheduling.ts'
+import { HOSPITAL_TURNAROUND_MINUTES, type Mobility } from './scheduling.ts'
 
 const MINUTE = 60_000
 export const DEFAULT_DEADHEAD_MINUTES = 30
 export const DEFAULT_TRAVEL_MINUTES = 35
 export const PREPARATION_BUFFER_MINUTES = 20
-export const HOSPITAL_TURNAROUND_MINUTES = 30
 
 const TERMINAL_STATUSES = new Set([
   'COMPLETED',
@@ -43,6 +42,7 @@ export interface CapacityBookingInput {
     pickupAt?: string
     arrivalAt?: string
     readyAt?: string
+    endsAt?: string
   } | null
 }
 
@@ -149,17 +149,18 @@ export function computeBackwardBlockedWindow(
   const targetArrivalMs = apptMs - PREPARATION_BUFFER_MINUTES * MINUTE
   const calcPickupMs = targetArrivalMs - travelMinutes * MINUTE
   const calcDepartureMs = calcPickupMs - deadheadMinutes * MINUTE
-  const calcFreeMs = apptMs + (returnMinutes + HOSPITAL_TURNAROUND_MINUTES) * MINUTE
+  const calcFreeMs = targetArrivalMs + HOSPITAL_TURNAROUND_MINUTES * MINUTE
 
   const existingDepMs = options.existingSchedule?.departureAt ? Date.parse(options.existingSchedule.departureAt) : NaN
   const existingPickupMs = options.existingSchedule?.pickupAt ? Date.parse(options.existingSchedule.pickupAt) : NaN
   const existingArrivalMs = options.existingSchedule?.arrivalAt ? Date.parse(options.existingSchedule.arrivalAt) : NaN
-  const existingReadyMs = options.existingSchedule?.readyAt ? Date.parse(options.existingSchedule.readyAt) : NaN
+  const existingReadyAt = options.existingSchedule?.readyAt ?? options.existingSchedule?.endsAt
+  const existingReadyMs = existingReadyAt ? Date.parse(existingReadyAt) : NaN
 
-  const startMs = Number.isFinite(existingDepMs) ? Math.min(existingDepMs, calcDepartureMs) : calcDepartureMs
+  const startMs = Number.isFinite(existingDepMs) ? existingDepMs : calcDepartureMs
   const pickupMs = Number.isFinite(existingPickupMs) ? existingPickupMs : calcPickupMs
   const arrivalMs = Number.isFinite(existingArrivalMs) ? existingArrivalMs : targetArrivalMs
-  const endMs = Math.max(Number.isFinite(existingReadyMs) ? existingReadyMs : 0, calcFreeMs)
+  const endMs = Number.isFinite(existingReadyMs) ? existingReadyMs : calcFreeMs
 
   const departureClock = bangkokClockFromMs(startMs)
   const pickupClock = bangkokClockFromMs(pickupMs)

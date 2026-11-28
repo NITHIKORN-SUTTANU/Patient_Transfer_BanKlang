@@ -4,6 +4,7 @@ import { newToken, tokenHash, verifyPassword } from './auth.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { authorizeBooking, bookingRow, createBooking, previewConfiguration, schedulingAction, transaction } from './repository.mjs'
 import { applyCommand } from './commands.mjs'
+import { requireHandoverTurnaround } from './readiness.mjs'
 import { osrmRouting } from './routing.mjs'
 import { lineIdentityVerifier } from './line.mjs'
 import { catalog } from './catalog.mjs'
@@ -56,7 +57,7 @@ function publicBooking(row,user) {
     hospitalName:leg?.hospital_name??row.hospital_name_snapshot,hospitalLocationId:leg?.hospital_location_id??row.hospital_location_snapshot,depotLocationId:row.depot_location_snapshot,
     destinationRevision:leg?{version:leg.version,arrivalAt:leg.arrival_at,readyAt:leg.ready_at,latenessSeconds:leg.lateness_seconds,appointmentLatenessSeconds:leg.appointment_lateness_seconds,originalHospitalName:row.hospital_name_snapshot,originalArrivalAt:row.original_arrival_at,recordedAt:leg.recorded_at}:null,
     vehicleId:row.vehicle_id,driverId:row.driver_id,incidentOpen:row.incident_open,resourceHold:user.role==='driver'?row.current_resource_hold:row.resource_hold,cancellationLocked:row.cancellation_locked,scheduleReviewRequired:row.schedule_review_required,
-    schedule:row.schedule_id?{departureAt:row.departure_at,pickupAt:row.pickup_at,arrivalAt:row.arrival_at,readyAt:row.ready_at,pickupWaitingMinutes:row.pickup_waiting_seconds/60,originLocationId:row.origin_location_id,originKind:row.origin_kind,previousBookingId:row.previous_booking_id}:null}
+    schedule:row.schedule_id?{departureAt:row.departure_at,pickupAt:row.pickup_at,arrivalAt:row.arrival_at,readyAt:row.ready_at,pickupWaitingMinutes:row.pickup_waiting_seconds/60,originLocationId:row.origin_location_id,originKind:row.origin_kind,...(user.role==='dispatcher'?{previousBookingId:row.previous_booking_id}:{})}:null}
   if(['citizen','driver','dispatcher'].includes(user.role)) Object.assign(result,{contactPhone:row.contact_phone,pickupAddress:row.pickup_address,
     latitude:row.latitude,longitude:row.longitude,mobility:row.mobility,assistance:row.assistance,landmark:row.landmark})
   if(['citizen','dispatcher'].includes(user.role)) Object.assign(result,{requesterName:row.requester_name,bookingFor:row.booking_for,villageId:row.village_id,patientProfileId:row.patient_profile_id,submittedAt:row.submitted_at,rejectionReason:row.rejection_reason})
@@ -214,6 +215,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
               WHERE s.${key}=$1 AND s.committed AND s.released_at IS NULL AND b.started_at IS NOT NULL
               AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED') LIMIT 1`,[id])
             check(!busy.length,409,'Resource still executing an active trip')
+            await requireHandoverTurnaround(client,now,{[key==='vehicle_id'?'vehicleId':'driverId']:id})
             const {rows:equal}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds WHERE ${key}=$1 AND ends_at IS NULL AND starts_at >= $2 LIMIT 1`,[id,now])
             check(!equal.length,409,'Readiness must follow hold event')
             // Serialize finalization across independently confirmed resources.

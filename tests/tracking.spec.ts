@@ -13,8 +13,8 @@ test('dashboard separates review requests from assignment jobs and sorts each by
     localStorage.setItem('ban-klang-transit:demo:v1', JSON.stringify({ version: 1, selectedActor: 'ACT-02', bookings, vehicles: [], drivers: [] }))
   })
   await page.goto('/dispatcher')
-  await expect(page.locator('#dispatch-queue tbody th .service-cell-content > span:first-child')).toHaveText(['earliest', 'later-day'])
-  await expect(page.locator('#dispatch-assignment-queue tbody th .service-cell-content > span:first-child')).toHaveText(['earlier-approved', 'later-time'])
+  await expect.poll(() => page.locator('#dispatch-queue tr[data-booking-id]').evaluateAll(rows => rows.map(row => row.getAttribute('data-booking-id')))).toEqual(['earliest', 'later-day'])
+  await expect.poll(() => page.locator('#dispatch-assignment-queue tr[data-booking-id]').evaluateAll(rows => rows.map(row => row.getAttribute('data-booking-id')))).toEqual(['earlier-approved', 'later-time'])
   await expect(page.locator('#dispatch-queue .dispatch-queue-count')).toHaveText('2 รายการ')
   await expect(page.locator('#dispatch-assignment-queue .dispatch-queue-count')).toHaveText('2 รายการ')
   for (const width of [1440, 320]) {

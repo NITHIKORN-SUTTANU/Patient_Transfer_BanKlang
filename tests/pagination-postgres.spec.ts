@@ -30,6 +30,16 @@ async function cloneRequests(f: Awaited<ReturnType<typeof startOperationalTestAp
     CROSS JOIN generate_series(1,$2::integer) n WHERE b.id=$1`, [id, count])
 }
 
+async function openLastRequestPage(page: Page) {
+  const loadMore = page.getByRole('button', { name: 'โหลดรายการเพิ่มเติม', exact: true })
+  await loadMore.click()
+  await expect(loadMore).toHaveCount(0)
+  const next = page.getByRole('navigation', { name: 'แบ่งหน้าคำขอรอตรวจสอบ' }).getByRole('button', { name: 'ถัดไป →', exact: true })
+  await next.click()
+  await next.click()
+  await expect(next).toBeDisabled()
+}
+
 test('dispatcher loads beyond 100 with precise tied timestamps; cursors retain authorization and stable positions', async ({ page }) => {
   test.setTimeout(90000)
   const f = await startOperationalTestApi()
@@ -64,7 +74,7 @@ test('dispatcher loads beyond 100 with precise tied timestamps; cursors retain a
     const target = expected.at(-1)!
     await openStaff(page, f.base)
     await expect(page.getByText(target.patient_name, { exact: true })).toHaveCount(0)
-    await page.getByRole('button', { name: 'โหลดรายการเพิ่มเติม', exact: true }).click()
+    await openLastRequestPage(page)
     await expect(page.getByText(target.patient_name, { exact: true })).toBeVisible()
     // Exercise keyboard refresh after traversing the large table, without
     // depending on pointer auto-scrolling through the large table.
@@ -91,15 +101,15 @@ test('separate dispatcher sessions reject a stale approval beyond the first page
       const initialRead = page.waitForRequest(r => new URL(r.url()).pathname === '/api/bookings')
       await openStaff(page, f.base)
       credentials.push((await initialRead).headers().authorization)
-      await page.getByRole('button', { name: 'โหลดรายการเพิ่มเติม', exact: true }).click()
+      await openLastRequestPage(page)
       const card = page.getByRole('row').filter({ has: page.getByText(target.patient_name, { exact: true }) })
       await expect(card).toBeVisible()
       // Opening the detail route refreshes the loaded range. Both sessions must
       // finish that read before either commits, so the second command is stale.
       const detailRead = page.waitForResponse(r => new URL(r.url()).pathname === '/api/bookings' && new URL(r.url()).searchParams.has('cursor'))
-      await card.getByRole('button', { name: 'ดูรายละเอียด →', exact: true }).click()
-      await page.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
+      await card.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
       await detailRead
+      await page.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
     }
     const [a, b] = pages
     const committed = a.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST')
@@ -169,7 +179,7 @@ test('paginated operational reads retain driver shift scope and active overrun a
   const f = await startOperationalTestApi()
   try {
     let booking = await f.assigned()
-    await f.assigned('11:00')
+    await f.assigned('11:00', { originKind: 'previous_hospital', originLocationId: booking.hospitalLocationId, previousBookingId: booking.id })
     expect((await f.request('/bookings', 'driver')).bookings).toEqual([])
     f.control.now = booking.schedule!.departureAt
     await f.login('driver')
@@ -196,8 +206,9 @@ test('driver dashboard lists only the signed-in driver’s future assignments wi
       villageId: ids.village, hospitalId: ids.hospital, mobility: 'standard', appointmentAt: '2030-01-16T09:00:00+07:00',
     }, 201)
     const approved = await f.command(request, 'APPROVE')
-    const proposed = await f.request(`/bookings/${request.id}/schedule`, 'dispatcher', f.selection(approved))
-    const future = await f.request(`/bookings/${request.id}/assignment`, 'dispatcher', f.selection(proposed))
+    const origin = { originKind: 'previous_hospital', originLocationId: today.hospitalLocationId, previousBookingId: today.id }
+    const proposed = await f.request(`/bookings/${request.id}/schedule`, 'dispatcher', f.selection(approved, origin))
+    const future = await f.request(`/bookings/${request.id}/assignment`, 'dispatcher', f.selection(proposed, origin))
     f.control.now = today.schedule!.departureAt
     await f.login('driver')
     await f.login('dispatcher')

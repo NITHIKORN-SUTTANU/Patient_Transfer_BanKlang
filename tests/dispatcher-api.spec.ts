@@ -19,14 +19,212 @@ async function operationFixture(page: Page, row: ReturnType<typeof requestRow>, 
   await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
   await enterDispatcher(page, '/dispatcher/tracking')
 }
+
+test('dispatcher fleet icons, timeline and map keep their layout across screen widths', async ({ page }) => {
+  const reference = 'BK-12345678-1234-1234-1234-123456789abc'
+  const appointmentAt = '2026-12-02T03:00:00Z'
+  await page.clock.setFixedTime(new Date('2026-12-02T00:30:00Z'))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const requested = { ...requestRow(), reference, appointmentAt }
+  const approved = { ...requested, id: 'approved-booking-id', reference: 'BK-APPROVED', status: 'APPROVED' }
+  const working = { ...requestRow(), id: 'working-trip', status: 'ASSIGNED', vehicleId: 'vehicle-0', startedAt: schedule.departureAt, schedule }
+  const planned = { ...working, id: 'planned-trip', reference: 'BK-PLANNED', patientName: 'นางสาวทดสอบ ชื่อผู้ป่วย', mobility: 'standard', vehicleId: 'vehicle-1', startedAt: null, appointmentAt,
+    schedule: { ...schedule, departureAt: '2026-12-02T01:00:00Z', pickupAt: '2026-12-02T01:30:00Z', arrivalAt: '2026-12-02T02:40:00Z', readyAt: '2026-12-02T03:10:00Z' } }
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: {
+    ...emptyCatalog,
+    vehicles: Array.from({ length: 5 }, (_, index) => ({ id: `vehicle-${index}`, name: `รถทดสอบ ${index + 1}`,
+      plate: `กข ${1234 + index}`, active: index !== 4, held: index === 3, capabilities: ['standard', 'wheelchair'] })),
+  } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [requested, approved, working, planned] } }))
+  await page.route('https://**', route => route.abort())
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await enterDispatcher(page)
+
+  const fleet = page.locator('.dispatch-fleet-matrix')
+  const fleetIcon = fleet.locator('.dispatch-unit-cap svg').first()
+  await expect(fleet).toHaveCSS('display', 'grid')
+  await expect(fleet.locator('article')).toHaveCount(5)
+  await expect(fleet.locator('.is-inactive')).toContainText('ปิดใช้งาน')
+  await expect(fleet.locator('.is-inactive')).not.toContainText('พร้อมจัดคิว')
+  await expect(fleet.locator('.dispatch-fleet-unit.is-incident')).toContainText('รอยืนยันความพร้อม')
+  await expect(fleet.locator('.dispatch-fleet-beacon')).toHaveCount(1)
+  const workingVehicle = fleet.locator('article').filter({ hasText: 'รถทดสอบ 1' })
+  const beacon = workingVehicle.locator('.dispatch-fleet-beacon')
+  await expect(workingVehicle.locator('.dispatch-unit-badge')).toHaveText('กำลังวิ่งงาน')
+  await expect(fleet.locator('article').filter({ hasText: 'รถทดสอบ 2' })).toContainText('มีงานตามแผน')
+  await expect(beacon).toHaveCSS('border-radius', '50%')
+  await expect(beacon).toHaveCSS('animation-name', 'dispatch-beacon-blink')
+  const blink = await beacon.evaluate(async dot => {
+    const [animation] = dot.getAnimations()
+    animation.pause()
+    await animation.ready
+    return [0, 700, 1350].map(milliseconds => {
+      animation.currentTime = milliseconds
+      return getComputedStyle(dot).opacity
+    })
+  })
+  expect(blink).toEqual(['1', '0', '1'])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(beacon).toHaveCSS('animation-name', 'dispatch-beacon-blink')
+  expect(await fleet.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await expect(page.getByRole('button', { name: 'ย่อเป็นแถวเดียว' })).toHaveCount(0)
+  await expect(fleetIcon).toHaveCSS('width', '13px')
+  const timeline = page.locator('.dispatch-timeline-panel')
+  await expect(timeline.locator('.dispatch-timeline-row').first()).toHaveCSS('display', 'flex')
+  await expect(timeline.locator('.dispatch-timeline-trip-copy strong')).toHaveText(planned.patientName)
+  await expect(timeline.locator('.dispatch-timeline-vehicle-info .dispatch-mobility-badge.standard').first()).toHaveText('เดินได้')
+  await expect(timeline.locator('.dispatch-timeline-trip-pill .dispatch-mobility-badge')).toHaveText('เดินได้')
+  await expect(timeline.locator('.dispatch-timeline-block')).toHaveAttribute('title', new RegExp(`^${planned.patientName} · `))
+
+  const shortQueue = page.locator('#dispatch-queue .service-table-wrap')
+  await expect(page.locator('#dispatch-assignment-queue tbody tr')).toContainText('จัดรถ →')
+  await expect(page.locator('#dispatch-assignment-queue .dispatch-dashboard-readiness')).toHaveCount(0)
+  for (const id of ['dispatch-queue', 'dispatch-assignment-queue']) {
+    const header = page.locator(`#${id} tbody th`)
+    await expect(header.locator('.service-cell-content > :first-child')).toHaveText(requested.patientName)
+    await expect(header.locator('.dispatch-dashboard-secondary')).toHaveText('มีพิกัดจุดรับ')
+  }
+  await expect(shortQueue.locator('tbody')).not.toContainText(reference)
+  await shortQueue.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText(reference)
+  await page.keyboard.press('Escape')
+  expect(await shortQueue.evaluate(element => element.scrollHeight)).toBe(await shortQueue.evaluate(element => element.clientHeight))
+  await shortQueue.locator('tbody tr').first().hover()
+  const beforeWheel = await page.evaluate(() => window.scrollY)
+  await page.mouse.wheel(0, 360)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(beforeWheel)
+
+  await page.setViewportSize({ width: 320, height: 850 })
+  expect(await fleet.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 850 })
+  await expect(fleet).toHaveCSS('display', 'grid')
+  await expect(fleetIcon).toHaveCSS('width', '13px')
+  await page.getByRole('button', { name: /มุมมองแผนที่รายวัน/ }).click()
+  await expect(page.locator('.dispatch-map-layout')).toHaveCSS('display', 'grid')
+  await expect(page.locator('.dispatch-map-canvas')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+
+  const overview = page.getByRole('region', { name: 'ภาพรวมคำขอ' })
+  await overview.getByRole('button', { name: /^ตรวจสอบคำขอ/ }).click()
+  await expect(page.getByRole('button', { name: 'มุมมองตารางงาน' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('heading', { name: 'คำขอรอตรวจสอบ' })).toBeFocused()
+  await overview.getByRole('link', { name: /^จัดรถและคนขับ/ }).click()
+  await expect(page).toHaveURL(/\/dispatcher\/assignment$/)
+})
+
+test('dashboard keeps the review and assignment queues independently scannable with 200 bookings each', async ({ page }) => {
+  const draft = requestRow()
+  const proposedSchedule = { ...schedule, vehicleId: 'vehicle', driverId: 'driver' }
+  const bookings = ['REQUESTED', 'SCHEDULED'].flatMap(status => Array.from({ length: 200 }, (_, number) => ({
+    ...draft,
+    id: `${status}-${String(number).padStart(3, '0')}`,
+    patientName: `ผู้ป่วยทดสอบ ${status} ${number}`,
+    status,
+    villageId: 'village',
+    mobility: number === 1 ? 'standard' : draft.mobility,
+    latitude: status === 'REQUESTED' ? null : draft.latitude,
+    longitude: status === 'REQUESTED' ? null : draft.longitude,
+    assistance: ['boarding_support', 'caregiver_accompanies'],
+    proposedSchedule: status === 'SCHEDULED' ? proposedSchedule : null,
+  })))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, villages: [{ id: 'village', name: 'หมู่ 1 บ้านกลาง', number: 1 }] } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+
+  const review = page.locator('#dispatch-queue')
+  const assignment = page.locator('#dispatch-assignment-queue')
+  for (const queue of [review, assignment]) {
+    await expect(queue.locator('tbody tr')).toHaveCount(50)
+    await expect(queue.locator('nav')).toContainText('หน้า 1/4')
+    await expect(queue.locator('tbody th').first().locator('.dispatch-dashboard-secondary')).toHaveText('หมู่ 1 บ้านกลาง')
+    await expect(queue.locator('tbody tr').first()).toContainText('รถเข็น')
+    const assistance = queue.locator('tbody tr').first().locator('.dispatch-mobility-badge')
+    await expect(assistance).toHaveText(['รถเข็น', 'ช่วยขึ้นลงรถ', 'ผู้ดูแลไปด้วย'])
+    await expect(queue.locator('.dispatch-mobility-badge.standard')).toHaveText('เดินได้')
+  }
+  const firstReview = review.locator('tbody tr').first()
+  const firstAssignment = assignment.locator('tbody tr').first()
+  await expect(firstReview.getByRole('button')).toHaveText(['ตรวจสอบ →', 'อนุมัติทันที'])
+  await expect(firstAssignment.getByRole('button')).toHaveText(['ตรวจสอบ →', 'จัดรถ →'])
+  const approve = firstReview.getByRole('button', { name: 'อนุมัติทันที', exact: true })
+  await approve.click()
+  await expect(page.getByRole('dialog').getByLabel('ละติจูด')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(approve).toBeFocused()
+  await expect(review.locator('tbody tr').first()).toContainText('ต้องยืนยันจุดรับ')
+  await expect(review.locator('tbody tr').first()).not.toContainText('เวลารับตามแผน')
+  await expect(firstAssignment).toContainText('เวลารับตามแผน')
+  const inspectAssignment = firstAssignment.getByRole('button', { name: 'ตรวจสอบ →', exact: true })
+  await inspectAssignment.click()
+  await expect(page.getByRole('dialog', { name: 'รายละเอียดงาน' })).toContainText('ผู้ป่วยทดสอบ SCHEDULED 0')
+  await page.keyboard.press('Escape')
+  await expect(inspectAssignment).toBeFocused()
+  await review.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(review.locator('nav')).toContainText('หน้า 2/4')
+  await expect(assignment.locator('nav')).toContainText('หน้า 1/4')
+
+  for (const width of [320, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    for (const queue of [review, assignment]) {
+      const { primaryBounds, reviewBounds, footerBounds, villageBounds, assistanceBounds, badgeRows, readinessBounds } = await queue.locator('tbody tr').first().evaluate(row => {
+        const [reviewButton, primaryButton] = row.querySelectorAll('button')
+        return {
+          primaryBounds: primaryButton.getBoundingClientRect().toJSON(),
+          reviewBounds: reviewButton.getBoundingClientRect().toJSON(),
+          footerBounds: row.querySelector('.dispatch-dashboard-action')!.getBoundingClientRect().toJSON(),
+          villageBounds: row.querySelector('th .dispatch-dashboard-secondary')!.getBoundingClientRect().toJSON(),
+          assistanceBounds: row.querySelector('.dispatch-dashboard-assistance')!.getBoundingClientRect().toJSON(),
+          badgeRows: new Set(Array.from(row.querySelectorAll('.dispatch-mobility-badge'), badge => badge.getBoundingClientRect().top)).size,
+          readinessBounds: row.querySelector('.dispatch-dashboard-readiness')!.getBoundingClientRect().toJSON(),
+        }
+      })
+      expect(primaryBounds.top).toBe(reviewBounds.top)
+      expect(reviewBounds.right).toBeLessThan(primaryBounds.left)
+      expect(assistanceBounds.left).toBeCloseTo(villageBounds.left, 1)
+      expect(assistanceBounds.right).toBeCloseTo(footerBounds.right, 1)
+      expect(assistanceBounds.top).toBeGreaterThan(villageBounds.bottom)
+      if (width === 1440) expect(badgeRows).toBe(1)
+      expect(readinessBounds.left).toBeCloseTo(assistanceBounds.left, 1)
+      expect(readinessBounds.top).toBeGreaterThanOrEqual(assistanceBounds.bottom)
+      expect(primaryBounds.top).toBeGreaterThan(readinessBounds.bottom)
+      expect(reviewBounds.left).toBeCloseTo(footerBounds.left, 1)
+      expect(primaryBounds.right).toBeCloseTo(footerBounds.right, 1)
+      expect(primaryBounds.width / (primaryBounds.width + reviewBounds.width)).toBeCloseTo(0.4, 2)
+      const rows = queue.locator('.service-table-wrap')
+      expect(await rows.evaluate(element => element.scrollHeight > element.clientHeight && element.scrollWidth <= element.clientWidth)).toBe(true)
+    }
+  }
+  await assignment.getByRole('button', { name: 'จัดรถ →', exact: true }).last().click()
+  await expect(page).toHaveURL(/\/dispatcher\/assignment\?booking=SCHEDULED-049$/)
+  const selectedCard = page.locator('.dispatch-waiting-list article[data-booking-id="SCHEDULED-049"]')
+  await expect(selectedCard).toBeInViewport({ ratio: 0.99 })
+  const nextCard = page.locator('.dispatch-waiting-list article[data-booking-id="SCHEDULED-048"]')
+  await nextCard.getByRole('button', { name: /เลือกงานนี้/, pressed: false }).click()
+  await expect(nextCard.getByRole('button', { name: '✓ เลือกแล้ว', pressed: true })).toBeVisible()
+  await expect(nextCard).toBeInViewport({ ratio: 0.99 })
+  await page.setViewportSize({ width: 320, height: 700 })
+  await enterDispatcher(page, '/dispatcher/assignment?booking=SCHEDULED-175')
+  const mobileCard = page.locator('.dispatch-waiting-list article[data-booking-id="SCHEDULED-175"]')
+  await expect(mobileCard).toBeInViewport({ ratio: 0.99 })
+  await expect.poll(() => mobileCard.evaluate(card => {
+    const bounds = card.getBoundingClientRect()
+    const header = document.getElementById('dispatcher-sidebar')!.getBoundingClientRect()
+    return bounds.top >= header.bottom && bounds.bottom <= window.innerHeight
+  })).toBe(true)
+})
+
 test('dispatcher reviews, schedules and assigns through API without prototype data', async ({ page }) => {
-  const row = requestRow()
+  const row = { ...requestRow(), villageId: 'village', bookingFor: 'other', requesterName: 'ผู้ติดต่อทดสอบ', assistance: ['boarding_support'] }
   let conflict = false
   let routingDown = true
   let shiftConflict = true
   const mutations: string[] = []
   await mockDispatcherLogin(page)
-  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false }, { id: 'vehicle-2', name: 'รถสำรอง', plate: 'DEMO-ONLY-01', active: true, held: false }], drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false }], locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot' } }))
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, villages: [{ id: 'village', name: 'หมู่บ้านทดสอบ' }], hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false }, { id: 'vehicle-2', name: 'รถสำรอง', plate: 'DEMO-ONLY-01', active: true, held: false }], drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false }], locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot' } }))
   await page.route('**/api/bookings**', async route => {
     expect(route.request().headers().authorization).toBe('Bearer synthetic-token')
     if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [row] } })
@@ -46,28 +244,81 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   })
   await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
   await enterDispatcher(page)
-  await page.getByRole('button', { name: 'ดูรายละเอียด →', exact: true }).click()
+  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   const review = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
-  await expect(review.getByRole('heading', { name: 'จุดรับและความช่วยเหลือ' })).toBeVisible()
-  const detailsOrder = await review.getByRole('heading', { level: 3 }).allTextContents()
-  expect(detailsOrder.indexOf('จุดรับและความช่วยเหลือ')).toBeLessThan(detailsOrder.indexOf('ผู้รับบริการและผู้ติดต่อ'))
+  await expect(review.getByRole('heading', { level: 3 })).toHaveText([row.patientName, 'นัดหมาย', 'จุดรับและความช่วยเหลือ', 'ผู้ติดต่อ'])
+  await expect(review.locator('.dispatch-appointment')).toContainText('โรงพยาบาลทดสอบ')
+  await expect(review.locator('.dispatch-detail-section').filter({ hasText: 'จุดรับและความช่วยเหลือ' })).toContainText('ต้องการผู้ช่วยพยุงขึ้น-ลงรถ')
+  const contact = review.locator('.dispatch-detail-section').filter({ has: page.getByRole('heading', { name: 'ผู้ติดต่อ', exact: true }) })
+  await expect(contact).toContainText(row.requesterName)
+  await expect(contact.getByRole('link', { name: row.contactPhone })).toHaveAttribute('href', `tel:${row.contactPhone}`)
+  const pickupMap = review.locator('.dispatch-pickup-map')
+  await expect(pickupMap).not.toHaveAttribute('open')
+  const mapTrigger = pickupMap.getByText('ดูแผนที่จุดรับ', { exact: true })
+  await expect(mapTrigger).toHaveCSS('text-decoration-line', 'underline')
+  await mapTrigger.click()
+  await expect(pickupMap.getByRole('link', { name: 'เปิดจุดรับใน Google Maps ↗' })).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
+  await expect(review).toHaveCSS('overflow-y', 'hidden')
   await expect(review.getByRole('heading', { name: 'ตรวจสอบคำขอและประวัติการติดต่อ' })).toHaveCount(0)
   const desktopViewport = page.viewportSize()
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect(review.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })).toBeInViewport()
-  await expect(review.getByRole('button', { name: 'ปฏิเสธคำขอ', exact: true })).toBeInViewport()
-  expect(await review.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true)
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(review.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })).toBeInViewport()
+    await expect(review.getByRole('button', { name: 'ปฏิเสธคำขอ', exact: true })).toBeInViewport()
+    expect(await review.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth && dialog.scrollHeight <= dialog.clientHeight)).toBe(true)
+    expect(await review.locator('.booking-modal-content').evaluate(content => {
+      content.scrollTop = content.scrollHeight
+      return content.scrollTop > 0
+    })).toBe(true)
+  }
   if (desktopViewport) await page.setViewportSize(desktopViewport)
-  await page.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('html')).toHaveCSS('overflow-y', 'visible')
+  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  const approve = review.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })
+  const confirmation = page.getByRole('dialog', { name: 'ยืนยันอนุมัติคำขอ' })
+  const confirmApproval = confirmation.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true })
+  await approve.click()
+  await expect(confirmApproval).toBeVisible()
+  await expect(review).toHaveCount(0)
+  expect(mutations).toEqual([])
+  await confirmation.getByRole('button', { name: 'กลับไปตรวจสอบ' }).click()
+  await expect(approve).toBeVisible()
+  expect(mutations).toEqual([])
   conflict = true
-  await page.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
+  await approve.click()
+  await confirmApproval.click()
   await expect(page.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
   expect(row.status).toBe('REQUESTED')
   conflict = false
-  await page.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
+  await confirmApproval.click()
+  await expect(confirmation).toHaveCount(0)
   await expect(page.locator('.dispatch-notice')).toContainText('อนุมัติคำขอ')
   await page.getByRole('link', { name: 'จัดตารางสำหรับคำขอนี้ →', exact: true }).click()
   await expect(page).toHaveURL(/\/dispatcher\/assignment\?booking=/)
+  const assignmentCard = page.locator(`.dispatch-waiting-list article[data-booking-id="${row.id}"]`)
+  await expect(assignmentCard.getByRole('heading', { name: row.patientName })).toBeVisible()
+  await expect(assignmentCard).toContainText('หมู่บ้านทดสอบ')
+  await expect(assignmentCard).toContainText('โรงพยาบาลทดสอบ')
+  await expect(assignmentCard.locator('.dispatch-dashboard-assistance')).toContainText('ช่วยขึ้นลงรถ')
+  const originalViewport = page.viewportSize()!
+  const detailsButton = assignmentCard.getByRole('button', { name: 'ดูรายละเอียด', exact: true })
+  const selectButton = assignmentCard.getByRole('button', { name: '✓ เลือกแล้ว', pressed: true })
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(selectButton).toBeVisible()
+    const [details, select] = await Promise.all([detailsButton.boundingBox(), selectButton.boundingBox()])
+    expect(details!.y).toBe(select!.y)
+    expect(details!.x).toBeLessThan(select!.x)
+    expect(details!.width / (details!.width + select!.width)).toBeCloseTo(0.6, 2)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.setViewportSize(originalViewport)
+  await detailsButton.click()
+  const waitingDetails = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
+  await expect(waitingDetails).toContainText(row.reference)
+  await waitingDetails.getByRole('button', { name: 'ปิด', exact: true }).click()
   await expect(page.getByText('รอคำนวณเวลาเดินทาง', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
   await page.getByRole('option', { name: /รถทดสอบ/ }).click()
@@ -97,7 +348,108 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   await page.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()
   await expect(page).toHaveURL(/dispatcher\/tracking$/)
   await expect(page.getByRole('cell', { name: 'มอบหมายแล้ว', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'ดูสถานะ →' }).click()
+  const tracking = page.getByRole('dialog', { name: 'ติดตามสถานะงานรับส่ง' })
+  await expect(tracking.getByRole('heading', { name: row.patientName })).toBeVisible()
+  await expect(tracking.locator('.dispatch-appointment')).toContainText('รถสำรอง')
+  await expect(tracking.locator('.dispatch-appointment')).toContainText('คนขับทดสอบ')
+  const detailsLink = tracking.getByRole('button', { name: 'ดูรายละเอียดงาน →' })
+  await page.setViewportSize({ width: 320, height: 480 })
+  await expect(tracking).toHaveCSS('overflow-y', 'hidden')
+  await expect(detailsLink).toHaveCSS('text-decoration-line', 'underline')
+  await expect(detailsLink).toHaveCSS('font-weight', '700')
+  await expect(detailsLink).toBeInViewport()
+  const close = tracking.locator('.booking-modal-inner > header').getByRole('button', { name: 'ปิด', exact: true })
+  await expect(close).toBeInViewport()
+  await close.click()
+  await expect(tracking).toHaveCount(0)
+  await page.getByRole('button', { name: 'ดูสถานะ →' }).click()
+  await detailsLink.click()
+  const backLink = review.getByRole('button', { name: '← กลับไปติดตามสถานะ', exact: true })
+  await expect(backLink).toHaveCSS('font-weight', '700')
+  const leftOffset = await review.evaluate(dialog => {
+    const back = dialog.querySelector('.dispatch-details-back')!.getBoundingClientRect()
+    const heading = dialog.querySelector('.dispatch-details-heading')!.getBoundingClientRect()
+    return back.left - heading.left
+  })
+  expect(leftOffset).toBeCloseTo(0, 1)
+  const assignmentDetails = review.locator('.dispatch-detail-section').filter({ hasText: 'รถและคนขับที่ได้รับมอบหมาย' })
+  await expect(review).toHaveCSS('overflow-y', 'auto')
+  await expect(assignmentDetails).toContainText('รถสำรอง')
+  await expect(assignmentDetails).toContainText('คนขับทดสอบ')
+  await expect(assignmentDetails.getByRole('list', { name: 'กำหนดการเดินทาง' })).toBeVisible()
   expect(mutations).toEqual(['commands', 'schedule', 'schedule', 'assignment'])
+})
+
+test('quick approval submits from the card without opening a pop-up', async ({ page }) => {
+  const row = requestRow()
+  let attempts = 0
+  let approved = false
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    const updated = { ...row, status: 'APPROVED', revision: row.revision + 1 }
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [approved ? updated : row] } })
+    expect(route.request().postDataJSON()).toMatchObject({ expectedRevision: row.revision, command: { type: 'APPROVE' } })
+    attempts++
+    if (attempts === 1) return route.fulfill({ status: 409, json: { error: 'Changed' } })
+    approved = true
+    return route.fulfill({ json: updated })
+  })
+  await enterDispatcher(page)
+  const card = page.locator(`#dispatch-queue tr[data-booking-id="${row.id}"]`)
+  const quickApprove = card.getByRole('button', { name: 'อนุมัติทันที', exact: true })
+  await quickApprove.click()
+  await expect(card.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await quickApprove.click()
+  await expect(page.getByRole('link', { name: 'จัดตารางสำหรับคำขอนี้ →' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(card).toHaveCount(0)
+  expect(attempts).toBe(2)
+})
+
+test('approval pop-up collects missing pickup coordinates before submitting once', async ({ page }) => {
+  const row = { ...requestRow(), longitude: null }
+  const pickup = { latitude: 18.6, longitude: 99.0 }
+  const commands: unknown[] = []
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    const approved = { ...row, ...pickup, status: 'APPROVED', revision: row.revision + 1 }
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [commands.length ? approved : row] } })
+    const body = route.request().postDataJSON()
+    expect(body.expectedRevision).toBe(row.revision)
+    commands.push(body.command)
+    return route.fulfill({ json: approved })
+  })
+  await enterDispatcher(page)
+  await page.getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  const popup = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
+  const approve = popup.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })
+  const latitude = popup.getByRole('spinbutton', { name: 'ละติจูด' })
+  const longitude = popup.getByRole('spinbutton', { name: 'ลองจิจูด' })
+  await expect(latitude).toBeVisible()
+  await expect(longitude).toBeVisible()
+  expect(commands).toEqual([])
+  await approve.click()
+  await expect(popup.getByRole('alert')).toContainText('กรุณาระบุพิกัดจุดรับที่ตรวจสอบแล้ว')
+  await expect(latitude).toBeFocused()
+  expect(commands).toEqual([])
+  await latitude.fill(String(pickup.latitude))
+  await longitude.fill(String(pickup.longitude))
+  await approve.click()
+  const confirmation = page.getByRole('dialog', { name: 'ยืนยันอนุมัติคำขอ' })
+  await expect(confirmation).toBeVisible()
+  expect(commands).toEqual([])
+  await confirmation.getByRole('button', { name: 'กลับไปตรวจสอบ' }).click()
+  await expect(latitude).toHaveValue(String(pickup.latitude))
+  await expect(longitude).toHaveValue(String(pickup.longitude))
+  await approve.click()
+  await confirmation.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
+  await expect(popup).toHaveCount(0)
+  await expect(page.locator('.dispatch-notice')).toContainText('อนุมัติคำขอ')
+  expect(commands).toEqual([{ type: 'APPROVE', pickup }])
 })
 
 test('dispatcher access requires verified role and never falls back to demo bookings', async ({ page }) => {
@@ -133,7 +485,7 @@ test('rejection requires a reason and retains it after a stale response', async 
   })
   await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
   await enterDispatcher(page)
-  await page.getByRole('button', { name: 'ดูรายละเอียด →', exact: true }).click()
+  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   await page.getByRole('button', { name: 'ปฏิเสธคำขอ', exact: true }).click()
   await page.getByRole('button', { name: 'ยืนยันปฏิเสธคำขอ', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('กรุณาระบุเหตุผล')
@@ -155,7 +507,7 @@ test('read failure shows no prototype bookings and a revoked session returns to 
   await page.route('**/api/bookings', route => route.fulfill({ status, json: {} }))
   await enterDispatcher(page)
   await expect(page.getByRole('alert')).toContainText('เชื่อมต่อระบบไม่ได้')
-  await expect(page.getByRole('button', { name: 'ดูรายละเอียด →', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'ตรวจสอบ →', exact: true })).toHaveCount(0)
   status = 401
   await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
   await expect(page).toHaveURL(/staff\/login/)

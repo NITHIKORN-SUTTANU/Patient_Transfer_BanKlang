@@ -67,6 +67,7 @@ test(`original citizen screens submit and ${outcome} through real API/PostgreSQL
     await page.getByRole('button', { name: /15 มกราคม/ }).click()
     await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
     await page.locator('.booking-input-trigger').nth(1).click()
+    await expect(page.getByRole('listbox', { name: 'ชั่วโมง' }).getByRole('option', { name: '10', selected: true })).toBeVisible()
     await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
     await page.getByRole('checkbox', { name: 'มีผู้ดูแลเดินทางไปด้วย', exact: true }).check()

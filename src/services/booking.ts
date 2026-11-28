@@ -1,8 +1,12 @@
 import { isAppointmentClock } from '../domain/appointmentHours'
 
+export const PATIENT_TITLES = ['นาย', 'นาง', 'นางสาว'] as const
+type PatientTitle = typeof PATIENT_TITLES[number]
+
 export interface BookingDetails {
   bookingFor: 'self' | 'other' | 'unknown'
   patientName: string
+  patientTitle?: PatientTitle
   contactName: string
   phone: string
   relationship: string
@@ -22,6 +26,24 @@ export interface BookingDetails {
 export const emptyBooking = (): BookingDetails => ({ bookingFor: 'self', patientName: '', contactName: '', phone: '', relationship: '', hospital: '', date: '', time: '', assistance: 'เดินได้', extras: [], pickup: null, acknowledged: false })
 export const LEAD_TIME_MS = 48 * 60 * 60 * 1000
 export const appointmentTimestamp = (date: string, time: string) => Date.parse(`${date}T${time}:00+07:00`)
+
+export function patientNameWithTitle(draft: Pick<BookingDetails, 'patientName' | 'patientTitle'>) {
+  const name = draft.patientName.trim()
+  return name && draft.patientTitle ? draft.patientTitle + name : name
+}
+
+export function splitPatientName(name: string): Pick<BookingDetails, 'patientName' | 'patientTitle'> {
+  // Unpack the joined form produced by the selector and preserve other stored spelling.
+  const title = [...PATIENT_TITLES].reverse().find(option => name.startsWith(option))
+  const rest = title ? name.slice(title.length) : ''
+  return title && /^\S/u.test(rest)
+    ? { patientTitle: title, patientName: rest }
+    : { patientTitle: undefined, patientName: name }
+}
+
+export function compactReference(reference: string) {
+  return reference.length > 20 ? `${reference.slice(0, 11)}…${reference.slice(-4)}` : reference
+}
 export const meetsLeadTime = (date: string, time: string, now = Date.now()) => Number.isFinite(appointmentTimestamp(date, time)) && appointmentTimestamp(date, time) >= now + LEAD_TIME_MS
 export function bangkokDate(timestamp = Date.now()) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(timestamp)
@@ -30,7 +52,7 @@ export function bangkokDate(timestamp = Date.now()) {
 export const thaiDate = (date: string, long = false) => date ? new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: long ? 'long' : 'short', year: 'numeric' }).format(new Date(`${date}T12:00:00+07:00`)) : ''
 export function validatePatient(d: BookingDetails, now = Date.now()) {
   const errors: Record<string, string> = {}
-  if (!d.patientName.trim() || [...d.patientName.trim()].length > 120) errors.patientName = 'กรุณากรอกชื่อผู้ป่วย ไม่เกิน 120 ตัวอักษร'
+  if (!d.patientName.trim() || [...patientNameWithTitle(d)].length > 120) errors.patientName = 'กรุณากรอกชื่อผู้ป่วย ไม่เกิน 120 ตัวอักษร'
   if (!/^0\d{9}$/.test(d.phone.replace(/[\s-]/g, '').replace(/^\+66/, '0'))) errors.phone = 'กรุณากรอกหมายเลขโทรศัพท์ให้ถูกต้อง (10 หลัก หรือ +66)'
   if (d.bookingFor === 'other') {
     if (!d.contactName.trim() || [...d.contactName.trim()].length > 120) errors.contactName = 'กรุณากรอกชื่อผู้ดูแล / ผู้ติดต่อ ไม่เกิน 120 ตัวอักษร'

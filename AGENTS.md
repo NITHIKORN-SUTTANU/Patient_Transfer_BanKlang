@@ -13,7 +13,7 @@ before starting, use caveman skills.
 
 - The English and Thai SRS v2.1 are the main requirements baseline. Keep requirement IDs, rules, numeric values, acceptance criteria and both language editions synchronized when changing requirements.
 - Historical progress notes and original references provide context; they do not override the current SRS or the user's latest instructions.
-- Delivery target: before the end of November 2026; proposed handover is 30 November.
+- Delivery target: the system operates in the real municipal environment by 15 December 2026 (revised 28 November 2026 from the former 30 November handover). See SRS section 9.
 - The current UI is final. Preserve its design and existing screens; add small controls only where required by the SRS. See `docs/design/UI-BASELINE.md`.
 - Citizens use LINE OA rich menu → LIFF → existing booking screens. Staff use the authenticated web application.
 

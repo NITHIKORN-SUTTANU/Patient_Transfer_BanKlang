@@ -30,7 +30,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
   }
   try {
     let dispatch = await staff('dispatcher')
-    await dispatch.getByRole('button', { name: 'ดูรายละเอียด →', exact: true }).click()
+    await dispatch.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
     await dispatch.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
     await dispatch.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
     await dispatch.getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).click()

@@ -49,7 +49,7 @@ async function assign(page: Page, id: string, vehicle = '01', driver = 'A') {
 test('complete shared ACT-01 → ACT-02 → ACT-03 journey across tabs and reload', async ({ page, context }) => {
   const id = await submitPatientBooking(page)
   await page.goto('/dispatcher')
-  await page.getByRole('row').filter({ hasText: id }).getByRole('button', { name: 'ดูรายละเอียด →', exact: true }).click()
+  await page.locator(`#dispatch-queue tr[data-booking-id="${id}"]`).getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   await page.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
   await page.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
   await assign(page, id)

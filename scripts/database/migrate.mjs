@@ -5,6 +5,25 @@ import pg from 'pg'
 
 const directory = new URL('../../database/migrations/', import.meta.url)
 const quote = value => `"${value.replaceAll('"', '""')}"`
+const checksum = (up, down) => createHash('sha256').update(`${up}\0${down}`).digest('hex')
+const lf = sql => sql.replace(/\r\n/g, '\n')
+
+// Verified byte-for-byte against the demo image and its migration ledger.
+// Only the listed applied digest is accepted for the pinned LF source pair.
+const verifiedLineEndings = new Map([
+  ['015_intake_identity', ['36a868809455efd48c2bcd0466eef2d1ef7967dcadbc6edd18c74c9a418d627e', '36a868809455efd48c2bcd0466eef2d1ef7967dcadbc6edd18c74c9a418d627e']],
+  ['016_address_pickup', ['2592923d1b4a18493285190d2106832e6501cdd91b47eeba575da252949b9c54', '2592923d1b4a18493285190d2106832e6501cdd91b47eeba575da252949b9c54']],
+  ['017_map_pickups_without_village', ['03bbbd5a37b4373b99258919a1bb721a3d808d2d92597cd51ef31c1c33942cd2', '03bbbd5a37b4373b99258919a1bb721a3d808d2d92597cd51ef31c1c33942cd2']],
+  ['018_depot_trip_conflicts', ['a9d65db082eff711ac7882109440fc945d9d17b4a595e2b5e04aa0851cbfac61', 'f5b40eee8466680ec236a8d6c335c6a21b2e1cc990c8135204bdfed019c1108c']],
+  ['019_vehicle_service_availability', ['1e7aafe16ee452124fc62d2a3b8882c2fd1f33769c854b112be8948456c087be', '43321da25c84e66a3f1426f8eceee694358ada6411c3aa8d4002af890ae838d2']],
+  ['020_appointment_selection_hours', ['378f98403779f5ab141c580454eee2e814a569ca5aac86cca2fb2075e80419f0', 'b677cce61b7dbee482fd53f0b97743bd631fc8a3e78681fe66de9e6e5a413245']],
+])
+
+function checksumMatches(file, appliedChecksum) {
+  if (file.checksum === appliedChecksum) return true
+  const verified = verifiedLineEndings.get(file.id)
+  return verified?.[1] === appliedChecksum && verified[0] === checksum(lf(file.up), lf(file.down))
+}
 
 async function migrationFiles() {
   const names = (await readdir(directory)).filter(name => /^\d+_[a-z0-9_]+\.up\.sql$/.test(name)).sort()
@@ -12,7 +31,7 @@ async function migrationFiles() {
     const id = name.replace('.up.sql', '')
     const up = await readFile(new URL(name, directory), 'utf8')
     const down = await readFile(new URL(`${id}.down.sql`, directory), 'utf8')
-    return { id, up, down, checksum: createHash('sha256').update(`${up}\0${down}`).digest('hex') }
+    return { id, up, down, checksum: checksum(up, down) }
   }))
 }
 
@@ -28,7 +47,7 @@ export async function migrate(client, action = 'up') {
     for (let index = 0; index < applied.length; index++) {
       const row = applied[index]
       const source = migrations[index]
-      if (!source || source.id !== row.id || source.checksum !== row.checksum) throw new Error(`Migration history/source mismatch: ${row.id}`)
+      if (!source || source.id !== row.id || !checksumMatches(source, row.checksum)) throw new Error(`Migration history/source mismatch: ${row.id}`)
     }
     if (action === 'status') return migrations.map(file => ({ id: file.id, applied: applied.some(row => row.id === file.id) }))
     const pending = action === 'up' ? migrations.slice(applied.length) : applied.length ? [migrations[applied.length - 1]] : []

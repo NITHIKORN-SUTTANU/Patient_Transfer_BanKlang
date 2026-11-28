@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 
 export type DemoRole = 'citizen' | 'dispatcher' | 'driver' | 'admin'
 
+export const INTERACTIVE_DEMO_DATABASE_KEY = 'ban-klang-transit:interactive-demo-db:v1'
+
 const DEMO_ACTIVE_KEY = 'ban-klang-transit:interactive-demo-active:v1'
 const DEMO_ROLE_KEY = 'ban-klang-transit:interactive-demo-role:v1'
 const DEMO_DRIVER_KEY = 'ban-klang-transit:interactive-demo-driver:v1'

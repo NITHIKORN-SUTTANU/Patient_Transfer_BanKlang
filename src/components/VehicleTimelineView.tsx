@@ -29,7 +29,7 @@ function pctFromClock(clock: string): number {
 function capabilityBadgeText(code: 'standard' | 'wheelchair' | 'stretcher') {
   if (code === 'stretcher') return 'เปลนอน'
   if (code === 'wheelchair') return 'รถเข็น'
-  return 'ทั่วไป'
+  return 'เดินได้'
 }
 
 interface TimelineTrip {
@@ -296,7 +296,7 @@ export function VehicleTimelineView({
                             key={booking.id}
                             className="dispatch-timeline-block"
                             style={{ left: `${leftPct}%`, width: `${widthPct}%`, top: `${3 + lane * 32}px`, height: '26px' }}
-                            title={`${booking.id} · ${window.windowLabel}`}
+                            title={`${booking.patientName} · ${window.windowLabel}`}
                           >
                             <span>{window.departureClock}–{window.freeClock}</span>
                           </div>
@@ -314,7 +314,7 @@ export function VehicleTimelineView({
                         <li key={booking.id} className="dispatch-timeline-trip-pill">
                           <span className="dispatch-timeline-trip-copy">
                             {isAllDays && <span className="dispatch-timeline-day-tag">{tripDay.slice(8, 10)}/{tripDay.slice(5, 7)}</span>}{' '}
-                            <strong>{booking.id}</strong> · {booking.details?.hospital || 'ไม่ระบุโรงพยาบาล'} ·{' '}
+                            <strong>{booking.patientName}</strong> · {booking.details?.hospital || 'ไม่ระบุโรงพยาบาล'} ·{' '}
                             <span className="dispatch-window-tag">{window.windowLabel}</span> · รับ {window.pickupClock} น.
                           </span>
                           <div className="dispatch-timeline-trip-actions">

@@ -1,6 +1,7 @@
 import type { ResourceReservation, ServiceCalendar, TripOrigin } from './lifecycle.ts'
 
 const MINUTE = 60_000
+export const HOSPITAL_TURNAROUND_MINUTES = 30
 const DAY = 24 * 60 * MINUTE
 export type Mobility = 'standard' | 'wheelchair' | 'stretcher'
 export interface BookingRequest {
@@ -49,6 +50,8 @@ export interface ReservedTrip {
   input: ScheduleInput
   schedule: ScheduledReservation
   continuation?: { hospitalId: string; arrivalAt: string; readyAt: string; recordedAt: string }
+  completed?: boolean
+  legacy?: boolean
 }
 export interface SchedulingContext {
   calendar: ServiceCalendar
@@ -117,12 +120,16 @@ export function calculateSchedule(input: ScheduleInput, calendar: ServiceCalenda
   const arrival = appointment - 20 * MINUTE
   const pickup = arrival - Math.ceil(pickupToHospital.minutes * MINUTE) - waiting * MINUTE
   const departure = pickup - Math.ceil(originToPickup.minutes * MINUTE)
-  const ready = arrival + (input.historicalTurnaroundMinutes ?? 0) * MINUTE
+  const ready = arrival + (input.historicalTurnaroundMinutes ?? HOSPITAL_TURNAROUND_MINUTES) * MINUTE
   const departureAt = iso(departure)
   const readyAt = iso(ready)
   const departureDay = localDay(departure)
   const appointmentDay = localDay(appointment)
   requireSchedule(!calendar.closureDates.some(day => day >= departureDay && day <= appointmentDay), 'CLOSED', 'Trip falls on a configured closure date')
+  if (input.historicalTurnaroundMinutes === undefined) {
+    const clock = (value: number) => iso(value + 7 * 60 * MINUTE).slice(11, 23)
+    requireSchedule(departureDay === localDay(ready) && clock(departure) >= '06:00:00.000' && clock(ready) <= '16:00:00.000', 'HOURS', 'The full trip including turnaround must fit 06:00–16:00')
+  }
   return { tripId: request.tripId, hospitalId: request.hospitalId, vehicleId: input.vehicleId, driverId: input.driverId,
     origin: { ...origin }, departureAt, pickupAt: iso(pickup), arrivalAt: iso(arrival), readyAt, pickupWaitingMinutes: waiting }
 }
@@ -148,8 +155,11 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
     if (seen.has(id)) add('INVALID', id, 'Duplicate trip reservation')
     seen.add(id)
     try {
-      const calculated = calculateSchedule(record.input, context.calendar)
+      const calculated = calculateSchedule(record.input, { ...context.calendar, closureDates: [] })
       if (!sameSchedule(calculated, record.schedule)) add('STALE', id, 'Stored schedule differs from its request/routes; recalculate before confirmation')
+      if (!record.completed && context.calendar.closureDates.some(day => day >= localDay(time(record.schedule.departureAt)) && day <= localDay(time(record.input.request.appointmentAt)))) {
+        add('CLOSED', id, 'Trip falls on a configured closure date')
+      }
       if (record.continuation) {
         const leg = record.continuation
         requireSchedule(!!leg.hospitalId && time(leg.arrivalAt) >= time(leg.recordedAt) && time(leg.readyAt) >= time(leg.arrivalAt), 'INVALID', 'Invalid operational continuation')
@@ -160,12 +170,14 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
     }
   }
   // Never inspect malformed schedules for conflicts or allow them to look available.
-  if (issues.length) return issues
+  if (issues.some(issue => issue.code !== 'CLOSED')) return issues
   for (const kind of ['vehicles', 'drivers'] as const) {
     const key = kind === 'vehicles' ? 'vehicleId' : 'driverId'
     const effective = context.reservations.map(record => {
-      const arrivalAt = record.continuation?.arrivalAt ?? record.schedule.arrivalAt
-      return { ...record, schedule: { ...record.schedule, hospitalId: record.continuation?.hospitalId ?? record.schedule.hospitalId, arrivalAt, readyAt: arrivalAt } }
+      const leg = record.continuation
+      const plannedReadyAt = record.legacy ? record.schedule.arrivalAt : record.schedule.readyAt
+      return { ...record, plannedReadyAt, schedule: { ...record.schedule, hospitalId: leg?.hospitalId ?? record.schedule.hospitalId,
+        readyAt: leg?.readyAt ?? plannedReadyAt } }
     })
     const ids = new Set(effective.map(record => record.schedule[key]))
     for (const id of ids) {
@@ -174,7 +186,7 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
         .sort((a, b) => time(a.schedule.departureAt) - time(b.schedule.departureAt))
       const resource = resources[0]
       if (resources.length !== 1 || !resource.active) {
-        for (const record of timeline) add('RESOURCE', record.schedule.tripId, 'Resource missing, inactive or duplicated', id)
+        for (const record of timeline.filter(record => !record.completed)) add('RESOURCE', record.schedule.tripId, 'Resource missing, inactive or duplicated', id)
         continue
       }
       try {
@@ -188,16 +200,17 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
           const { schedule, input } = record
           const start = time(schedule.departureAt)
           const end = time(schedule.readyAt)
+          for (const other of timeline.slice(0, index)) {
+            if (!record.completed && overlap(start, end, time(other.schedule.departureAt), time(other.schedule.readyAt))) add('CONFLICT', schedule.tripId, 'Resource reservations overlap', id, other.schedule.tripId)
+          }
+          if (record.completed) continue
           if (kind === 'vehicles' && !resource.capabilities.includes(input.request.mobility)) add('CAPABILITY', schedule.tripId, 'Required assistance capability unavailable', id)
           // An already onboard continuation may overrun its planned interval;
           // retain the original window proof and independently check all later work.
-          const plannedEnd = record.continuation ? time(context.reservations.find(item => item.schedule.tripId === schedule.tripId)!.schedule.arrivalAt) : end
+          const plannedEnd = time(record.plannedReadyAt)
           if (kind === 'drivers' && !windows.some(window => window.start <= start && window.end >= plannedEnd)) add('SHIFT', schedule.tripId, 'Full trip must fit the driver’s working window', id)
           if (holds.some((hold, index) => resource.holds[index].tripId !== schedule.tripId && overlap(start, end, hold.start, hold.end))) add('HOLD', schedule.tripId, 'Resource has an operational hold', id)
-          for (const other of timeline.slice(0, index)) {
-            if (overlap(start, end, time(other.schedule.departureAt), time(other.schedule.readyAt))) add('CONFLICT', schedule.tripId, 'Resource reservations overlap', id, other.schedule.tripId)
-          }
-          if (schedule.origin.kind !== 'handoff') continue
+          if (record.legacy && schedule.origin.kind !== 'handoff') continue
           const previous = timeline[index - 1]?.schedule
           const updates = (resource.positionUpdates ?? []).map(update => ({ ...update, timestamp: time(update.at) }))
             .filter(update => update.timestamp <= start && update.timestamp >= (previous ? time(previous.readyAt) : initialReady))
@@ -206,6 +219,7 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
           const ready = previous ? time(previous.readyAt) : initialReady
           if (start < ready) add('CONFLICT', schedule.tripId, 'Resource not ready at origin departure', id, previous?.tripId)
           if (schedule.origin.locationId !== expectedLocation) add('LOCATION', schedule.tripId, 'Resource cannot reach origin without a validated repositioning leg', id, previous?.tripId)
+          if (schedule.origin.kind === 'previous_hospital' && previous?.tripId !== schedule.origin.previousTripId) add('CHAIN', schedule.tripId, 'Origin must reference the immediately preceding trip for both resources', id, previous?.tripId)
         }
       } catch (error) {
         if (!(error instanceof SchedulingError)) throw error
@@ -218,8 +232,15 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
 
 /** Returns a proposal without changing the committed context. */
 export function proposeReservation(context: SchedulingContext, input: ScheduleInput): ReservedTrip {
-  requireSchedule(input.origin.kind !== 'previous_hospital', 'LOCATION', 'New schedules must depart from the dispatch station')
   return { input: structuredClone(input), schedule: calculateSchedule(input, context.calendar) }
+}
+
+export function changedReservationIssues(before: SchedulingContext, after: SchedulingContext, tripId: string) {
+  const existing = new Set(validateReservations(before).map(issue => JSON.stringify(issue)))
+  const issues = validateReservations(after)
+  // Structural errors prevent interval evaluation. An unrelated malformed row cannot establish availability.
+  if (issues.some(issue => ['INVALID', 'STALE', 'HOURS', 'LEAD_TIME'].includes(issue.code))) return issues
+  return issues.filter(issue => issue.tripId === tripId || !existing.has(JSON.stringify(issue)))
 }
 
 export type ReservationResult =
@@ -237,7 +258,7 @@ export function confirmReservation(context: SchedulingContext, input: ScheduleIn
     const reservation = proposeReservation(context, input)
     requireSchedule(time(reservation.schedule.departureAt) >= time(now), 'HOURS', 'Cannot confirm a departure in the past')
     const proposed = { ...context, reservations: [...context.reservations.filter(record => record.input.request.tripId !== tripId), reservation] }
-    const issues = validateReservations(proposed)
+    const issues = changedReservationIssues(context, proposed, tripId)
     if (issues.length) return { ok: false, context, issues }
     return { ok: true, context: proposed, reservation }
   } catch (error) {

@@ -29,11 +29,11 @@ export function TimeWheel({ label, value, minimum = 0, maximum, onChange }: { la
   useEffect(() => {
     const element = wheel.current
     if (!element) return
-    const current = Math.round(element.scrollTop / rowHeight.current)
+    const current = minimum + Math.round(element.scrollTop / rowHeight.current)
     if (current !== value) {
-      element.scrollTo({ top: value * rowHeight.current, behavior: 'instant' })
+      element.scrollTo({ top: (value - minimum) * rowHeight.current, behavior: 'instant' })
     }
-  }, [value])
+  }, [minimum, value])
   useEffect(() => {
     const element = wheel.current!
     const text = element.querySelector<HTMLElement>('[aria-selected=true] span')!

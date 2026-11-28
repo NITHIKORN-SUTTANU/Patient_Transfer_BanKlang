@@ -1,5 +1,5 @@
 import type { BookingDetails } from './booking'
-import { appointmentTimestamp } from './booking'
+import { appointmentTimestamp, patientNameWithTitle, splitPatientName } from './booking'
 import { viewBooking, type ApiBooking, type Catalog } from './dispatcherApi'
 
 export interface CitizenCatalog { hospitals: { id: string; name: string }[]; villages: { id: string; name: string; number: number }[] }
@@ -16,19 +16,20 @@ export function canCitizenCancel(row: CitizenBooking | undefined) {
   return !!row && ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ASSIGNED'].includes(row.status) && !row.startedAt && !row.cancellationLocked
 }
 export function profileFields(draft: BookingDetails) {
-  return { patientName: draft.patientName, contactPhone: draft.phone, mobility: mobility[draft.assistance],
+  return { patientName: patientNameWithTitle(draft), contactPhone: draft.phone, mobility: mobility[draft.assistance],
     ...(draft.pickupMethod === 'address'
       ? { pickupMethod: 'address' as const, villageId: draft.villageId, pickupAddress: draft.pickupAddress, landmark: draft.landmark ?? '' }
       : { pickupMethod: 'map' as const, latitude: draft.pickup?.latitude, longitude: draft.pickup?.longitude }),
     assistance: draft.extras.map(label => codes[extras.indexOf(label)]) }
 }
 export function intakeFields(draft: BookingDetails, consentId: string) {
-  return { ...profileFields(draft), consentId, bookingFor: draft.bookingFor, requesterName: draft.bookingFor === 'self' ? draft.patientName : draft.contactName,
+  const profile = profileFields(draft)
+  return { ...profile, consentId, bookingFor: draft.bookingFor, requesterName: draft.bookingFor === 'self' ? profile.patientName : draft.contactName,
     hospitalId: draft.hospital, appointmentAt: new Date(appointmentTimestamp(draft.date, draft.time)).toISOString(),
     ...(draft.patientProfileId ? { patientProfileId: draft.patientProfileId } : {}) }
 }
 export function applyProfile(draft: BookingDetails, profile: PatientProfile): BookingDetails {
-  return { ...draft, patientProfileId: profile.id, patientName: profile.patientName, phone: profile.contactPhone, villageId: profile.villageId ?? undefined,
+  return { ...draft, ...splitPatientName(profile.patientName), patientProfileId: profile.id, phone: profile.contactPhone, villageId: profile.villageId ?? undefined,
     pickupAddress: profile.pickupAddress, landmark: profile.landmark, pickupMethod: profile.latitude === null ? 'address' : 'map',
     assistance: Object.keys(mobility).find(key => mobility[key] === profile.mobility) ?? '',
     extras: profile.assistance.map(code => extras[codes.indexOf(code)]).filter(Boolean),

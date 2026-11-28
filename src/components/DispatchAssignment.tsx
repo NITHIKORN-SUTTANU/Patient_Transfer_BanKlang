@@ -4,9 +4,9 @@ import type { Booking, DemoSchedule, DemoState } from '../data/seed'
 import { assignBooking, checkAssignment, DEFAULT_DEMO_TRAVEL, dispatchDate, dispatchTime, estimateParkingTravel, makeDemoSchedule } from '../services/dispatch'
 import { DispatchButton, DispatchModal, ResourcePicker } from './DispatcherUI'
 
-export function ScheduleSummary({ booking, schedule }: { booking: Booking; schedule: DemoSchedule }) {
+export function ScheduleSummary({ booking, schedule, showAppointment = true }: { booking: Booking; schedule: DemoSchedule; showAppointment?: boolean }) {
   return <div className="dispatch-schedule-summary">
-    <p>เวลานัดหมาย · {dispatchDate(booking.appointmentAt)}</p><strong>{dispatchTime(booking.appointmentAt)} น.</strong>
+    {showAppointment && <><p>เวลานัดหมาย · {dispatchDate(booking.appointmentAt)}</p><strong>{dispatchTime(booking.appointmentAt)} น.</strong></>}
     <ol className="dispatch-assignment-timeline" aria-label="กำหนดการเดินทาง">
       <li><span>ออกศูนย์</span><strong>{dispatchTime(schedule.departureAt)}</strong><small>{dispatchDate(schedule.departureAt)}</small></li>
       <li><span>รับผู้ป่วย</span><strong>{dispatchTime(schedule.pickupAt)}</strong><small>{dispatchDate(schedule.pickupAt)}</small></li>

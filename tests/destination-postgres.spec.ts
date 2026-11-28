@@ -10,7 +10,7 @@ test.beforeEach(()=>test.skip(!process.env.DATABASE_TEST_ADMIN_URL,'Run npm run 
 async function setup(phase='IN_TRANSIT',withNext=false) {
   const f=await startOperationalTestApi()
   let booking=await f.assigned()
-  const next=withNext?await f.assigned('11:00'):null
+  const next=withNext?await f.assigned('11:00',{originKind:'previous_hospital',originLocationId:booking.hospitalLocationId,previousBookingId:booking.id}):null
   f.control.now=booking.schedule!.departureAt
   for(const role of ['dispatcher','admin','driver']) await f.login(role)
   booking=await f.command(booking,'START_TRIP',{},'driver')
@@ -93,7 +93,7 @@ test('dispatcher changes an onboard destination through original screens; driver
     expect(driver.hospitalId).toBe(f.hospital.id)
     const completed=await f.command(row,'CONFIRM_HANDOVER',{},'driver')
     expect(completed.status).toBe('COMPLETED')
-    expect(completed.resourceHold).toBe(false)
+    expect(completed.resourceHold).toBe(true)
   } finally {if(!page.isClosed()){await page.unrouteAll({behavior:'wait'});await page.close()}await f.close()}
 })
 
@@ -133,7 +133,7 @@ test('active late continuation can overrun original hours while incident holds a
     const row=await f.request(`/bookings/${incident.id}/destination`,'dispatcher',f.body(incident))
     expect(row.status).toBe('IN_TRANSIT');expect(row.incidentOpen).toBe(true);expect(row.resourceHold).toBe(true)
     expect(Date.parse(row.destinationRevision.arrivalAt)).toBe(Date.parse('2030-01-15T10:05:00Z'))
-    expect(Date.parse(row.destinationRevision.readyAt)).toBe(Date.parse('2030-01-15T10:05:00Z'))
+    expect(Date.parse(row.destinationRevision.readyAt)).toBe(Date.parse('2030-01-15T10:35:00Z'))
     expect((await f.request(`/bookings/${row.id}`,'driver')).hospitalId).toBe(f.hospital.id)
     await f.command(row,'CONFIRM_HANDOVER',{},'driver',409)
     const resolved=await f.command(row,'RESOLVE_INCIDENT',{reason:'Actual incident resolved separately'})
@@ -158,7 +158,7 @@ test('continuation protects downstream intervals atomically, including raw datab
     expect(row.hospitalId).toBe(f.hospital.id)
     const old=following.schedules.find((s:{committed:boolean})=>s.committed)
     await expect(f.pool.query(`INSERT INTO patient_transfer.schedules SELECT (jsonb_populate_record(NULL::patient_transfer.schedules,
-      to_jsonb(s)||jsonb_build_object('id',$2::text,'released_at',NULL,'created_at',now()))).* FROM patient_transfer.schedules s WHERE id=$1`,[old.id,randomUUID()])).rejects.toMatchObject({code:'23P01'})
+      to_jsonb(s)||jsonb_build_object('id',$2::text,'released_at',NULL,'created_at',now(),'origin_kind','depot','origin_location_id',$3::uuid,'previous_booking_id',NULL))).* FROM patient_transfer.schedules s WHERE id=$1`,[old.id,randomUUID(),ids.depot])).rejects.toMatchObject({code:'23P01'})
     // New normal scheduling must use the effective continuation interval too.
     const pending=await f.get(f.next!.id)
     expect(pending.status).toBe('CANCELLED')

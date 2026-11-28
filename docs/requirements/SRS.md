@@ -3,9 +3,9 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
-**Completion target:** Before the end of November 2026, with final delivery scheduled for 30 November 2026  
+**Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
 
 This document defines the required final system. It is not a claim that every feature is already implemented. It replaces the previously generated requirements/design pack as the primary specification. Original requirements and reference documents remain preserved as source records.
@@ -122,7 +122,7 @@ Client validation shall provide immediate guidance; server validation shall enfo
 
 | Field | Required/allowed values | Validation and history rule |
 |---|---|---|
-| Patient name | Required; 1–120 characters | Trim outer whitespace; accept Thai and other human names without an alphabet-only restriction; preserve display spelling |
+| Patient name | Required; 1–120 characters | Trim outer whitespace; accept Thai and other human names without an alphabet-only restriction; preserve display spelling. The citizen form offers an optional นาย, นาง or นางสาว as part of the patient name. The limit includes the selected title. |
 | Requester name | Required; 1–120 characters | Preserve requester separately from patient; self-booking may initialize it from the patient name after review |
 | Contact phone | Required Thai mobile number | Remove spaces/hyphens; accept domestic `0` followed by nine digits, or `+66` followed by the corresponding nine national digits; store the normalized ten-digit domestic form. Reject other formats with a clear message |
 | Pickup address | Required; 1–1,000 characters | Must accompany a verified coordinate/service-village selection; an address alone does not establish geographic eligibility |
@@ -774,7 +774,7 @@ No signature or approval shall be assumed from document generation. Any remainin
 
 ### 9.1 Target and planning basis
 
-The project-owner target is completion **before the end of November 2026**, replacing the former December 2026 target. The proposed final-delivery date is **30 November 2026, before the month closes in Bangkok time**. This is an accelerated schedule based on the existing foundation; it is a plan, not a guarantee that staffing, external approvals and outstanding scope already fit the available time.
+On 28 November 2026 the project owner revised the target: the system shall **operate in the real municipal environment by 15 December 2026**, replacing the former 30 November handover date. Operating in the real environment means a permanent HTTPS deployment, the municipality-owned LINE OA/LIFF entry, live routing, approved master data, real staff accounts and production PostgreSQL backups, with no demo records, intercepted responses or synthetic providers on the production path. Real-patient operation still requires the recorded municipal release decision in Section 8.3. This is an accelerated schedule based on the existing foundation; it is a plan, not a guarantee that staffing, external approvals and outstanding scope already fit the available time.
 
 The team shall confirm O-08 capacity/owners and O-01–O-07 dependencies immediately. Any dependency delay or failed critical test shall trigger a documented scope/resource/schedule discussion rather than an unreported reduction in mandatory requirements or test coverage.
 
@@ -782,19 +782,19 @@ The team shall confirm O-08 capacity/owners and O-01–O-07 dependencies immedia
 
 | Window | Milestone/work | Exit evidence | Dependencies |
 |---|---|---|---|
-| 11–12 Nov | Review this nine-section SRS, reconcile remaining service inputs, assign owners and freeze the agreed requirement baseline | Reviewed SRS, open-item register, delivery ownership and acceptance plan | Project owner and municipal contacts available |
-| 13–16 Nov | Complete citizen identity/consent/profile/intake/status/cancellation integration using the final UI | Synthetic-provider and real test-API/database citizen journeys; separate live LINE checks when configured | LINE/notice/contact inputs, approved service fixtures |
-| 17–21 Nov | Complete administration, windows/accounts, verification/recalculation, required reports and approved retention operations | Authorized admin/report/data tests; accepted field definitions and no unsafe resource changes | Municipal service/retention/report decisions and implementation capacity |
-| 22–25 Nov | Full multi-actor integration, negative security/privacy, concurrency, routing/notification failures and recovery rehearsal | Reproducible cross-layer test results, collision simulation, restore evidence and defect register | All required modules integrated in a test environment |
-| 26–28 Nov | User testing, accessibility inspection, municipal UAT, documentation and staff rehearsal | Measured usability results, manual/automated accessibility evidence, UAT decisions and training materials | Agreed senior/user cohort, reviewers and realistic synthetic scenarios |
-| 29 Nov | Resolve/retest acceptance-blocking defects, freeze release candidate and review go/no-go | Accepted candidate, requirement/evidence coverage, rollback plan and explicit remaining issues | Test and stakeholder gates satisfied |
-| 30 Nov | Final project demonstration and handover before November closes | Deliverable package and recorded product acceptance; operational activation only if separately approved | All applicable acceptance gates and accountable sign-off |
+| 28–30 Nov | Baseline the current implementation, confirm named owners and production inputs, and freeze the go-live scope | Recorded source baseline, open-item register with owners, production input checklist and agreed go-live scope | Project owner and municipal contacts available |
+| 1–4 Dec | Prepare the production environment: permanent domain/HTTPS, production PostgreSQL/PostGIS with backups, secrets, monitoring, municipal LINE Login/LIFF/Messaging channels and rich menu, live routing/maps and approved master data | Reachable production URL, verified migration ledger, real LINE sign-in on Android and iPhone, live road estimates and a restore-tested backup | Hosting/domain access, municipal LINE channels, approved notice/contact, routing provider and service data |
+| 5–8 Dec | Close remaining Must gaps and run full multi-actor integration, negative security/privacy, concurrency, routing/notification failures and recovery rehearsal | Reproducible cross-layer test results, collision simulation, restore evidence and defect register | All required modules integrated in a production-equivalent environment |
+| 9–11 Dec | User testing, accessibility inspection, municipal UAT, Thai documentation and staff training | Measured usability results, manual/automated accessibility evidence, UAT decisions and training materials | Agreed senior/user cohort, reviewers, staff and realistic synthetic scenarios |
+| 12–13 Dec | Resolve/retest acceptance-blocking defects, freeze the release candidate and review go/no-go | Accepted candidate, requirement/evidence coverage, cutover and rollback plan, and explicit remaining issues | Test and stakeholder gates satisfied |
+| 14 Dec | Production cutover: deploy the frozen candidate, load approved data without demo records, enable authorized notification delivery and run live smoke checks | Cutover record, artifact digest, smoke results for every role and confirmed backup | Go decision and production access |
+| 15 Dec | Go-live in the real environment and handover | Deliverable package, recorded product acceptance and municipal release decision for real-patient operation | All applicable acceptance gates and accountable sign-off |
 
-Milestone dates are proposed planning windows under the confirmed November target. They shall be updated with actual owner assignments and capacity estimates. The team shall prioritize unconfirmed external inputs immediately; live configuration shall not be assumed merely because code can run with injected synthetic providers.
+Milestone dates are proposed planning windows under the confirmed 15 December target. They shall be updated with actual owner assignments and capacity estimates. The team shall prioritize unconfirmed external inputs immediately; live configuration shall not be assumed merely because code can run with injected synthetic providers.
 
 #### 9.2.1 Named ownership and acceptance appointments
 
-The project owner shall assign a named person to each responsibility below by 12 November and record the names in the team's delivery/evidence register. One person may hold multiple responsibilities, but a shared team label shall not conceal an unowned deliverable. The SRS does not invent team-member names or confirm their capacity.
+The project owner shall assign a named person to each responsibility below by 30 November and record the names in the team's delivery/evidence register. One person may hold multiple responsibilities, but a shared team label shall not conceal an unowned deliverable. The SRS does not invent team-member names or confirm their capacity.
 
 | Responsibility | Accountable delivery/acceptance work |
 |---|---|
@@ -804,7 +804,7 @@ The project owner shall assign a named person to each responsibility below by 12
 | Test/documentation owner | Reproducible evidence, permission/report/retry tests, ten-user/seven-senior recruitment, accessibility, guides and defect retesting |
 | Municipal acceptance owner | Service/privacy/report input coordination, operational reviewers, UAT/training and recorded release decision |
 
-Book the 26–28 November user/UAT sessions and named reviewers during baseline planning. Reserve 29 November for acceptance-blocking fixes and retests, and 30 November for final demonstration/handover. Escalate missing municipal inputs, unavailable devices/participants or unstaffed critical work immediately; do not silently defer a Must requirement or fabricate acceptance evidence to meet the date.
+Book the 9–11 December user/UAT and staff-training sessions and named reviewers during baseline planning. Reserve 12–13 December for acceptance-blocking fixes and retests, 14 December for production cutover and 15 December for go-live and handover. Escalate missing municipal inputs, unavailable devices/participants or unstaffed critical work immediately; do not silently defer a Must requirement or fabricate acceptance evidence to meet the date.
 
 ### 9.3 Change control and delivery contents
 

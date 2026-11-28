@@ -162,6 +162,7 @@ export function transitionTrip(
       requireRule(!!trip.startedAt, 'Start Trip must be recorded before departure')
       requireRule(!trip.incidentOpen, 'Dispatcher must resolve the incident before normal progression')
       next.status = target
+      if (target === 'COMPLETED') next.resourceHold = true
       break
     }
     case 'CANCEL':

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { check,fields,text,uuid } from './errors.mjs'
 import { bookingRow,hydrateTrip,loadScheduling,saveTrip,enqueue } from './repository.mjs'
 import { transitionTrip } from '../src/domain/lifecycle.ts'
-import { validateReservations } from '../src/domain/scheduling.ts'
+import { changedReservationIssues, HOSPITAL_TURNAROUND_MINUTES } from '../src/domain/scheduling.ts'
 
 export async function reviseDestination(client,row,user,body,route,now,preview=false) {
   check(user.role==='dispatcher',403,'Dispatcher authority required')
@@ -40,15 +40,15 @@ export async function reviseDestination(client,row,user,body,route,now,preview=f
   const seconds=Math.ceil(verified.minutes*60),source=text(verified.source,'routing source',100)
   const start=Math.max(Date.parse(now),row.status==='PICKED_UP'?pickup.recorded_at.getTime()+row.pickup_waiting_seconds*1000:0)
   const arrivalAt=new Date(start+seconds*1000).toISOString()
-  const readyAt=arrivalAt
+  const readyAt=new Date(Math.max(row.original_ready_at.getTime(),Date.parse(arrivalAt)+HOSPITAL_TURNAROUND_MINUTES*60000)).toISOString()
   const proposal={version:(current?.version??0)+1,hospitalId:hospital.id,hospitalName:hospital.name,hospitalLocationId:hospital.location_id,
     arrivalAt,readyAt,latenessSeconds:Math.max(0,Math.ceil((Date.parse(arrivalAt)-row.original_arrival_at.getTime())/1000)),
     appointmentLatenessSeconds:Math.max(0,Math.ceil((Date.parse(arrivalAt)-row.appointment_at.getTime())/1000)),recordedAt:now}
   const scheduling=await loadScheduling(client,now)
   const record=scheduling.reservations.find(item=>item.schedule.tripId===row.id)
   check(record,409,'Current reservation unavailable')
-  record.continuation={hospitalId:hospital.location_id,arrivalAt,readyAt,recordedAt:now}
-  const issues=validateReservations(scheduling)
+  const revised={...record,continuation:{hospitalId:hospital.location_id,arrivalAt,readyAt,recordedAt:now}}
+  const issues=changedReservationIssues(scheduling,{...scheduling,reservations:scheduling.reservations.map(item=>item===record?revised:item)},row.id)
   check(!issues.length,409,'Continuation conflicts; resolve downstream work or resource restrictions first',issues)
   if(preview) return proposal
   const trip=await hydrateTrip(client,row)

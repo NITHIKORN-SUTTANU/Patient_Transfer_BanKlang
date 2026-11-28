@@ -90,7 +90,7 @@ function inputFromSchedule(row) {
     originToPickup: { fromId: row.origin_location_id, toId: `pickup:${row.booking_id}`, minutes: Number(row.origin_to_pickup_seconds)/60 },
     pickupToHospital: { fromId: `pickup:${row.booking_id}`, toId: row.hospital_location_id, minutes: Number(row.pickup_to_hospital_seconds)/60 },
     pickupWaitingMinutes: row.pickup_waiting_seconds/60,
-    historicalTurnaroundMinutes: (row.ready_at.getTime()-row.arrival_at.getTime())/60000 }
+    ...(!row.srs_turnaround?{historicalTurnaroundMinutes:(row.ready_at.getTime()-row.arrival_at.getTime())/60000}:{}) }
 }
 export async function loadScheduling(client, now) {
   const { rows: [settings] } = await client.query('SELECT * FROM patient_transfer.service_settings')
@@ -110,13 +110,13 @@ export async function loadScheduling(client, now) {
   const { rows: schedules } = await client.query(`SELECT s.*,b.submitted_at,b.mobility,b.status,b.started_at,s.hospital_location_snapshot AS hospital_location_id,to_jsonb(r) AS continuation
     FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id JOIN patient_transfer.hospitals h ON h.id=s.hospital_id
     LEFT JOIN LATERAL (SELECT * FROM patient_transfer.trip_route_legs WHERE schedule_id=s.id ORDER BY version DESC LIMIT 1) r ON true
-    WHERE s.committed AND s.released_at IS NULL AND s.handover_at IS NULL ORDER BY s.departure_at`)
+    WHERE s.committed AND s.released_at IS NULL AND (s.handover_at IS NULL OR s.srs_turnaround) ORDER BY s.departure_at`)
   const context = { calendar: { timezone:'Asia/Bangkok',opensAt:'06:00',closesAt:'16:00',closureDates:closures.map(row=>row.day) },
     vehicles:resources(vehicles,'vehicle_id'), drivers:resources(drivers,'driver_id'),
-    reservations:schedules.map(row=>({ input: inputFromSchedule(row), schedule:{tripId:row.booking_id,hospitalId:row.hospital_location_id,
+    reservations:schedules.map(row=>({ input: inputFromSchedule(row), completed:!!row.handover_at, legacy:!row.srs_turnaround, schedule:{tripId:row.booking_id,hospitalId:row.hospital_location_id,
       vehicleId:row.vehicle_id,driverId:row.driver_id,origin:inputFromSchedule(row).origin,
       departureAt:iso(row.departure_at),pickupAt:iso(row.pickup_at),arrivalAt:iso(row.arrival_at),readyAt:iso(row.ready_at),pickupWaitingMinutes:row.pickup_waiting_seconds/60},
-      ...(row.continuation?{continuation:{hospitalId:row.continuation.hospital_location_id,arrivalAt:row.continuation.arrival_at,readyAt:row.continuation.ready_at,recordedAt:row.continuation.recorded_at}}:{}) })) }
+      ...(row.continuation?{continuation:{hospitalId:row.continuation.hospital_location_id,arrivalAt:row.continuation.arrival_at,readyAt:row.continuation.srs_turnaround?row.continuation.ready_at:row.continuation.arrival_at,recordedAt:row.continuation.recorded_at}}:{}) })) }
   for (const row of schedules.filter(row=>row.started_at && !terminal.includes(row.status) && Date.parse(row.continuation?.ready_at??row.ready_at)<=Date.parse(now))) {
     for (const [kind,key] of [['vehicles','vehicle_id'],['drivers','driver_id']]) {
       const resource=context[kind].find(resource=>resource.id===row[key])
@@ -138,7 +138,8 @@ export async function buildScheduleInput(client, row, body, route, now) {
     const {rows:[settings]}=await client.query('SELECT depot_location_id FROM patient_transfer.service_settings')
     check((row.depot_location_snapshot??settings?.depot_location_id)===origin.id && origin.kind==='depot',422,'Origin is not the booking depot snapshot')
   }
-  check(['depot','handoff'].includes(originKind),422,'New schedules must depart from the dispatch station')
+  check(['depot','previous_hospital','handoff'].includes(originKind),422,'Invalid origin kind')
+  if(originKind==='previous_hospital') check(origin.kind==='hospital',422,'Chained origin must be a hospital')
   if(originKind==='handoff') check(body.arrangement?.locationId===originId && Date.parse(body.arrangement?.confirmedAt)<=Date.parse(now) && Date.parse(body.arrangement?.confirmedAt)>=Date.parse(now)-5*60000,422,'Current verified handoff required')
   const [first,second]=await Promise.all([route(origin,row),route(row,destination)])
   check([first.minutes,second.minutes].every(value=>Number.isFinite(value)&&value>=0),503,'Routing unavailable')

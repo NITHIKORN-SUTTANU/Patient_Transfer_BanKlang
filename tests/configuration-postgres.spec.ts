@@ -98,24 +98,22 @@ test('dispatcher previews and direct commands reject inactive hospitals, changed
   } finally {if(!page.isClosed()){await page.unrouteAll({behavior:'wait'});await page.close()}await f.close()}
 })
 
-test('changing the first hospital preserves the next dispatch-station trip',async()=>{
+test('changing the first hospital requires resolving a dependent hospital-origin trip',async()=>{
   test.setTimeout(60000)
   const f=await fixture()
   try {
     const first=await f.assigned()
-    const second=await f.assigned('11:00')
+    const second=await f.assigned('11:00',{originKind:'previous_hospital',originLocationId:first.hospitalLocationId,previousBookingId:first.id})
     await f.changeHospital()
     const booking=await f.get(first.id)
     const beforeSecond=await f.snapshot(second.id)
-    const preview=await f.request(`/bookings/${first.id}/configuration-preview`,'dispatcher',f.selection(booking))
-    const accepted=await f.request(`/bookings/${first.id}/modification`,'dispatcher',f.selection(booking,{
-      acceptConfiguration:true,expectedConfigurationRevision:preview.configurationRevision,reason:'Revised destination reviewed',
-    }))
-    expect(accepted.hospitalLocationId).not.toBe(first.hospitalLocationId)
+    const blocked=await f.request(`/bookings/${first.id}/configuration-preview`,'dispatcher',f.selection(booking),409)
+    expect(blocked.details).toEqual(expect.arrayContaining([expect.objectContaining({code:'LOCATION',tripId:second.id})]))
+    expect((await f.get(first.id)).hospitalLocationId).toBe(first.hospitalLocationId)
     const afterSecond=await f.snapshot(second.id)
     expect(afterSecond.schedules).toEqual(beforeSecond.schedules)
     expect(afterSecond.booking.schedule).toEqual(beforeSecond.booking.schedule)
-    expect(afterSecond.booking.schedule?.originLocationId).toBe(ids.depot)
+    expect(afterSecond.booking.schedule?.originLocationId).toBe(first.hospitalLocationId)
   } finally {await f.close()}
 })
 

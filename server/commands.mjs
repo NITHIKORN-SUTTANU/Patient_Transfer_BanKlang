@@ -4,6 +4,7 @@ import { check, fields, text, uuid } from './errors.mjs'
 import { bookingRow, enqueue, hydrateTrip, saveTrip } from './repository.mjs'
 import {validateCapacityEvidence} from './capacity-evidence.mjs'
 import { pickupCoordinates } from './citizen-fields.mjs'
+import { requireChainedOrigin, requireHandoverTurnaround } from './readiness.mjs'
 
 const allowedCommands = {
   APPROVE: ['pickup'], REJECT:['reason','rejectionKind','capacityCheckId'], START_TRIP:[], UNDO_START:['reason'], DEPART_ORIGIN:[], CONFIRM_PICKUP:[],
@@ -52,6 +53,7 @@ export async function applyCommand(client,row,user,body,now,route) {
       WHERE b.id<>$1 AND b.started_at IS NOT NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')
       AND s.committed AND s.released_at IS NULL AND (s.driver_id=$2 OR s.vehicle_id=$3) LIMIT 1`,[row.id,row.driver_id,row.vehicle_id])
     check(!busy.length,409,'Resource already executing another trip')
+    if(row.origin_kind==='previous_hospital') await requireChainedOrigin(client,row,now)
   }
   const updated=transitionTrip(trip,body.command,actor,body.eventId,now,body.expectedExecutionVersion)
   if(body.command.type==='APPROVE') {
@@ -78,11 +80,12 @@ export async function applyCommand(client,row,user,body,now,route) {
   }
   if(body.command.type==='RESOLVE_INCIDENT') await client.query(`UPDATE patient_transfer.trip_incidents SET resolved_by=$2,resolved_at=$3,resolution=$4
     WHERE booking_id=$1 AND resolved_at IS NULL`,[row.id,user.id,now,body.command.reason])
-  if(updated.resourceHold && body.command.type!=='CONFIRM_HANDOVER' && row.vehicle_id && row.driver_id) {
+  if(updated.resourceHold && row.vehicle_id && row.driver_id) {
     for(const [key,id] of [['vehicle_id',row.vehicle_id],['driver_id',row.driver_id]]) await client.query(`INSERT INTO patient_transfer.resource_holds(booking_id,${key},starts_at,reason,created_by)
-      VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[row.id,id,now,body.command.reason??'Operational readiness hold',user.id])
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[row.id,id,now,body.command.reason??'Hospital handover; turnaround/readiness pending',user.id])
   }
   if(['CONFIRM_READY','RESOLVE_INCIDENT'].includes(body.command.type)) {
+    await requireHandoverTurnaround(client,now,{bookingId:row.id})
     const {rows:busy}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds h JOIN patient_transfer.schedules s
       ON s.vehicle_id=h.vehicle_id OR s.driver_id=h.driver_id JOIN patient_transfer.bookings b ON b.id=s.booking_id
       WHERE h.booking_id=$1 AND h.ends_at IS NULL AND b.id<>$1 AND b.started_at IS NOT NULL

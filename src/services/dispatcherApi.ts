@@ -29,6 +29,10 @@ export interface Catalog {
   locations: { id: string; name: string; kind: string }[]; depotLocationId: string | null;
   configurationRevision?: number;
 }
+export function precedingTrips(bookings: ApiBooking[], bookingId: string, vehicleId: string, driverId: string) {
+  return bookings.filter(row => row.id !== bookingId && row.vehicleId === vehicleId && row.driverId === driverId &&
+    row.schedule && row.hospitalLocationId && !['CANCELLED', 'REJECTED', 'ABORTED'].includes(row.status))
+}
 export const statusLabels: Record<string, string> = {
   REQUESTED: 'รอตรวจสอบ', APPROVED: 'อนุมัติแล้ว · รอจัดตาราง', SCHEDULED: 'ยืนยันตารางแล้ว · รอมอบหมาย',
   ASSIGNED: 'มอบหมายแล้ว', PICKING_UP: 'กำลังไปรับผู้ป่วย', PICKED_UP: 'รับผู้ป่วยขึ้นรถแล้ว',
@@ -48,7 +52,7 @@ export function dispatcherError(error: unknown) {
 const scheduleIssueText = new Map([
   ['LEAD_TIME', 'คำขอนี้จองล่วงหน้าน้อยกว่า 48 ชั่วโมง'],
   ['CLOSED', 'วันนัดตรงกับวันปิดบริการ'],
-  ['HOURS', 'กรุณาตรวจสอบวันและเวลานัด'],
+  ['HOURS', 'การเดินทางและเวลาเตรียมพร้อมต้องอยู่ระหว่าง 06:00–16:00 น. กรุณาตรวจสอบเวลานัด'],
   ['RESOURCE', 'รถหรือคนขับที่เลือกไม่พร้อมใช้งาน กรุณาเลือกใหม่'],
   ['CAPABILITY', 'รถหรือคนขับที่เลือกไม่รองรับความช่วยเหลือที่ผู้ป่วยต้องการ'],
   ['SHIFT', 'ช่วงเวลาปฏิบัติงานของคนขับไม่ครอบคลุมงานนี้ กรุณาเลือกคนขับใหม่'],
@@ -108,7 +112,7 @@ export function useDispatcherData(bookingId?: string) {
       if (!active) return
       setError('')
       setHasMore(result.hasMore)
-      setData({ catalog, rows: result.bookings, state: { ...createSeedState(), bookings: result.bookings.map(row => viewBooking(row, catalog)),
+      setData({ catalog, rows: result.bookings, state: { ...createSeedState(), bookings: result.bookings.map(row => ({ ...viewBooking(row, catalog), reference: row.reference })),
         vehicles: catalog.vehicles.map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active && !v.held })),
         drivers: catalog.drivers.map(d => ({ id: d.id, name: d.name, active: d.active && !d.held })) } })
     }).catch(error => { if (active) { setData(null); setError(dispatcherError(error)) } }).finally(() => { if (active) setLoading(false) })
