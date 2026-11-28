@@ -101,6 +101,7 @@ export function useDispatcherData(bookingId?: string) {
   const [version, setVersion] = useState(0)
   const [pages, setPages] = useState(1)
   const [hasMore, setHasMore] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   useEffect(() => {
     let active = true
     Promise.all([bookingPages<ApiBooking>(staffRequest, '/bookings', pages), staffRequest<Catalog>('/catalog')]).then(async ([result, catalog]) => {
@@ -111,14 +112,20 @@ export function useDispatcherData(bookingId?: string) {
       }
       if (!active) return
       setError('')
+      setUpdatedAt(Date.now())
       setHasMore(result.hasMore)
       setData({ catalog, rows: result.bookings, state: { ...createSeedState(), bookings: result.bookings.map(row => ({ ...viewBooking(row, catalog), reference: row.reference })),
         vehicles: catalog.vehicles.map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active && !v.held })),
         drivers: catalog.drivers.map(d => ({ id: d.id, name: d.name, active: d.active && !d.held })) } })
-    }).catch(error => { if (active) { setData(null); setError(dispatcherError(error)) } }).finally(() => { if (active) setLoading(false) })
+    }).catch(error => {
+      if (!active) return
+      // A failed background refresh keeps the last good data on screen; only access errors clear it.
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) setData(null)
+      setError(dispatcherError(error))
+    }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [session.user?.id, version, bookingId, pages])
-  return { data, error, loading, hasMore, silentReload: () => setVersion(v => v + 1), loadMore: () => { if (!loading) { setLoading(true); setError(''); setPages(p => p + 1) } }, reload: () => { setLoading(true); setError(''); setVersion(v => v + 1) } }
+  return { data, error, loading, hasMore, updatedAt, silentReload: () => setVersion(v => v + 1), loadMore: () => { if (!loading) { setLoading(true); setError(''); setPages(p => p + 1) } }, reload: () => { setLoading(true); setError(''); setVersion(v => v + 1) } }
 }
 export function bookingCommand(row: Booking, command: Record<string, unknown>) {
   return staffRequest(`/bookings/${encodeURIComponent(row.id)}/commands`, { eventId: crypto.randomUUID(), expectedRevision: row.revision, expectedExecutionVersion: row.executionVersion, command })

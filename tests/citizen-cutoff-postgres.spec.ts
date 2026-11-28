@@ -52,7 +52,7 @@ test('original dispatcher schedules and assigns after the cutoff using the origi
     for (const stage of ['schedule', 'assignment'] as const) {
       if (stage === 'assignment') await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
       const response = page.waitForResponse(r => r.url().endsWith(`/${stage}`) && r.request().method() === 'POST')
-      await page.getByRole('button', { name: stage === 'schedule' ? 'ตรวจสอบ' : 'ยืนยันการมอบหมาย', exact: true }).click()
+      await page.getByRole('button', { name: stage === 'schedule' ? 'คำนวณเวลาเดินทาง' : 'ยืนยันการมอบหมาย', exact: true }).click()
       expect((await response).status()).toBe(200)
       const current = await f.get(requested.id)
       expect(current.status).toBe(stage === 'schedule' ? 'SCHEDULED' : 'ASSIGNED')

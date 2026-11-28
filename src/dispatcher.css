@@ -798,3 +798,26 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-trip-modal .dispatch-detail-section dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .dispatch-trip-modal .dispatch-schedule-summary .dispatch-assignment-timeline { margin-top: 0; padding-top: 0; border-top: 0; }
 @media (max-width: 520px) { .dispatch-trip-modal .dispatch-detail-section dl { grid-template-columns: minmax(0, 1fr); } }
+
+/* Live refresh indicator */
+.dispatch-updated-at { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: #52685f; font-size: 14px; white-space: nowrap; }
+.dispatch-updated-at i { width: 8px; height: 8px; border-radius: 50%; background: #1f9d6b; box-shadow: 0 0 0 3px #1f9d6b26; }
+/* Quick approval undo window */
+.dispatch-quick-approve-pending { align-items: center; }
+.dispatch-quick-approve-pending p { flex: 1; margin: 0; padding: 10px 12px; border-radius: 10px; background: #eaf7f3; color: var(--color-primary); font-weight: 700; text-align: center; }
+/* Toasts sit bottom-right so they never cover header controls */
+.dispatch-notice { top: auto; bottom: 24px; }
+/* Appointment urgency chips in the queues */
+.dispatch-urgency { display: inline-flex; align-items: center; width: fit-content; margin: 4px 0 2px; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.dispatch-urgency.overdue { background: #fde8ea; color: #a1202c; }
+.dispatch-urgency.urgent { background: #fff1d6; color: #8a4b00; }
+.dispatch-urgency.soon { background: #eef4f2; color: #2c5a4c; }
+.dispatch-urgency.later { background: transparent; color: #52685f; padding-left: 0; font-weight: 600; }
+.dispatch-action-hint { flex-basis: 100%; margin: 0; color: #8a4b00; text-align: right; }
+/* Tracking rows: keep plate numbers and status labels on one line, name the next step */
+.dispatch-tracking-vehicle { overflow-wrap: normal; }
+.dispatch-nowrap { white-space: nowrap; }
+.dispatch-monitoring .dispatch-status-stack .dispatch-status-badge { white-space: nowrap; }
+.dispatch-trip-caption { display: block; margin-top: 4px; color: #52685f; font-size: 13px; text-align: center; white-space: nowrap; }
+.dispatch-urgency { display: flex; }
+.dispatch-monitoring .dispatch-status-stack .dispatch-status-badge { width: max-content; min-width: 100%; max-width: none; }

@@ -40,6 +40,8 @@ import '../dispatcher.css'
 const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานรับส่ง' }, { path: '/dispatcher/assignment', label: 'จัดตารางและมอบหมาย' }, { path: '/dispatcher/tracking', label: 'ติดตามงานรับส่ง' }]
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
 const dispatchStatus = (booking: Booking) => statusLabels[booking.apiStatus || ''] || booking.apiStatus || 'ไม่ทราบสถานะ'
+const AUTO_REFRESH_MS = 25_000
+const QUICK_APPROVE_UNDO_MS = 5_000
 const DASHBOARD_VIEW_KEY = 'dispatcher.dashboardView'
 // After final assignment a booking is a trip: it is tracked and operated from one dialog.
 const isTripBooking = (booking: Booking) => !['REQUESTED', 'APPROVED', 'SCHEDULED', 'REJECTED'].includes(booking.apiStatus || '')
@@ -63,9 +65,13 @@ function StatusBadge({ booking, glyph = false }: { booking: Booking; glyph?: boo
 function TripProgress({ booking, labelled = false }: { booking: Booking; labelled?: boolean }) {
   const progress = tripProgress(booking)
   if (!progress) return null
-  return <ol className={`dispatch-trip-steps ${labelled ? 'is-labelled' : ''}`.trim()} aria-hidden="true">
+  const steps = <ol className={`dispatch-trip-steps ${labelled ? 'is-labelled' : ''}`.trim()} aria-hidden="true">
     {TRIP_STEPS.map((step, index) => <li key={step} title={step} className={index < progress.done ? 'done' : index === progress.current ? 'current' : undefined}><i aria-hidden="true" /><span>{step}</span></li>)}
   </ol>
+  if (labelled || progress.done >= TRIP_STEPS.length) return steps
+  // Compact rows have no step labels, so name the step that matters next (the badge already carries the status).
+  const caption = progress.current !== null ? `ตอนนี้: ${TRIP_STEPS[progress.current]}` : `ถัดไป: ${TRIP_STEPS[progress.done]}`
+  return <>{steps}<span className="dispatch-trip-caption" aria-hidden="true">{caption}</span></>
 }
 function tripProgress(booking: Booking): { done: number; current: number | null } | null {
   switch (booking.apiStatus) {
@@ -76,6 +82,16 @@ function tripProgress(booking: Booking): { done: number; current: number | null 
     case 'COMPLETED': return { done: 4, current: null }
     default: return null
   }
+}
+// Days until the appointment, by Bangkok calendar date, so the nearest work stands out in the queues.
+function UrgencyChip({ appointmentAt, today }: { appointmentAt: string; today: string }) {
+  const days = Math.round((Date.parse(bangkokDate(Date.parse(appointmentAt))) - Date.parse(today)) / 86_400_000)
+  const [label, tone] = days < 0 ? ['เลยวันนัดแล้ว', 'overdue']
+    : days === 0 ? ['นัดวันนี้', 'urgent']
+    : days === 1 ? ['นัดพรุ่งนี้', 'urgent']
+    : days === 2 ? ['อีก 2 วัน', 'soon']
+    : [`อีก ${days} วัน`, 'later']
+  return <span className={`dispatch-urgency ${tone}`}>{label}</span>
 }
 const hasStartedTrip = (booking: Booking) => booking.status === 'in_transit' || (booking.apiStatus === 'ASSIGNED' && Boolean(booking.startedAt))
 
@@ -156,6 +172,8 @@ export function DispatcherPage() {
   const [notice, setNotice] = useState<{ message: string; assignmentId?: string } | null>(null)
   const [error, setError] = useState('')
   const [quickApprovalError, setQuickApprovalError] = useState<{ bookingId: string; message: string } | null>(null)
+  const [pendingApproval, setPendingApproval] = useState<{ booking: Booking; endsAt: number } | null>(null)
+  const [, setUndoTick] = useState(0)
   const [reason, setReason] = useState('')
   const [verifiedLatitude, setVerifiedLatitude] = useState('')
   const [verifiedLongitude, setVerifiedLongitude] = useState('')
@@ -254,7 +272,8 @@ export function DispatcherPage() {
   const longitude = verifiedLongitude.trim() ? Number(verifiedLongitude) : NaN
   const verifiedPickup = Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : undefined
   useEffect(() => {
-    if (busy || dialog) return
+    // Keep the read-only trip view live; pause while a decision dialog may hold unsaved input.
+    if (busy || (dialog && dialog !== 'tracking')) return
     const onDemoStorage = (event: StorageEvent) => {
       if (event.key === INTERACTIVE_DEMO_DATABASE_KEY && !submitting.current) reloadRef.current()
     }
@@ -263,7 +282,7 @@ export function DispatcherPage() {
       if (!submitting.current && document.visibilityState === 'visible') {
         reloadRef.current()
       }
-    }, 25_000)
+    }, AUTO_REFRESH_MS)
     return () => {
       window.clearInterval(timer)
       if (demoActive) window.removeEventListener('storage', onDemoStorage)
@@ -312,20 +331,21 @@ export function DispatcherPage() {
     setError('')
     setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true })
   }
-  async function decide(decision: 'approved' | 'rejected', booking = modalBooking) {
+  async function decide(decision: 'approved' | 'rejected', booking = modalBooking, quick = false) {
+    const inDialog = !quick && Boolean(dialog)
     const rejectionKind = dialog === 'reject-capacity' ? 'capacity' : 'other'
     if (booking?.status !== 'pending' || submitting.current || remote.loading) return
     if (decision === 'rejected' && !reason.trim()) { setError('กรุณาระบุเหตุผลการปฏิเสธ'); return }
     if(decision==='rejected'&&rejectionKind==='capacity'&&!capacityCheckId){setError('กรุณาบันทึกหลักฐานกำลังรถที่เป็นปัจจุบันก่อนปฏิเสธ');return}
-    const confirming = decision === 'approved' && dialog === 'approve'
+    const confirming = inDialog && decision === 'approved' && dialog === 'approve'
     if (confirming && !checkApprovalPickup()) return
     const pickup = confirming && needsPickupVerification ? verifiedPickup : undefined
     submitting.current = true; setBusy(true); setError('')
-    if (!dialog) setQuickApprovalError(null)
+    if (!inDialog) setQuickApprovalError(null)
     try {
       await bookingCommand(booking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(),rejectionKind,...(rejectionKind==='capacity'?{capacityCheckId}:{}) })
       submitting.current = false
-      if (dialog) closeModal()
+      if (inDialog) closeModal()
       remote.reload()
       setNotice(decision === 'approved'
         ? { message: `อนุมัติคำขอ ${booking.reference ?? booking.id} แล้ว`, assignmentId: booking.id }
@@ -333,11 +353,27 @@ export function DispatcherPage() {
     }
     catch (e) {
       const message = dispatcherError(e)
-      if (dialog) setError(message)
+      if (inDialog) setError(message)
       else setQuickApprovalError({ bookingId: booking.id, message })
       if (decision === 'rejected') requestAnimationFrame(() => document.getElementById('rejection-reason')?.focus())
     }
     finally { submitting.current = false; setBusy(false) }
+  }
+  const decideRef = useRef(decide)
+  useEffect(() => { decideRef.current = decide })
+  useEffect(() => {
+    if (!pendingApproval) return
+    // Nothing is sent until the undo window ends; leaving the page cancels the approval.
+    const tick = window.setInterval(() => setUndoTick(t => t + 1), 250)
+    const commit = window.setTimeout(() => {
+      setPendingApproval(null)
+      void decideRef.current('approved', pendingApproval.booking, true)
+    }, Math.max(0, pendingApproval.endsAt - Date.now()))
+    return () => { window.clearInterval(tick); window.clearTimeout(commit) }
+  }, [pendingApproval])
+  function startQuickApproval(booking: Booking) {
+    setQuickApprovalError(null)
+    setPendingApproval({ booking, endsAt: Date.now() + QUICK_APPROVE_UNDO_MS })
   }
   const effectiveTrackingScope = (trackingScope === 'incidents' && activeIncidentBookings.length === 0) || (trackingScope === 'active' && inProgressTripsCount === 0) ? 'all' : trackingScope
   const monitoring = assigned.filter(b => {
@@ -606,6 +642,9 @@ export function DispatcherPage() {
         </div>
         <div className="dispatch-workspace-actions">
           {screen === 'tracking' && <div className="dispatch-tracking-exports"><DailyManifestExport /><MonthlyReportExport /></div>}
+          {remote.updatedAt && <p className="dispatch-updated-at" title={`อัปเดตอัตโนมัติทุก ${AUTO_REFRESH_MS / 1000} วินาที`}>
+            <i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.
+          </p>}
           <DispatchButton secondary className="dispatch-workspace-refresh" disabled={remote.loading || busy} onClick={remote.reload}>
             <ServiceSymbol kind="history" />โหลดข้อมูลล่าสุด
           </DispatchButton>
@@ -682,6 +721,7 @@ export function DispatcherPage() {
                   </th>
                   <td>
                     <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>นัด {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span></time>
+                    <UrgencyChip appointmentAt={b.appointmentAt} today={today} />
                     <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
                   </td>
                   <td className="dispatch-dashboard-assistance-cell">
@@ -693,15 +733,18 @@ export function DispatcherPage() {
                         {decision && <span className={pickupNeedsVerification || row?.scheduleReviewRequired ? 'dispatch-dashboard-blocker' : 'dispatch-dashboard-secondary'}>{decision}</span>}
                         {proposal && !reviewing && <time className="dispatch-dashboard-secondary" dateTime={proposal.pickupAt}>เวลารับตามแผน {dispatchDate(proposal.pickupAt)} · {dispatchTime(proposal.pickupAt)} น.</time>}
                       </div>}
-                      <div className="dispatch-dashboard-action-buttons">
+                      {pendingApproval?.booking.id === b.id ? <div className="dispatch-dashboard-action-buttons dispatch-quick-approve-pending">
+                        <p role="status">จะอนุมัติใน {Math.max(1, Math.ceil((pendingApproval.endsAt - Date.now()) / 1000))} วินาที</p>
+                        <DispatchButton secondary onClick={() => setPendingApproval(null)}>เลิกทำ</DispatchButton>
+                      </div> : <div className="dispatch-dashboard-action-buttons">
                         <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ตรวจสอบ →</DispatchButton>
                         {reviewing
-                          ? <DispatchButton disabled={busy || remote.loading} onClick={() => {
+                          ? <DispatchButton disabled={busy || remote.loading || Boolean(pendingApproval)} onClick={() => {
                             if (pickupNeedsVerification) openDetails(b)
-                            else void decide('approved', b)
+                            else startQuickApproval(b)
                           }}>อนุมัติทันที</DispatchButton>
                           : <DispatchButton onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
-                      </div>
+                      </div>}
                       {reviewing && quickApprovalError?.bookingId === b.id && <p className="dispatch-dashboard-blocker" role="alert">{quickApprovalError.message}</p>}
                     </div>
                   </td>
@@ -736,6 +779,7 @@ export function DispatcherPage() {
                         <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>
                           นัด {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span>
                         </time>
+                        <UrgencyChip appointmentAt={b.appointmentAt} today={today} />
                         <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
                       </div>
                       <BookingAssistanceBadges booking={b} />
@@ -833,7 +877,7 @@ export function DispatcherPage() {
               <th scope="row"><span className="dispatch-tracking-patient">{b.patientName}</span><span className="dispatch-tracking-secondary dispatch-tracking-ref">{b.reference ?? b.id}</span></th>
               <td><strong>{b.schedule ? dispatchTime(b.schedule.pickupAt) + ' น.' : 'ไม่มีเวลารับที่ยืนยัน'}</strong><span className="dispatch-tracking-secondary">{b.schedule ? dispatchDate(b.schedule.pickupAt) : 'นัด ' + dispatchDate(b.appointmentAt)}</span></td>
               <td>{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</td>
-              <td><span className="dispatch-tracking-vehicle">{vehicleLabel}</span><span className="dispatch-tracking-secondary">{driverName}</span></td>
+              <td><span className="dispatch-tracking-vehicle">{vehicleLabel.split(' · ').map((part, index) => <span key={index}>{index > 0 && ' · '}<span className="dispatch-nowrap">{part}</span></span>)}</span><span className="dispatch-tracking-secondary">{driverName}</span></td>
               <td><div className="dispatch-status-stack">
                 <StatusBadge booking={b} glyph />
                 <TripProgress booking={b} />
@@ -843,7 +887,7 @@ export function DispatcherPage() {
             </tr>
           }) : <tr><td colSpan={6} className="dispatch-empty">{!date && effectiveTrackingScope === 'today' && !search && !filter ? 'ไม่มีงานรับส่งวันนี้ เลือกทั้งหมดเพื่อดูงานวันอื่น' : 'ไม่พบงานรับส่งที่ตรงกับตัวกรอง'}</td></tr>}</ServiceTable>
           <PaginationControls totalItems={monitoring.length} pageSize={DISPATCHER_PAGE_SIZE} page={monitoringPage} onPageChange={nextPage => { setMonitoringPage(nextPage); scrollToTrackingTop() }} label="แบ่งหน้าตารางติดตามงานรับส่ง" />
-          <p className="dispatch-small">กดโหลดข้อมูลล่าสุดเพื่อดูสถานะปัจจุบัน · แสดงหน้าละ {DISPATCHER_PAGE_SIZE} รายการ</p>
+          <p className="dispatch-small">สถานะอัปเดตอัตโนมัติทุก {AUTO_REFRESH_MS / 1000} วินาที · แสดงหน้าละ {DISPATCHER_PAGE_SIZE} รายการ</p>
         </section>
       </>}
     </main>

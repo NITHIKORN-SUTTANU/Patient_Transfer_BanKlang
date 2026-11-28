@@ -8,6 +8,7 @@ import { DispatchButton, DispatchModal, ResourcePicker } from './DispatcherUI'
 
 export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refreshing = false, onAssigned, onBusyChange }: { booking: ApiBooking; catalog: Catalog; bookings: ApiBooking[]; reload: () => void; refreshing?: boolean; onAssigned: () => void; onBusyChange?: (busy: boolean) => void }) {
   const resourceHeadingId = useId()
+  const actionHintId = useId()
   const hospitalName = booking.hospitalName ?? catalog.hospitals.find(hospital => hospital.id === booking.hospitalId)?.name
   const modifying = ['ASSIGNED', 'PICKING_UP'].includes(booking.status)
   const baselineProposal = booking.proposedSchedule ?? (modifying && booking.schedule ? { ...booking.schedule, vehicleId: booking.vehicleId ?? '', driverId: booking.driverId ?? '' } : null)
@@ -43,6 +44,17 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
   const checking = busy || refreshing
   const signature = JSON.stringify({vehicleId,driverId,originSelection,waiting,acceptConfiguration})
   const currentPreview = acceptConfiguration && configurationPreview?.signature === signature ? configurationPreview : null
+  // Say why the main action is unavailable instead of leaving a silent grey button.
+  const blockedReason = !vehicleId && !driverId ? 'เลือกรถรับส่งและคนขับก่อน'
+    : !vehicleId ? 'เลือกรถรับส่งก่อน'
+    : !driverId ? 'เลือกคนขับก่อน'
+    : !scheduleOriginId ? 'เลือกต้นทางก่อน'
+    : !Number.isFinite(Number(waiting)) || Number(waiting) < 0 ? 'ระบุเวลารอที่จุดรับเป็นตัวเลขตั้งแต่ 0 นาที'
+    : booking.scheduleReviewRequired && !booking.startedAt && !acceptConfiguration ? 'ยืนยันการนำการตั้งค่าปัจจุบันมาคำนวณใหม่ก่อน'
+    : acceptConfiguration && !currentPreview ? 'คำนวณข้อเสนอใหม่ก่อน'
+    : (acceptConfiguration || modifying) && !reason.trim() ? 'ระบุเหตุผลการเปลี่ยนแปลงก่อน'
+    : needsHandoff && (!confirmedAt || !arrangementNote.trim()) ? 'ระบุและยืนยันแผนรับช่วงก่อน'
+    : ''
   const proposal = currentPreview?.schedule ?? (modifying || assigning ? baselineProposal : null)
   async function preview() {
     if (pending.current) return
@@ -110,15 +122,16 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
       <li><span>ออกจากต้นทาง</span><strong>{dispatchTime(proposal.departureAt)}</strong></li><li><span>รับผู้ป่วย</span><strong>{dispatchTime(proposal.pickupAt)}</strong></li><li><span>ถึงโรงพยาบาล</span><strong>{dispatchTime(proposal.arrivalAt)}</strong></li>
     </ol><p>พร้อมตามแผน <strong>{dispatchTime(proposal.readyAt)} น.</strong></p><p>{modifying ? 'ตารางเดิมยังมีผลจนกว่าระบบยืนยันการเปลี่ยนแปลงสำเร็จ' : 'ยืนยันตารางแล้ว ยังไม่จองรถหรือคนขับจนกว่าจะยืนยันการมอบหมาย'}</p></div> : <div className="dispatch-schedule-summary">
       <strong>รอคำนวณเวลาเดินทาง</strong>
-      <p>ระบบจะแสดงเวลาออก เวลารับ และเวลาพร้อมเมื่อกด “ตรวจสอบ”</p>
+      <p>ระบบจะแสดงเวลาออก เวลารับ และเวลาพร้อมเมื่อกด “คำนวณเวลาเดินทาง”</p>
     </div>}
     <div className="dispatch-assignment-actions">
       {acceptConfiguration && <><DispatchButton secondary disabled={busy || !vehicleId || !driverId || !scheduleOriginId} onClick={() => void preview()}>คำนวณข้อเสนอใหม่โดยยังไม่เปลี่ยนตาราง</DispatchButton>{currentPreview && <p className="dispatch-small">ข้อเสนอคำนวณจากเส้นทางที่ตรวจสอบแล้ว กรุณาตรวจเวลาข้างต้นก่อนยืนยัน</p>}</>}
       {error && !confirm && <p role="alert" className="dispatch-alert">{error}</p>}
-      <DispatchButton disabled={checking || (booking.scheduleReviewRequired && !booking.startedAt && !acceptConfiguration) || (acceptConfiguration && (!currentPreview || !reason.trim())) || !vehicleId || !driverId || !scheduleOriginId || !Number.isFinite(Number(waiting)) || Number(waiting) < 0 || (modifying && !reason.trim()) || (needsHandoff && (!confirmedAt || !arrangementNote.trim()))} onClick={() => {
+      {!checking && blockedReason && <p className="dispatch-small dispatch-action-hint" id={actionHintId}>{blockedReason}</p>}
+      <DispatchButton aria-describedby={!checking && blockedReason ? actionHintId : undefined} disabled={checking || Boolean(blockedReason)} onClick={() => {
         if (checkingSchedule) void submit()
         else { setError(''); setConfirm(true) }
-      }}>{checkingSchedule ? checking ? 'กำลังตรวจสอบ…' : 'ตรวจสอบ' : modifying ? 'ตรวจสอบและยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยัน' : 'ตรวจสอบและยืนยันตาราง'}</DispatchButton>
+      }}>{checkingSchedule ? checking ? 'กำลังคำนวณ…' : 'คำนวณเวลาเดินทาง' : modifying ? 'ตรวจสอบและยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยัน' : 'ตรวจสอบและยืนยันตาราง'}</DispatchButton>
     </div>
     <p className="dispatch-small dispatch-route-credit">ข้อมูลเส้นทาง © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> / OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">แก้ไขแผนที่</a></p>
     {confirm && <DispatchModal title={modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตารางเวลา'} onClose={() => { if (!pending.current) setConfirm(false) }}><p>{modifying ? 'ระบบจะตรวจความพร้อมใหม่และเก็บประวัติตารางเดิม หากไม่ผ่านจะคงตารางเดิมไว้' : assigning ? 'ระบบจะตรวจความพร้อมล่าสุดและจองรถกับคนขับเมื่อสำเร็จ' : 'ระบบจะคำนวณเส้นทางและยืนยันตาราง โดยยังไม่จองรถหรือคนขับ'}</p>{error && <p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton disabled={busy} onClick={() => void submit()}>{busy ? 'กำลังตรวจสอบ…' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตาราง'}</DispatchButton><DispatchButton secondary disabled={busy} onClick={() => setConfirm(false)}>กลับไปตรวจสอบ</DispatchButton></DispatchModal>}

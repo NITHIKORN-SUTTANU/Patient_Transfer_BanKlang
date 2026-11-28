@@ -1,7 +1,15 @@
 # Integration Plan — Existing UI, LINE Citizens, Web Staff
 
-## Resume here — 28 November 2026
+## Resume here — 29 November 2026
 
+- **Dispatcher UX review fixes (29 November 2026):** a heuristic review (Nielsen, hierarchy, Fitts/Hick, accessibility) found 13 issues; the top five are fixed:
+  1. **Live status:** every dispatcher screen shows **อัปเดตล่าสุด HH:MM น.** next to reload. The 25-second auto-refresh now also runs while the trip view is open; decision dialogs still pause it. A failed background refresh keeps the last data on screen with the error, and only 401/403/404 clear it (`useDispatcherData`). The tracking caption says it updates automatically.
+  2. **Quick approval undo:** **อนุมัติทันที** starts a 5-second window (**จะอนุมัติใน N วินาที** + **เลิกทำ**) before sending APPROVE, because the server has no un-approve transition. Leaving the page cancels it, so nothing is approved. Other quick approvals are disabled during the window. Toasts moved to bottom-right so they no longer cover the view switch.
+  3. **Urgency:** queue rows and scheduling cards show **นัดวันนี้ / นัดพรุ่งนี้** (amber), **อีก 2 วัน**, **อีก N วัน**, or **เลยวันนัดแล้ว** (red), by Bangkok date.
+  4. **Wording and disabled reason:** the schedule button is now **คำนวณเวลาเดินทาง** (was an ambiguous ตรวจสอบ). When disabled, a hint linked by `aria-describedby` says why (choose vehicle/driver/origin, waiting minutes, reason, handoff). Tests and the citizen-journey helper were renamed.
+  5. **Tracking rows:** plate numbers no longer split; status badges stay on one line; compact step dots get **ตอนนี้: … / ถัดไป: …**.
+  - **Verification:** TypeScript and all 11 intercepted `dispatcher-api` tests passed; the quick-approval test now covers undo and the delayed commit. Chromium at 1440/390 px: no page errors or horizontal overflow.
+  - **Remaining review items, not done:** lighter secondary buttons in the queues; a shorter dashboard (the fleet cards repeat the timeline); a horizontally scrollable timeline on phones; the sidebar label wrap and two identical badge counts; the 23 px fleet job link; consistent export controls.
 - **Booking details dialogs aligned with the other screens:**
   - **Status:** shared `StatusBadge` colours: amber waiting review, blue waiting assignment, green assigned/active, slate completed; cancelled/rejected unchanged. These match the map and apply to tracking rows, the details dialog and the tracking dialog. Started trips show **กำลังวิ่งงาน** with the blinking dot.
   - **Progress:** a labelled step strip appears in the details dialog (scheduled trips) and the tracking dialog. The tracking dialog no longer repeats the plain status line when the strip is shown.

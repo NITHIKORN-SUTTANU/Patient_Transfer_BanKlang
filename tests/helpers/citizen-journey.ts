@@ -38,7 +38,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
     await dispatch.getByRole('option', { name: /Synthetic vehicle 1/ }).click()
     await dispatch.getByRole('button', { name: 'คนขับ: เลือกคนขับ', exact: true }).click()
     await dispatch.getByRole('option', { name: /Synthetic driver/ }).click()
-    await dispatch.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+    await dispatch.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     await expect(dispatch.getByText('ยืนยันตารางแล้ว ยังไม่จองรถหรือคนขับจนกว่าจะยืนยันการมอบหมาย')).toBeVisible()
     expect((await pool.query('SELECT count(*)::int AS n FROM patient_transfer.schedules WHERE booking_id=$1 AND committed AND released_at IS NULL', [bookingId])).rows[0].n).toBe(0)
     await dispatch.getByRole('button', { name: 'ยืนยัน', exact: true }).click()

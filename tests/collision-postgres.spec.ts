@@ -268,7 +268,7 @@ for (const leg of ['origin', 'hospital'] as const) test(`original screen require
     async function confirm(stage: 'schedule' | 'assignment', status: number) {
       if (stage === 'assignment') await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
       const response = page.waitForResponse(r => r.url().endsWith(`/${stage}`) && r.request().method() === 'POST')
-      await page.getByRole('button', { name: stage === 'schedule' ? 'ตรวจสอบ' : 'ยืนยันการมอบหมาย', exact: true }).click()
+      await page.getByRole('button', { name: stage === 'schedule' ? 'คำนวณเวลาเดินทาง' : 'ยืนยันการมอบหมาย', exact: true }).click()
       const result = await response
       expect(result.status()).toBe(status)
       expect(result.request().postDataJSON().pickupWaitingMinutes).toBe(5)
@@ -340,7 +340,7 @@ test('original screen keeps waiting separate from verified routes through propos
     async function confirm(stage: 'schedule' | 'assignment', status: number, expectedWaiting = 5) {
       if (stage === 'assignment') await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
       const response = page.waitForResponse(r => r.url().endsWith(`/${stage}`) && r.request().method() === 'POST')
-      await page.getByRole('button', { name: stage === 'schedule' ? 'ตรวจสอบ' : 'ยืนยันการมอบหมาย', exact: true }).click()
+      await page.getByRole('button', { name: stage === 'schedule' ? 'คำนวณเวลาเดินทาง' : 'ยืนยันการมอบหมาย', exact: true }).click()
       const result = await response
       expect(result.status()).toBe(status)
       expect(result.request().postDataJSON().pickupWaitingMinutes).toBe(expectedWaiting)
@@ -445,7 +445,7 @@ for (const mobility of ['wheelchair', 'stretcher'] as const) test(`original scre
     async function confirm(stage: 'schedule' | 'assignment', status: number) {
       if (stage === 'assignment') await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
       const response = page.waitForResponse(r => r.url().endsWith(`/${stage}`) && r.request().method() === 'POST')
-      await page.getByRole('button', { name: stage === 'schedule' ? 'ตรวจสอบ' : 'ยืนยันการมอบหมาย', exact: true }).click()
+      await page.getByRole('button', { name: stage === 'schedule' ? 'คำนวณเวลาเดินทาง' : 'ยืนยันการมอบหมาย', exact: true }).click()
       const result = await response
       expect(result.status()).toBe(status)
       return result.json()
@@ -526,7 +526,7 @@ for (const boundary of ['opening', 'closing'] as const) test(`original screen en
     await page.getByRole('button', { name: /^คนขับ:/ }).click()
     await page.getByRole('option', { name: /Synthetic driver/ }).click()
     const response = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
-    await page.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+    await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     const rejectedSchedule = await response
     expect(rejectedSchedule.status()).toBe(409)
     expect((await rejectedSchedule.json()).details).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'HOURS' })]))
@@ -576,7 +576,7 @@ test('original screen enforces driver availability boundaries to the millisecond
       await page.getByRole('option', { name: /Synthetic driver/ }).click()
       const before = await recoveryFingerprint(f.pool)
       const response = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
-      await page.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+      await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
       expect((await response).status()).toBe(booking.id === exact.id ? 200 : 409)
       if (booking.id !== exact.id) {
         await expect(page.getByRole('alert')).toBeVisible()
@@ -661,7 +661,7 @@ test('original assignment screen accepts an exact hospital chain and rejects one
     await chooseCrew()
     const before = await recoveryFingerprint(f.pool)
     const rejected = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
-    await page.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+    await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     expect((await rejected).status()).toBe(409)
     await expect(page.getByRole('alert')).toBeVisible()
     expect(await recoveryFingerprint(f.pool)).toEqual(before)
@@ -671,7 +671,7 @@ test('original assignment screen accepts an exact hospital chain and rejects one
     await expect(page.getByText(`งานที่เลือก · ${exact.reference}`, { exact: true })).toBeVisible()
     await chooseCrew()
     const proposed = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
-    await page.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+    await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     expect((await proposed).status()).toBe(200)
     const proposal = await f.get(exact.id)
     expect(proposal.status).toBe('SCHEDULED')
@@ -801,7 +801,7 @@ for (const conflict of ['crew', 'vehicle', 'driver'] as const) test(`two origina
     f.control.unavailable = true
     const beforeRevision = await recoveryFingerprint(f.pool)
     const failedRevision = loser.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
-    await loser.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+    await loser.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     expect((await failedRevision).status()).toBe(503)
     await expect(loser.getByRole('alert')).toBeVisible()
     expect(await recoveryFingerprint(f.pool)).toEqual(beforeRevision)
@@ -810,7 +810,7 @@ for (const conflict of ['crew', 'vehicle', 'driver'] as const) test(`two origina
     await expect(loser.getByLabel('เวลารอที่จุดรับเพิ่มเติม (นาที)', { exact: true })).toHaveValue('5')
     f.control.unavailable = false
     const revised = loser.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
-    await loser.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+    await loser.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     expect((await revised).status()).toBe(200)
     await expect(loser.getByRole('button', { name: 'ยืนยัน', exact: true })).toBeVisible()
     const revisedProposal = await f.get(losingBooking.id)
