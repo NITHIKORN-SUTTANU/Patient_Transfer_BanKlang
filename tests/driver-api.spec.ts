@@ -135,9 +135,31 @@ test('driver read failure and revoked session never select a prototype account',
   await page.route('**/api/bookings', route => route.fulfill({ status, json: {} }))
   await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
   await expect(page.getByRole('alert')).toContainText('เชื่อมต่อระบบไม่ได้')
-  await expect(page.getByText('ผู้ป่วยเฉพาะงาน')).toHaveCount(0)
+  // A temporary read failure keeps the last authorized jobs (as on the dispatcher screen); it never substitutes demo data.
+  await expect(page.getByText('ผู้ป่วยเฉพาะงาน').first()).toBeVisible()
+  await expect(page.getByText('นายคำปัน ปัญญา')).toHaveCount(0)
   status = 401
   await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
   await expect(page).toHaveURL(/staff\/login/)
   await expect(page.getByRole('alert')).toContainText('เซสชันหมดอายุ')
+})
+
+test('driver jobs refresh automatically and show the last update time; refresh pauses during a status decision', async ({ page }) => {
+  await page.clock.install()
+  const row = fixture()
+  await setup(page, row, route => route.fulfill({ json: row }))
+  await expect(page.getByText(/อัปเดตล่าสุด \d{2}:\d{2} น\./)).toBeVisible()
+  let reads = 0
+  page.on('request', request => { if (request.method() === 'GET' && /\/api\/bookings(\?|$)/.test(request.url())) reads++ })
+  await page.clock.runFor(26_000)
+  await expect.poll(() => reads).toBeGreaterThan(0)
+  // A reassignment or cancellation by the dispatcher reaches the driver without tapping reload.
+  row.patientName = 'ผู้ป่วยเฉพาะงาน (อัปเดต)'
+  await page.clock.runFor(26_000)
+  await expect(page.getByText('ผู้ป่วยเฉพาะงาน (อัปเดต)').first()).toBeVisible()
+  await page.getByRole('button', { name: 'เริ่มงาน', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'ยืนยันการอัปเดตสถานะ' })).toBeVisible()
+  const before = reads
+  await page.clock.runFor(60_000)
+  expect(reads).toBe(before)
 })

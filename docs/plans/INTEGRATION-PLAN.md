@@ -6,9 +6,46 @@
   - **Scope:** citizen (LIFF booking, status, profile), driver, admin and staff sign-in screens, plus a final pass on dispatcher.
   - **Method:** repeat the dispatcher review approach for each role. Use a heuristic review (Nielsen, hierarchy, Fitts/Hick, accessibility/WCAG), check in Chromium at 320/390/768/1440 px on the demo preview `http://127.0.0.1:5178`, and list findings by severity. Then fix them in order, commit only when asked, and verify with intercepted UI tests and real API/PostgreSQL tests where behaviour changes.
   - **Constraint:** keep the final UI design (`docs/design/UI-BASELINE.md`) and refine within it; Thai product text stays.
-  - **Uncommitted at hand-off:** the undo in-flight state (backward-loading bar, reverse spinner, กำลังเลิกทำ…) in `src/pages/DispatcherPage.tsx`, `src/dispatcher.css`, `tests/dispatcher-api.spec.ts` and this plan. All 12 intercepted dispatcher tests pass.
+  - **Committed 29 November:** the dispatcher undo in-flight state (`d37a15d`) and the citizen pass (`311c5e1`).
   - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
-  - **Progress:** citizen pass done (below, uncommitted). **Next: driver screens**, then admin, staff sign-in and the final dispatcher pass.
+  - **Progress:** citizen pass committed; driver pass done (below, uncommitted). **Next: admin screens**, then staff sign-in and the final dispatcher pass.
+
+- **Driver UX pass (29 November 2026, uncommitted):** walked dashboard, details, status, history, incident, the confirm dialog and the pickup map in Chromium at 320/390/768/1440 px on the demo. There was no horizontal overflow and no page errors. Findings, all fixed:
+  1. **High — no auto-refresh:** driver jobs only reloaded on tap, so a dispatcher cancellation, reassignment or incident stayed hidden. A failed load also wiped the jobs. `useDriverData` now has `updatedAt`/`silentReload`; a failed refresh keeps the last authorized jobs with the error, and only 401/403/404 clear them (same rule as the dispatcher). `DriverPage` refreshes every 25 s while the tab is visible, paused while the confirm dialog is open or a command is saving.
+  2. **High — header reload:** the full-width **โหลดข้อมูลล่าสุด** button at the top of every screen is replaced by a compact header button beside **อัปเดตล่าสุด HH:MM น.** The subtitle stays under the title. The loading line shows only before the first load.
+  3. **High — incident placement:** on details and status, **รายงานเหตุขัดข้อง** moved from above the job information to a right-aligned, red-outlined button after the schedule, away from the sticky primary action. The name and disabled rules are unchanged.
+  4. **Medium — confirm dialog:** **ยกเลิก** is now a neutral secondary button, so it no longer looks like cancelling the trip. The dialog shows the job reference and patient above the status change.
+  5. **Medium — phone header:** below 768 px the driver sidebar profile, name and **ออกจากระบบ** sit on one row, about 60 px shorter.
+  6. **Low — empty status:** the tiny **กลับไปดูงาน** link is now a full-width secondary button, **กลับไปดูงานวันนี้**.
+  - **Round two (in-progress trip flow, walked through all six steps):**
+    7. **Notice:** **บันทึกสถานะงานแล้ว** and the report notices clear after 5 seconds instead of staying on later steps.
+    8. **Time card:** follows the trip. It shows ออกจากต้นทางตามแผน before departure, **รับผู้ป่วยตามแผน** while going to pickup, and **ถึงโรงพยาบาลตามแผน** after pickup, always next to เวลานัดหมาย.
+    9. **Exception actions:** **รับผู้ป่วยไม่ได้** (going to pickup only) is now a red-outlined button beside **รายงานเหตุขัดข้อง** in one row, instead of an underlined link.
+    10. **Origin line:** **ต้นทางที่ยืนยัน** shows only before departure (assigned/started).
+    11. **Details cards:** the pickup and destination icons sit in the card corner, which removes about 56 px per card.
+    - **Verification:** `driver-api` and `navigation` 17/17 passed. Axe found no violations on the in-progress status screen at 320/1280 px. No overflow or page errors at 320/390/1440 px.
+  - **Mobile consistency/responsive audit (driver + citizen):** a measured scan of every driver screen and confirm dialog, and the citizen entry, privacy, patient, assistance, list and status screens. Sizes: 320×640, 360×740, 390×844, 414×896 and landscape 640×360. It checked page overflow, off-screen or clipped elements, tap targets under 44 px, text under 13 px, and button height/radius/font variants. Fixes:
+    - **Citizen buttons:** primary buttons have a 1 px transparent border, so primary and secondary are both 61 px (were 59/61 px under border-box).
+    - **Citizen pickers:** the date/time triggers match the 58 px selects (were 67 px because of the 24 px chevron line height).
+    - **Citizen map link:** **ดูแผนที่จุดรับ** is 44 px tall (was 40).
+    - **Driver buttons:** the sticky primary uses the same 12 px radius as the other driver buttons (was 14). The header reload is 48 px, like the exception buttons.
+    - **Landscape (max-height 500 px):**
+      - The citizen two-button step bar scrolls with the form instead of covering about 45% of the screen.
+      - Below 768 px wide, the staff top bar (driver/dispatcher/admin) is no longer pinned. When pinned it covered and blocked controls beneath it, so only about 160 px of the page was usable.
+      - The driver action bar is slimmer.
+      - The driver confirm dialog fits fully (302/302 px): its buttons sit side by side and spacing is compact.
+    - Portrait layouts are unchanged.
+    - **Remaining audit notes:** the only item left is the OpenStreetMap attribution (12 px, third-party). In demo mode the demo role bar is also pinned in landscape; it is demo-only and can be collapsed.
+    - **Verification:** the re-run audit is clean at all sizes. TypeScript passed. `driver-api`, `citizen-api`, `dispatcher-api` and `navigation` intercepted tests: 40/40 passed.
+  - **Files:** `src/pages/DriverPage.tsx`, `src/services/driverApi.ts`, `src/driver-refinements.css`, `src/driver.css`, `src/booking.css`, `src/figma-alignment.css`, `tests/driver-api.spec.ts`.
+  - **Test change:** the read-failure test now expects the last authorized job to remain visible after a 500, with no demo patient substituted; the 401 → staff login assertion is unchanged.
+  - **New test:** auto-refresh with a fake clock. It shows **อัปเดตล่าสุด**, re-reads after 25 s, shows a server-side change without a tap, and does not read while the confirm dialog is open.
+  - **Verification:**
+    - TypeScript and ESLint passed.
+    - Intercepted tests: `driver-api` 8/8 and `navigation` 9/9 passed.
+    - Axe (WCAG 2.2 AA) on the demo dashboard, details, confirm dialog, empty status and history at 320/390/1280 px: no violations.
+    - `accessibility.spec` driver target-size check passed. The staff-dialog case still stops at its admin step because no API is running; it was already failing.
+    - The pickup-map dialog was reviewed and left as is.
 
 - **Citizen UX pass (29 November 2026, uncommitted):** the whole LIFF flow was walked in Chromium at 320/390/768/1440 px on the demo. There was no horizontal overflow and no page errors, and focus moves to each step heading. Seven findings, all fixed:
   1. **High — list status was icon-only (FR-012):** list cards now show the Thai status text under the patient name in the state colour. The corner icon is decorative (`aria-hidden`).

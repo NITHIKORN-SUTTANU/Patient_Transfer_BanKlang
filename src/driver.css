@@ -64,7 +64,7 @@
 .driver-empty p { margin-top:12px; color:var(--color-muted); }
 .driver-empty a { display:block; margin-top:16px; color:var(--color-primary); text-decoration:underline; }
 .driver-action { position:sticky; bottom:82px; background:white; padding:15px 2px; margin:0 -2px; border-top:1px solid #d9e8e3; }
-.driver-action .driver-button { min-height:54px; border-radius:14px; font-size:16px; }
+.driver-action .driver-button { min-height:54px; border-radius:12px; font-size:16px; }
 .driver-nav { position:fixed; bottom:0; left:0; right:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding:9px 14px calc(11px + env(safe-area-inset-bottom)); border-top:1px solid #d9e5e0; background:white; z-index:5; }
 .driver-nav a { min-height:62px; display:flex; flex-direction:column; gap:4px; align-items:center; justify-content:center; border-radius:14px; color:#49635f; font-size: 16px; }
 .driver-nav a > span { font-size:22px; font-weight:700; }

@@ -12,7 +12,7 @@
 .booking-hero p { color: var(--color-muted); }
 .booking-screen-privacy > .booking-checkbox { border: 0; font-weight: 600; border-radius: 14px; }
 .booking-screen-privacy > .booking-info { background: #fff2dd; color: #92500a; font-weight: 600; font-size: 16px; }
-.booking-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 59px; padding: 16px; border: 0; border-radius: 16px; color: white; background: var(--color-primary); font-size: 19px; font-weight: 600; line-height: 1.4; text-align: center; }
+.booking-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 59px; padding: 16px; border: 1px solid transparent; border-radius: 16px; color: white; background: var(--color-primary); font-size: 19px; font-weight: 600; line-height: 1.4; text-align: center; }
 .booking-button:hover:not(:disabled) { background: var(--color-primary-hover); }
 .booking-secondary { background: var(--color-accent); color: var(--color-primary); }
 .booking-secondary:hover:not(:disabled) { background: var(--color-accent-strong); }
@@ -42,7 +42,7 @@
 .booking-field input::placeholder { color: var(--color-muted); opacity: 1; }
 .booking-field select:has(option[value='']:checked) { color: var(--color-muted); }
 .booking-input-trigger { display: flex; align-items: center; justify-content: space-between; text-align: left; min-height: 58px; color: var(--color-ink); font-weight: 600; }
-.booking-input-trigger > span:last-child { color: var(--color-primary); font-size: 24px; font-weight: 600; }
+.booking-input-trigger > span:last-child { color: var(--color-primary); font-size: 24px; font-weight: 600; line-height: 1; }
 .booking-field [aria-invalid=true] { border: 2px solid var(--color-error); background: #fff0f1; }
 .booking-error { display: block; color: var(--color-error); font-size: 16px; font-weight: 500; }
 .booking-error-box { border-radius: 12px; padding: 13px 15px; border: 1px solid #f4c2c7; background: #fff1f2; color: var(--color-error); font-size: 16px; }

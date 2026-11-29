@@ -1,3 +1,4 @@
+import { ApiError } from './api'
 import { useEffect, useState } from 'react'
 import type { Booking } from '../data/seed'
 import { dispatcherError, viewBooking, type ApiBooking, type Catalog } from './dispatcherApi'
@@ -28,6 +29,7 @@ export function useDriverData(showFuture: boolean) {
   const [historyPages, setHistoryPages] = useState(1)
   const [futurePages, setFuturePages] = useState(1)
   const [more, setMore] = useState({ jobs: false, history: false, future: false })
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   useEffect(() => {
     let active = true
     Promise.all([
@@ -37,15 +39,22 @@ export function useDriverData(showFuture: boolean) {
       showFuture ? bookingPages<FutureDriverJob>(staffRequest, '/driver/future', futurePages) : { bookings: [], hasMore: false },
     ]).then(([jobs, history, catalog, future]) => {
       if (!active) return
+      setError('')
+      setUpdatedAt(Date.now())
       setMore({ jobs: jobs.hasMore, history: history.hasMore, future: future.hasMore })
       setData({ jobs: jobs.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && ['ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status)).map(row => viewBooking(row, { ...catalog, vehicles: [], drivers: [], locations: [], depotLocationId: null })),
         // Whitelist history fields: never retain patient/contact/location data in history state.
         history: history.bookings.map(row => ({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt })),
         future: future.bookings.map(({ id, reference, status, appointmentAt, departureAt, pickupAt }) => ({ id, reference, status, appointmentAt, departureAt, pickupAt })) })
-    }).catch(error => { if (active) { setData(null); setError(dispatcherError(error)) } }).finally(() => { if (active) setLoading(false) })
+    }).catch(error => {
+      if (!active) return
+      // A failed background refresh keeps the last good jobs on screen; only access errors clear them.
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) setData(null)
+      setError(dispatcherError(error))
+    }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [session.user?.driverId, version, pages, historyPages, showFuture, futurePages])
-  return { data, loading, error, more, loadMore: (list: keyof typeof more) => {
+  return { data, loading, error, more, updatedAt, silentReload: () => setVersion(v => v + 1), loadMore: (list: keyof typeof more) => {
     if (!loading) {
       setLoading(true); setError('')
       const increment = { jobs: setPages, history: setHistoryPages, future: setFuturePages }[list]
