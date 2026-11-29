@@ -50,6 +50,7 @@ export function useAdminData() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   useEffect(() => {
     let active = true
     Promise.all([staffRequest<{ accounts: StaffAccount[] }>('/admin/accounts'), staffRequest<AdminCatalog>('/catalog'),
@@ -60,6 +61,7 @@ export function useAdminData() {
         recordId: event.entityId ?? event.entityType, reason: event.reason,
         before: event.before ? JSON.stringify(event.before, null, 2) : event.entityType === 'staff_account' ? undefined : 'รายละเอียดจำกัดตามสิทธิ์',
         after: event.after ? JSON.stringify(event.after, null, 2) : 'รายละเอียดจำกัดตามสิทธิ์' }))
+      setUpdatedAt(Date.now())
       setData({ summary, catalog, windows: availability.windows ?? [], state: { version: 1, selectedActor: null, bookings: [], accounts: accounts.accounts.map(accountView),
         vehicles: catalog.vehicles.map(vehicle => ({ id: vehicle.id, label: vehicleLabel(vehicle), active: vehicle.active, vehicleType: vehicle.vehicleType,
           support: vehicle.capabilities.map(code => ({ standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' } as Record<string, string>)[code] ?? code).join(' / ') })),
@@ -70,5 +72,5 @@ export function useAdminData() {
     }).catch(error => { if (active) { setData(null); setError(adminError(error)) } }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [session.user?.id, version])
-  return { data, loading, error, reload: () => { setLoading(true); setError(''); setVersion(value => value + 1) } }
+  return { data, loading, error, updatedAt, reload: () => { setLoading(true); setError(''); setVersion(value => value + 1) } }
 }

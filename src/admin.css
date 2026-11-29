@@ -214,3 +214,66 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-hospital-summary li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: #f6fbf9; color: #203f35; }
 .admin-analytics-hint { margin-top: 14px; }
 @media (max-width: 374px) { .admin-bar-row { grid-template-columns: minmax(70px, 100px) minmax(0, 1fr) auto; font-size: 12px; } }
+/* UX pass: header actions, status pills, form spacing, section rhythm. */
+.admin-heading-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px 12px; }
+.admin-updated-at { display: inline-flex; align-items: center; gap: 6px; margin: 0 !important; color: #52685f !important; font-size: 14px !important; white-space: nowrap; }
+.admin-updated-at i { width: 8px; height: 8px; border-radius: 50%; background: #1f9d6b; box-shadow: 0 0 0 3px #1f9d6b26; }
+.admin-heading .admin-refresh-button { width: auto; min-height: 48px; padding: 8px 16px; gap: 8px; font-size: 15px; }
+.admin-heading .admin-refresh-button svg { width: 20px; height: 20px; }
+.admin-badge { padding: 3px 12px; border-radius: 999px; background: #e3f4ee; font-size: 15px; line-height: 1.5; white-space: nowrap; }
+.admin-badge.inactive { background: #fdecee; }
+.admin-form > fieldset { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.admin-panel :is(table, .service-table, .service-table-wrap, [class*="table"]) + .admin-panel-heading { margin-top: 32px; }
+.admin-heading-action-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+@media (max-width: 767px) {
+  .admin-heading-actions { width: 100%; justify-content: space-between; }
+  .admin-heading-action-stack { width: 100%; align-items: stretch; text-align: left; }
+}
+.admin-row-actions .admin-button.booking-button { padding-inline: 14px; }
+.admin-heading-action-stack > .admin-button { width: 210px; }
+@media (max-width: 1100px) { .admin-heading-action-stack > .admin-button { width: auto; } }
+@media (max-width: 767px) { .admin-heading-action-stack > .admin-button { width: 100%; } }
+.admin-tabs button { min-height: 44px; }
+.admin-check-group { display: flex; flex-direction: column; gap: 8px; }
+.admin-group-label { font-size: 16px; font-weight: 700; }
+/* Enhancement: summary cards double as status filters. */
+.admin-metrics .admin-metric-filter { display: block; width: 100%; min-height: 118px; padding: 18px 22px; border: 1px solid var(--color-hairline); border-radius: 16px; background: white; color: inherit; font: inherit; text-align: left; box-shadow: var(--shadow-card); cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s; }
+.admin-metrics .admin-metric-filter:hover { border-color: #9fbcb2; box-shadow: var(--shadow-card-hover); }
+.admin-metrics .admin-metric-filter:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.admin-metrics .admin-metric-filter[aria-pressed="true"] { border: 2px solid var(--color-primary); background: #eef8f4; padding: 17px 21px; }
+.admin-metrics .admin-metric-filter[aria-pressed="true"] p::after { content: " · กำลังกรอง"; color: var(--color-primary); }
+@media (max-width: 767px) { .admin-metrics .admin-metric-filter { padding: 12px 10px; min-height: 96px; } .admin-metrics .admin-metric-filter[aria-pressed="true"] { padding: 11px 9px; } .admin-metrics .admin-metric-filter[aria-pressed="true"] p::after { content: none; } }
+@media (max-width: 374px) { .admin-metrics .admin-metric-filter { min-height: auto; display: flex; justify-content: space-between; gap: 12px; align-items: center; } .admin-metrics .admin-metric-filter strong { margin-top: 0; } }
+/* Result feedback under the filters. */
+.admin-filter-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: -4px 0 12px; color: var(--admin-muted); font-size: 15px; }
+.admin-text-button { min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--color-primary); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.admin-text-button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; border-radius: 6px; }
+/* Dashboard shortcut cards: live count and status per work area (replaces the duplicate menu table). */
+.admin-shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.admin-shortcut { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px 20px; border: 1px solid var(--color-hairline); border-radius: 16px; background: white; box-shadow: var(--shadow-card); }
+.admin-shortcut h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; }
+.admin-shortcut-count { color: var(--admin-muted); font-size: 15px; }
+.admin-shortcut-count strong { color: var(--color-primary); font-size: 30px; line-height: 1.2; }
+.admin-shortcut-detail { flex: 1; color: var(--admin-muted); font-size: 15px; }
+.admin-shortcut-detail.attention { color: #8a5a00; font-weight: 600; }
+.admin-shortcut .admin-button { width: 100%; min-height: 48px; margin-top: 8px; justify-content: space-between; }
+/* Phones: the row action becomes a full-width button at the bottom of each card. */
+@media (max-width: 767px) {
+  .admin-panel .service-table tbody td:last-child[data-label] { grid-template-columns: minmax(0, 1fr); }
+  .admin-panel .service-table tbody td:last-child[data-label]::before { content: none; }
+  .admin-panel .service-table tbody td:last-child .admin-button { width: 100%; min-height: 48px; }
+  .admin-panel .service-table tbody td:last-child .admin-row-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .admin-panel .service-table tbody td:last-child .admin-row-actions .admin-button { width: 100%; }
+}
+.admin-shortcuts { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.admin-metrics .admin-metric-filter.is-all[aria-pressed="true"] p::after { content: none; }
+.admin-shortcut h2 { font-size: 16px; line-height: 1.35; } .admin-shortcut .admin-button { padding-inline: 14px; }
+@media (min-width: 360px) and (max-width: 767px) {
+  .admin-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .admin-shortcut { padding: 14px; gap: 4px; }
+  .admin-shortcut h2 { font-size: 15px; gap: 8px; }
+  .admin-shortcut h2 .admin-dashboard-icon { display: none; }
+  .admin-shortcut-count strong { font-size: 26px; }
+  .admin-shortcut-detail { font-size: 13.5px; }
+  .admin-shortcut .admin-button { font-size: 14px; padding-inline: 10px; }
+}

@@ -8,7 +8,40 @@
   - **Constraint:** keep the final UI design (`docs/design/UI-BASELINE.md`) and refine within it; Thai product text stays.
   - **Committed 29 November:** the dispatcher undo in-flight state (`d37a15d`) and the citizen pass (`311c5e1`).
   - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
-  - **Progress:** citizen pass committed; driver pass done (below, uncommitted). **Next: admin screens**, then staff sign-in and the final dispatcher pass.
+  - **Progress:** citizen and driver passes committed (`311c5e1`, `05cdc93`); admin pass done (below, uncommitted). **Next: staff sign-in**, then the final dispatcher pass.
+
+- **Admin UX pass (29 November 2026, uncommitted):** reviewed all six admin screens (ภาพรวม, ผู้ใช้งานและสิทธิ์, รถรับส่ง, คนขับ, ประวัติ, ตั้งค่า) and their add/edit dialogs at 1440 and 390 px. Fixes:
+  1. **High — header:** the subtitle sits under the title instead of floating at the far right. The standalone **โหลดข้อมูลล่าสุด** button, which was wedged against the summary cards, moved into the header (using the existing `admin-heading-copy`/`admin-heading-actions` slots) beside **อัปเดตล่าสุด HH:MM น.** (`useAdminData` now returns `updatedAt`). There is no admin auto-refresh.
+  2. **Medium — status badges:** `.admin-badge` is a tinted pill (green active, red inactive). Hospital and village statuses in settings use it, so closed hospitals stand out.
+  3. **Medium — form spacing:** admin forms wrap their fields in a `<fieldset>` that had no gap, so labels touched the field above. Fields are now 16 px apart in every admin dialog.
+  4. **Medium — settings rhythm:** 32 px above each section heading that follows a table. The empty closures table shows **ยังไม่มีวันปิดบริการ**.
+  5. **Medium — drivers:** the two row actions sit side by side with equal padding. The duplicate squeezed helper above the summary cards was removed; the table footnote keeps the guidance.
+  6. **Low:** the disabled **+ เพิ่มหมู่บ้าน** explains ครบ 12 หมู่บ้านแล้ว แก้ไขหมู่บ้านเดิมแทน (`aria-describedby`) and keeps the standard add-button width.
+  7. **Low:** the vehicle capability checkboxes have a visible group label, **การรองรับผู้ป่วย**.
+  8. **Low:** the settings tabs are 44 px tall.
+  - **Enhancement round (UX principles):**
+    9. **Dashboard (recognition, information scent):** the three count cards and the **งานดูแลระบบ** table, which repeated the sidebar menu, became one grid of five shortcut cards (`admin-shortcuts`).
+       - Cards: ผู้ใช้งานและสิทธิ์, รถรับส่ง, คนขับ, การตั้งค่าระบบ, บันทึกกิจกรรม — the same names as the sidebar.
+       - Each card shows a live count, a status line and its action button. Examples: ระงับ N บัญชี (amber when any account is suspended), เปิดใช้งาน N คัน, พร้อมปฏิบัติงาน N คน, ศูนย์รถ · นัดได้ 06:00–16:00 น., and the latest audit time.
+       - Layout: five across at 1440 px, 3+2 at 1024 px, two columns on 360–767 px phones (about 576 px tall instead of about 920).
+    10. **Lists (efficiency, direct manipulation):** the summary cards on ผู้ใช้งาน, รถ and คนขับ are `aria-pressed` filter buttons inside a **ตัวกรองด่วน** group. They stay in sync with the status select; tapping a pressed card or **…ทั้งหมด** clears the status filter but keeps the search text. The pressed state has a 2 px border, plus **· กำลังกรอง** on desktop.
+    11. **Visibility of status:** under the filters, **แสดง N จาก M รายการ** (`role=status`), with **ล้างตัวกรอง** while any filter is active.
+    12. **Signal-to-noise:** the LINE delivery-problem panel shows only on the dashboard and settings. The notifications PostgreSQL test opens it from the dashboard.
+    13. **Fitts's law (phones):** in mobile table cards the action cell has no label and the button is full width; the two driver actions form two equal columns.
+    - **Behaviour check (demo):**
+      - ระงับการใช้งาน → แสดง 0 จาก 7 with the select set to false.
+      - ล้างตัวกรอง → 7 จาก 7. A search for driver → 5 จาก 7.
+      - The panel shows on the dashboard and not on accounts. No page errors.
+    - **Verification:**
+      - `admin-api` and `navigation` 19/19 passed.
+      - Axe, tap-target and overflow audit of the six screens at 320/390/1280/640×360: clean.
+      - Fixed during checks: a crash when a mocked catalog had no `villages`, and a group label that collided with **สถานะ** label lookups.
+  - **Files:** `src/pages/AdminPage.tsx`, `src/services/adminApi.ts`, `src/components/AdminServiceSettings.tsx`, `src/components/AdminResourceForm.tsx`, `src/admin.css` (enhancement round: `AdminPage.tsx`, `admin.css`).
+  - **Verification:**
+    - TypeScript and ESLint passed.
+    - Intercepted tests: `admin-api` and `navigation` passed.
+    - Axe (WCAG 2.2 AA) and a tap-target/overflow audit of all six admin screens at 320×640, 390×844, 1280×900 and 640×360: clean.
+    - Real API/PostgreSQL admin specs were not re-run. The `admin-postgres` group assertion (absent in driver dialogs) still holds.
 
 - **Driver UX pass (29 November 2026, uncommitted):** walked dashboard, details, status, history, incident, the confirm dialog and the pickup map in Chromium at 320/390/768/1440 px on the demo. There was no horizontal overflow and no page errors. Findings, all fixed:
   1. **High — no auto-refresh:** driver jobs only reloaded on tap, so a dispatcher cancellation, reassignment or incident stayed hidden. A failed load also wiped the jobs. `useDriverData` now has `updatedAt`/`silentReload`; a failed refresh keeps the last authorized jobs with the error, and only 401/403/404 clear them (same rule as the dispatcher). `DriverPage` refreshes every 25 s while the tab is visible, paused while the confirm dialog is open or a command is saving.
