@@ -54,3 +54,31 @@ test('network failure preserves username and does not fabricate a staff session'
   await expect(page.getByLabel('ชื่อผู้ใช้')).toHaveValue('staff')
   await expect(page.getByRole('button', { name: 'ออกจากระบบ' })).toHaveCount(0)
 })
+
+test('sign-in validates in Thai, toggles password visibility and refocuses the password after a rejection', async ({ page }) => {
+  let attempts = 0
+  await page.route('**/api/auth/**', route => {
+    if (route.request().url().endsWith('/login')) { attempts++; return route.fulfill({ status: 401, json: { error: 'Invalid credentials' } }) }
+    return route.fulfill({ status: 401, json: {} })
+  })
+  await page.goto('/staff/login')
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
+  await expect(page.getByText('กรุณากรอกชื่อผู้ใช้', { exact: true })).toBeVisible()
+  await expect(page.getByText('กรุณากรอกรหัสผ่าน', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('ชื่อผู้ใช้', { exact: true })).toBeFocused()
+  await expect(page.getByLabel('ชื่อผู้ใช้', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+  expect(attempts).toBe(0)
+  await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('staff')
+  await expect(page.getByText('กรุณากรอกชื่อผู้ใช้', { exact: true })).toHaveCount(0)
+  const password = page.getByLabel('รหัสผ่าน', { exact: true })
+  await password.fill('synthetic-password')
+  await expect(password).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'แสดง', exact: true }).click()
+  await expect(password).toHaveAttribute('type', 'text')
+  await expect(page.getByRole('button', { name: 'ซ่อน', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง')
+  await expect(password).toHaveValue('')
+  await expect(password).toBeFocused()
+  expect(attempts).toBe(1)
+})

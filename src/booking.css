@@ -229,3 +229,16 @@
 .booking-link-button { text-decoration: none; }
 a.booking-button.booking-secondary { color: var(--color-primary); }
 .booking-modal-lead { color: var(--color-ink); font-weight: 600; }
+/* Staff sign-in: fit the card to its content, identity block, password helpers. */
+.staff-login-shell .booking-screen.staff-login-screen { min-height: 0; gap: 20px; }
+.staff-login-brand { display: flex; align-items: center; gap: 12px; color: var(--color-primary); }
+.staff-login-brand .municipal-logo { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--color-accent); }
+.staff-login-brand span { display: flex; flex-direction: column; font-size: 17px; font-weight: 700; line-height: 1.35; }
+.staff-login-brand small { color: var(--color-muted); font-size: 14px; font-weight: 500; }
+.staff-password-field { display: flex; flex-direction: column; gap: 8px; }
+.staff-password-row { position: relative; }
+.staff-password-row input { width: 100%; padding-right: 76px; }
+.staff-password-toggle { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); min-width: 60px; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--color-primary); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.staff-password-toggle:hover:not(:disabled) { background: var(--color-accent); }
+.staff-password-toggle:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 0; }
+.staff-caps-hint { color: #8a5a00; font-size: 14px; font-weight: 600; }

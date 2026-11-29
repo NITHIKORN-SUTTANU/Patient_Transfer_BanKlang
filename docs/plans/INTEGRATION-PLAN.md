@@ -8,7 +8,18 @@
   - **Constraint:** keep the final UI design (`docs/design/UI-BASELINE.md`) and refine within it; Thai product text stays.
   - **Committed 29 November:** the dispatcher undo in-flight state (`d37a15d`) and the citizen pass (`311c5e1`).
   - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
-  - **Progress:** citizen and driver passes committed (`311c5e1`, `05cdc93`); admin pass done (below, uncommitted). **Next: staff sign-in**, then the final dispatcher pass.
+  - **Progress:** citizen, driver and admin passes committed (`311c5e1`, `05cdc93`, `73934dd`); staff sign-in pass done (below, uncommitted). **Next: the final dispatcher pass**, then fix the 35 stale demo-journey tests.
+
+- **Staff sign-in UX pass (29 November 2026, uncommitted):** `/staff/login` checked at 320×640, 390×844, 1440×900 and 640×360. Fixes:
+  1. **High — validation language:** empty fields showed the browser's English bubble "Please fill out this field.". The form is now `noValidate` with Thai inline errors (**กรุณากรอกชื่อผู้ใช้**, **กรุณากรอกรหัสผ่าน**), `aria-invalid`/`aria-describedby`, and focus on the first empty field. Errors clear as the user types. No request is sent until both fields are filled.
+  2. **Medium — card height:** the card fits its content; it inherited the 844 px citizen screen height and left a large empty block.
+  3. **Medium — identity:** a municipal-logo brand line, **ระบบรับส่งผู้ป่วย**, sits above the existing header.
+  4. **Medium — password helpers:** a **แสดง / ซ่อน** toggle (`aria-pressed`, `aria-controls`) sits inside the password field but outside its `<label>`, so `getByLabel('รหัสผ่าน')` still matches only the input. A **Caps Lock เปิดอยู่** hint shows while Caps Lock is on; headless Chromium does not report Caps Lock, so this hint is not covered by automated tests.
+  5. **Low — failure recovery:** the server error shows above the submit button. After a rejected sign-in the password is cleared (unchanged) and focus returns to it.
+  - Both labels use `htmlFor` with errors outside the label, so field names do not change while an error shows.
+  - **Files:** `src/pages/StaffLoginPage.tsx`, `src/booking.css`, `tests/staff-login.spec.ts`.
+  - **New test:** Thai validation without a request, focus on the empty field, the show/hide toggle, and the rejection alert with the password cleared and focused.
+  - **Verification:** TypeScript and ESLint passed. Intercepted tests `staff-login`, `navigation`, `driver-api`, `admin-api`, `dispatcher-api` and `citizen-api`: 53/53 passed. Axe found no violations at all four sizes, there is no overflow, and loose label lookups resolve to one field each.
 
 - **Admin UX pass (29 November 2026, uncommitted):** reviewed all six admin screens (ภาพรวม, ผู้ใช้งานและสิทธิ์, รถรับส่ง, คนขับ, ประวัติ, ตั้งค่า) and their add/edit dialogs at 1440 and 390 px. Fixes:
   1. **High — header:** the subtitle sits under the title instead of floating at the far right. The standalone **โหลดข้อมูลล่าสุด** button, which was wedged against the summary cards, moved into the header (using the existing `admin-heading-copy`/`admin-heading-actions` slots) beside **อัปเดตล่าสุด HH:MM น.** (`useAdminData` now returns `updatedAt`). There is no admin auto-refresh.
