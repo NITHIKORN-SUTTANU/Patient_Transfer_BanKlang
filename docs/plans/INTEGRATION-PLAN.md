@@ -2,6 +2,46 @@
 
 ## Resume here — 29 November 2026
 
+- **Next session: UX/UI refinement for every role and screen (requested by the user on 29 November 2026; start 30 November).**
+  - **Scope:** citizen (LIFF booking, status, profile), driver, admin and staff sign-in screens, plus a final pass on dispatcher.
+  - **Method:** repeat the dispatcher review approach for each role. Use a heuristic review (Nielsen, hierarchy, Fitts/Hick, accessibility/WCAG), check in Chromium at 320/390/768/1440 px on the demo preview `http://127.0.0.1:5178`, and list findings by severity. Then fix them in order, commit only when asked, and verify with intercepted UI tests and real API/PostgreSQL tests where behaviour changes.
+  - **Constraint:** keep the final UI design (`docs/design/UI-BASELINE.md`) and refine within it; Thai product text stays.
+  - **Uncommitted at hand-off:** the undo in-flight state (backward-loading bar, reverse spinner, กำลังเลิกทำ…) in `src/pages/DispatcherPage.tsx`, `src/dispatcher.css`, `tests/dispatcher-api.spec.ts` and this plan. All 12 intercepted dispatcher tests pass.
+  - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
+  - **Progress:** citizen pass done (below, uncommitted). **Next: driver screens**, then admin, staff sign-in and the final dispatcher pass.
+
+- **Citizen UX pass (29 November 2026, uncommitted):** the whole LIFF flow was walked in Chromium at 320/390/768/1440 px on the demo. There was no horizontal overflow and no page errors, and focus moves to each step heading. Seven findings, all fixed:
+  1. **High — list status was icon-only (FR-012):** list cards now show the Thai status text under the patient name in the state colour. The corner icon is decorative (`aria-hidden`).
+  2. **High — list order:** **รายการจองของฉัน** now has two groups. **การจองที่กำลังดำเนินการ** lists unfinished bookings, nearest appointment first. **ประวัติการจอง** lists COMPLETED/CANCELLED/REJECTED/ABORTED bookings, newest first. Each group shows its own count. While more pages exist, **N รายการที่โหลดแล้ว** appears above the groups (the pagination test text is unchanged).
+  3. **Medium — submitted screen:** adds a **ขั้นตอนถัดไป** card: เจ้าหน้าที่จะตรวจสอบคำขอ และแจ้งผลทาง LINE.
+  4. **Medium — cancel dialog:** shows the patient, Bangkok appointment date/time and hospital above the buttons.
+  5. **Low:** on the status screen, **รายการจองของฉัน** now comes before the destructive **ยกเลิกการจอง**.
+  6. **Low:** the review screen formats a 10-digit phone as 0XX-XXX-XXXX (display only).
+  7. **Low:** separate empty and too-long messages for patient and contact names (กรุณากรอกชื่อผู้ป่วย / ชื่อผู้ป่วยต้องไม่เกิน 120 ตัวอักษร).
+  - **Citizen pop-ups (same day):** reviewed the privacy, consent-refusal, date, time, location-error, cancel and pickup-map dialogs at 320/390/1440 px. Date, time, cancel and map needed no change.
+    - **Consent refusal:** the message comes first, with a new line โทรหาเทศบาลเพื่อให้เจ้าหน้าที่จองรถแทนได้. A full-width primary **โทรติดต่อเทศบาล {phone}** button and a secondary **← กลับหน้าหลัก** button sit in the footer; the link was previously above the message.
+    - **Privacy notice:** **ปิด** is in the pinned footer. A long notice scrolls inside the dialog, and × and ปิด stay on screen (checked with a 40-line notice at 390×700).
+    - **Location error:** the repeated boxed heading **ไม่สามารถดึงตำแหน่งได้** is removed. The browser reason is shown in bold, then **ยังจองรถต่อได้โดยปักหมุดเอง**. Both actions sit in the pinned footer.
+    - **Verification:** ESLint passed, `citizen-api` 11/11 passed, and axe found no violations on the privacy, refusal, date, time and location dialogs at 320 and 390 px.
+    - **Pickup map (ดูแผนที่จุดรับ → แผนที่จุดรับผู้ป่วย):**
+      - **Address:** shown in a tinted card with a pin icon and the label **ที่อยู่จุดรับ**.
+      - **Map:** height is `clamp(200px, 36vh, 360px)`. The panel's 16 px bottom gap was removed.
+      - **Footer:** a primary **เปิดใน Google Maps ↗** button (opens a new tab; screen readers hear "เปิดหน้าต่างใหม่") replaces the underlined tonal link. A secondary **ปิด** button was added.
+      - **New helper:** a shared `.visually-hidden` class.
+      - **Verification:** at 320×640, 390×760 and 1440×900, the dialog fits the screen and ปิด closes it. At 320 px the body scrolls while the footer stays visible. Axe found no violations and there were no page errors. `citizen-api` and `dispatcher-api` tests: 23/23 passed.
+  - **Demo bug — address bookings showed a map:** the demo backend filled missing coordinates with the Ban Klang office (`BAN_KLANG_DEPOT`) for bookings and saved profiles. So an address-only request showed **ดูแผนที่จุดรับ** pointing at the office, and a saved address profile reloaded in map mode.
+    - **Fix:** the demo now matches the real API (`server/citizen-fields.mjs`, `server/commands.mjs`). Address requests and profiles store no point. APPROVE on a booking without a point requires the dispatcher's verified `pickup` (otherwise 422) and stores it.
+    - **Result:** the citizen card shows the map only once a real point exists: the citizen's own pin, or the dispatcher-verified point after approval.
+    - **Verification:** on the demo, a new address booking had no map link and its saved profile reloaded as **กรอกที่อยู่แทนแผนที่**. The dispatcher saw **รอตรวจสอบพิกัด**, entered coordinates and approved. The citizen then saw **อนุมัติแล้ว · รอจัดตาราง** with the verified map. No page errors.
+    - **Limitation:** demo bookings already saved in a browser's localStorage keep the old office point until the demo data is reset.
+  - **Files:** `src/pages/BookingPage.tsx`, `src/components/BookingSummaryCard.tsx`, `src/services/demoApiBackend.ts`, `src/services/booking.ts`, `src/booking.css`, `src/figma-alignment.css`.
+  - **Verification:**
+    - TypeScript and ESLint passed.
+    - Intercepted tests: `citizen-api` 11/11 and `navigation` 9/9 passed.
+    - Axe (WCAG 2.2 AA) on the demo list, status and cancel dialog at 320 and 390 px: no violations.
+    - `accessibility.spec`: 6/9, the same as before. The two citizen cases time out at the consent checkbox because the test web server proxies to an API on :3001 that was not running. The staff-dialog case was already failing.
+    - Real API/PostgreSQL citizen specs were not re-run. The changes are presentation-only and no API contract changed.
+
 - **Dispatcher UX review fixes (29 November 2026):** a heuristic review (Nielsen, hierarchy, Fitts/Hick, accessibility) found 13 issues; the top five are fixed:
   1. **Live status:** every dispatcher screen shows **อัปเดตล่าสุด HH:MM น.** next to reload. The 25-second auto-refresh now also runs while the trip view is open; decision dialogs still pause it. A failed background refresh keeps the last data on screen with the error, and only 401/403/404 clear it (`useDispatcherData`). The tracking caption says it updates automatically.
   2. **Approval undo (FR-024, SRS EN/TH updated 29 November 2026):** **อนุมัติทันที** approves immediately. A dark bottom-right toast shows **อนุมัติคำขอ … แล้ว**, **เลิกทำได้อีก N วินาที**, a countdown bar and **เลิกทำ**, which receives focus. The toast closes after 5 seconds and becomes the usual **จัดตารางสำหรับคำขอนี้ →** notice. Toasts sit bottom-right so they no longer cover the view switch.
@@ -10,6 +50,7 @@
      - **Report:** the monthly report no longer counts undone approvals.
      - **Migration 022** `022_approval_undo` extends the command and notification-status checks; `tests/database.test.mjs` lists it.
      - **Demo backend:** supports the command.
+     - **Undo in flight:** after เลิกทำ is pressed, the toast bar loads backward (right to left), the button shows a counter-clockwise spinner and is disabled, and the caption reads กำลังเลิกทำ…; motion stops under reduced-motion. The intercepted undo test holds the response to assert this state.
      - **Verification:** domain tests (32) passed, including the new undo cases (window, other actor, later change, re-approve), plus 12 intercepted `dispatcher-api` tests including the undo flow; demo mode checked approve → undo end to end.
      - **Real PostgreSQL (temporary local `postgis/postgis:17-3.5` container on port 54339; the development database was not touched):**
        - `test:database`: 30/30 passed, including migration 022 up/down.
@@ -20,18 +61,18 @@
   4. **Wording and disabled reason:** the schedule button is now **คำนวณเวลาเดินทาง** (was an ambiguous ตรวจสอบ). When disabled, a hint linked by `aria-describedby` says why (choose vehicle/driver/origin, waiting minutes, reason, handoff). Tests and the citizen-journey helper were renamed.
   5. **Tracking rows:** plate numbers no longer split; status badges stay on one line; compact step dots get **ตอนนี้: … / ถัดไป: …**.
   - **Verification:** TypeScript and all 11 intercepted `dispatcher-api` tests passed; the quick-approval test now covers undo and the delayed commit. Chromium at 1440/390 px: no page errors or horizontal overflow.
-  - **Remaining review items, done in a follow-up commit:**
-    - **Queue hierarchy:** only the soonest row keeps the filled **อนุมัติทันที** / **จัดรถ →**; other rows and later pages use a tonal button.
-    - **Queue scroll:** the queue scroll box fades at the bottom while rows remain below (`has-more-below`).
-    - **Fleet cards:** five across from about 1,000 px. Free vehicles no longer repeat **ไม่มีงานที่จัดไว้วันนี้**. The dashboard is about 100 px shorter at 1440 px.
-    - **Small fixes:** the fleet job link is 32 px tall. The sidebar labels stay on one line. The assignment badge is blue (`nav-badge-count info`), separate from the amber review badge. The tracking export controls are outlined buttons matching reload.
-  - **Not changed:**
-    - Phone fleet cards stay one column; two columns did not reduce height.
-    - The phone timeline keeps its compact bar because each trip row already prints exact times as text.
-  - **Follow-up verification:**
-    - All 11 `dispatcher-api` tests passed.
-    - Accessibility: six of nine passed, including the 1280 px WCAG scan, which failed before this change.
-    - The staff-dialog accessibility failure was already there before this change. The citizen consent-checkbox failures are in untouched citizen screens.
+  - **Remaining review items, done in a follow-up commit:**
+    - **Queue hierarchy:** only the soonest row keeps the filled **อนุมัติทันที** / **จัดรถ →**; other rows and later pages use a tonal button.
+    - **Queue scroll:** the queue scroll box fades at the bottom while rows remain below (`has-more-below`).
+    - **Fleet cards:** five across from about 1,000 px. Free vehicles no longer repeat **ไม่มีงานที่จัดไว้วันนี้**. The dashboard is about 100 px shorter at 1440 px.
+    - **Small fixes:** the fleet job link is 32 px tall. The sidebar labels stay on one line. The assignment badge is blue (`nav-badge-count info`), separate from the amber review badge. The tracking export controls are outlined buttons matching reload.
+  - **Not changed:**
+    - Phone fleet cards stay one column; two columns did not reduce height.
+    - The phone timeline keeps its compact bar because each trip row already prints exact times as text.
+  - **Follow-up verification:**
+    - All 11 `dispatcher-api` tests passed.
+    - Accessibility: six of nine passed, including the 1280 px WCAG scan, which failed before this change.
+    - The staff-dialog accessibility failure was already there before this change. The citizen consent-checkbox failures are in untouched citizen screens.
     - The demo specs have the same 35 failures as the previous commit, with no new ones.
 - **Booking details dialogs aligned with the other screens:**
   - **Status:** shared `StatusBadge` colours: amber waiting review, blue waiting assignment, green assigned/active, slate completed; cancelled/rejected unchanged. These match the map and apply to tracking rows, the details dialog and the tracking dialog. Started trips show **กำลังวิ่งงาน** with the blinking dot.

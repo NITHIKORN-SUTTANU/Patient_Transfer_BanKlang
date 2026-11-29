@@ -52,10 +52,12 @@ export function bangkokDate(timestamp = Date.now()) {
 export const thaiDate = (date: string, long = false) => date ? new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: long ? 'long' : 'short', year: 'numeric' }).format(new Date(`${date}T12:00:00+07:00`)) : ''
 export function validatePatient(d: BookingDetails, now = Date.now()) {
   const errors: Record<string, string> = {}
-  if (!d.patientName.trim() || [...patientNameWithTitle(d)].length > 120) errors.patientName = 'กรุณากรอกชื่อผู้ป่วย ไม่เกิน 120 ตัวอักษร'
+  if (!d.patientName.trim()) errors.patientName = 'กรุณากรอกชื่อผู้ป่วย'
+  else if ([...patientNameWithTitle(d)].length > 120) errors.patientName = 'ชื่อผู้ป่วยต้องไม่เกิน 120 ตัวอักษร'
   if (!/^0\d{9}$/.test(d.phone.replace(/[\s-]/g, '').replace(/^\+66/, '0'))) errors.phone = 'กรุณากรอกหมายเลขโทรศัพท์ให้ถูกต้อง (10 หลัก หรือ +66)'
   if (d.bookingFor === 'other') {
-    if (!d.contactName.trim() || [...d.contactName.trim()].length > 120) errors.contactName = 'กรุณากรอกชื่อผู้ดูแล / ผู้ติดต่อ ไม่เกิน 120 ตัวอักษร'
+    if (!d.contactName.trim()) errors.contactName = 'กรุณากรอกชื่อผู้ดูแล / ผู้ติดต่อ'
+    else if ([...d.contactName.trim()].length > 120) errors.contactName = 'ชื่อผู้ดูแล / ผู้ติดต่อต้องไม่เกิน 120 ตัวอักษร'
     if (!d.relationship) errors.relationship = 'กรุณาเลือกความสัมพันธ์กับผู้ป่วย'
   }
   if (!d.hospital) errors.hospital = 'กรุณาเลือกโรงพยาบาล'

@@ -13,7 +13,21 @@ import { bookingPages } from '../services/bookingPages'
 import { citizenRequest, citizenError, initializeCitizen, refreshCitizenConfig, useCitizenSession } from '../services/citizenSession'
 import { ApiError } from '../services/api'
 import { applyProfile, canCitizenCancel, citizenBooking, intakeFields, profileFields, type CitizenBooking, type CitizenCatalog, type PatientProfile } from '../services/citizenApi'
+import { dispatchDate, dispatchTime } from '../services/dispatch'
 import '../booking.css'
+
+const TERMINAL_STATUSES = new Set(['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED'])
+// Citizens look for their next trip first: unfinished bookings by nearest appointment, then finished ones newest first.
+function citizenListGroups<T extends { apiStatus?: string; appointmentAt: string }>(bookings: T[]) {
+  const time = (row: T) => Date.parse(row.appointmentAt)
+  const active = bookings.filter(row => !TERMINAL_STATUSES.has(row.apiStatus ?? '')).sort((a, b) => time(a) - time(b))
+  const finished = bookings.filter(row => TERMINAL_STATUSES.has(row.apiStatus ?? '')).sort((a, b) => time(b) - time(a))
+  return [{ title: 'การจองที่กำลังดำเนินการ', bookings: active }, { title: 'ประวัติการจอง', bookings: finished }].filter(group => group.bookings.length)
+}
+const formatPhone = (phone: string) => {
+  const digits = phone.replace(/[\s-]/g, '')
+  return /^0\d{9}$/.test(digits) ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}` : phone
+}
 
 const initialBookingForm = (): BookingDetails => ({ ...emptyBooking(), pickupAddress: '', villageId: '', landmark: '' })
 export function BookingPage({ singleSavedProfile = false, allowManualPickupCoordinates = true, showSeparateProfileSave = true, showManualRefresh = true }: {
@@ -377,7 +391,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <BookingHeader title="ตรวจสอบข้อมูล" /><BookingProgress step={3} />
     <section className="booking-review-section"><header><h2>ข้อมูลผู้ป่วย</h2>{edit('patient', 'ข้อมูลผู้ป่วย')}</header><dl>
       <div><dt>ชื่อผู้ป่วย</dt><dd>{patientNameWithTitle(draft)}</dd></div>
-      <div><dt>{draft.bookingFor === 'self' ? 'เบอร์โทรศัพท์' : 'เบอร์โทรศัพท์ผู้ติดต่อ'}</dt><dd>{draft.phone}</dd></div>
+      <div><dt>{draft.bookingFor === 'self' ? 'เบอร์โทรศัพท์' : 'เบอร์โทรศัพท์ผู้ติดต่อ'}</dt><dd>{formatPhone(draft.phone)}</dd></div>
       {draft.bookingFor === 'other' && <><div><dt>ชื่อผู้ดูแล / ผู้ติดต่อ</dt><dd>{draft.contactName}</dd></div><div><dt>ความสัมพันธ์กับผู้ป่วย</dt><dd>{draft.relationship}</dd></div></>}
     </dl></section>
     <section className="booking-review-section booking-review-appointment"><header><h2>วันนัดหมาย</h2>{edit('patient', 'วันนัดหมาย')}</header><dl>
@@ -401,14 +415,17 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <BookingHeader title="ส่งคำขอแล้ว" />
     <Link className="booking-home-link booking-list-back" to="/booking" onClick={() => setErrors({})}>← กลับหน้าหลัก</Link>
     <BookingSummaryCard booking={saved} statusLabel={statusLabels[saved.apiStatus!]} />
-
+    <BookingCard icon="clock" title="ขั้นตอนถัดไป"><p>เจ้าหน้าที่จะตรวจสอบคำขอ และแจ้งผลทาง LINE</p></BookingCard>
     <BookingButton onClick={() => go(`status/${saved.id}`)}>ดูสถานะการจอง</BookingButton>
   </>
   else if (screen === 'bookings') content = <>
     <BookingHeader title="รายการจองของฉัน" />
     <Link className="booking-home-link booking-list-back" to="/booking" onClick={() => setErrors({})}>← กลับหน้าหลัก</Link>
     {showManualRefresh && <BookingButton secondary onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
-    {state.bookings.length ? <><div className="booking-list-title"><h2>รายการจองล่าสุด</h2><span>{state.bookings.length} {hasMore ? 'รายการที่โหลดแล้ว' : 'รายการ'}</span></div>{[...state.bookings].reverse().map(b => <BookingSummaryCard key={b.id} booking={b} statusLabel={statusLabels[b.apiStatus!]} to={`/booking/status/${b.id}`} />)}{hasMore && <BookingButton secondary disabled={loading} onClick={() => { rememberScroll(); setListRange({ owner: session.user!.id, pages: pages + 1 }) }}>โหลดรายการเพิ่มเติม</BookingButton>}</> : <><section className="booking-empty"><span aria-hidden="true">▱</span><h2>ยังไม่มีรายการจอง</h2><p>เริ่มส่งคำขอจองรถได้เลย</p></section><BookingButton onClick={start}>เริ่มจองรถ</BookingButton></>}
+    {state.bookings.length ? <>{hasMore && <p className="booking-list-loaded">{state.bookings.length} รายการที่โหลดแล้ว</p>}{citizenListGroups(state.bookings).map(group => <section key={group.title} className="booking-list-group" aria-label={group.title}>
+      <div className="booking-list-title"><h2>{group.title}</h2><span>{group.bookings.length} รายการ</span></div>
+      {group.bookings.map(b => <BookingSummaryCard key={b.id} booking={b} statusLabel={statusLabels[b.apiStatus!]} to={`/booking/status/${b.id}`} />)}
+    </section>)}{hasMore && <BookingButton secondary disabled={loading} onClick={() => { rememberScroll(); setListRange({ owner: session.user!.id, pages: pages + 1 }) }}>โหลดรายการเพิ่มเติม</BookingButton>}</> : <><section className="booking-empty"><span aria-hidden="true">▱</span><h2>ยังไม่มีรายการจอง</h2><p>เริ่มส่งคำขอจองรถได้เลย</p></section><BookingButton onClick={start}>เริ่มจองรถ</BookingButton></>}
   </>
   else if (screen === 'cancel' && saved) content = <>
     <BookingHeader title="ยกเลิกการจอง" />
@@ -427,10 +444,10 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <BookingSummaryCard booking={saved} statusLabel={statusLabels[saved.apiStatus!]} />
     {showManualRefresh && <BookingButton secondary onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
     {saved.apiStatus === 'ABORTED' ? <BookingCard title="ยุติการเดินทาง"><p>ไม่ได้ส่งถึงโรงพยาบาล กรุณาติดต่อเทศบาลเพื่อทราบการจัดการต่อ</p></BookingCard> : saved.status === 'cancelled' ? <BookingCard title="ยกเลิกการจองแล้ว"><p>{saved.cancellation?.reason}</p><p>การยกเลิกได้รับการบันทึกแล้ว</p></BookingCard> : saved.status === 'rejected' ? <BookingCard title="ผลการพิจารณา"><p>ไม่อนุมัติคำขอนี้</p><p>เหตุผล: {saved.rejectionReason || 'ยังไม่มีเหตุผลที่บันทึกไว้'}</p><p>หากต้องการความช่วยเหลือ กรุณาติดต่อเทศบาล</p></BookingCard> : saved.status === 'completed' ? <BookingCard title="ผลการเดินทาง"><p>ผู้ป่วยเดินทางถึงโรงพยาบาลแล้ว</p><p>หมายเลขการจอง {saved.reference}</p></BookingCard> : <><h2 className="booking-section-title">ความคืบหน้า</h2><BookingTripTimeline booking={saved} /></>}
-    {citizenCanCancel() && <BookingButton secondary danger onClick={() => {
+    <BookingButton secondary onClick={() => go('bookings')}>รายการจองของฉัน</BookingButton>{citizenCanCancel() && <BookingButton secondary danger onClick={() => {
       setCancelError('')
       setCancelConfirmId(saved.id)
-    }}>ยกเลิกการจอง</BookingButton>}<BookingButton secondary onClick={() => go('bookings')}>รายการจองของฉัน</BookingButton>
+    }}>ยกเลิกการจอง</BookingButton>}
   </>
   else return <Navigate to="/booking" replace />
   return <div className="booking-shell"><a className="skip-link" href="#booking-main">ข้ามไปยังเนื้อหา</a><div className="booking-workspace"><main tabIndex={-1} ref={root} id="booking-main" className={`booking-screen booking-screen-${screen || 'entry'} ${screen === 'status' ? `booking-state-${saved?.status}` : ''} ${screen === 'patient' && draft.bookingFor === 'other' ? 'booking-caregiver' : ''}`}>
@@ -440,16 +457,20 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     {screen === 'status' && saved && cancelConfirmId === saved.id && <BookingModal title="ต้องการยกเลิกการจองนี้หรือไม่?" onClose={() => {
       if (!cancelling) setCancelConfirmId(null)
     }}>
+      <p className="booking-cancel-target"><strong>{saved.patientName}</strong><span>{dispatchDate(saved.appointmentAt)} · {dispatchTime(saved.appointmentAt)} น.</span><span>{saved.details?.hospital || 'นัดหมายโรงพยาบาล'}</span></p>
       {cancelError && <p className="booking-error-box" role="alert">{cancelError}</p>}
       <BookingButton secondary data-initial-focus disabled={cancelling} onClick={() => setCancelConfirmId(null)}>กลับ</BookingButton>
       <BookingButton danger disabled={loading || cancelling || !citizenCanCancel()} onClick={() => void cancelOwn()}>{cancelling ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิกการจอง'}</BookingButton>
     </BookingModal>}
     {picker && <AppointmentPicker kind={picker} date={draft.date} time={draft.time} onClose={() => setPicker(null)} onConfirm={value => { update(picker, value); setPicker(null) }} />}
-    {consentDeclined && <BookingModal title="ติดต่อเทศบาลเพื่อจองทางโทรศัพท์" onClose={() => setConsentDeclined(false)} footer={municipalContact || <p>ยังไม่ได้ตั้งค่าหมายเลขเทศบาล กรุณาติดต่อผ่าน LINE OA</p>}>
-      <Link className="booking-home-link booking-list-back" to="/booking" onClick={() => { setConsentDeclined(false); setErrors({}) }}>← กลับหน้าหลัก</Link>
+    {consentDeclined && <BookingModal title="ติดต่อเทศบาลเพื่อจองทางโทรศัพท์" onClose={() => setConsentDeclined(false)} footer={<>
+      {session.config?.contactPhone ? <a className="booking-button booking-link-button" href={`tel:${session.config.contactPhone}`}>โทรติดต่อเทศบาล {session.config.contactPhone}</a> : <p>ยังไม่ได้ตั้งค่าหมายเลขเทศบาล กรุณาติดต่อผ่าน LINE OA</p>}
+      <Link className="booking-button booking-secondary booking-link-button" to="/booking" onClick={() => { setConsentDeclined(false); setErrors({}) }}>← กลับหน้าหลัก</Link>
+    </>}>
       <p>คุณยังไม่ได้ยินยอมใช้ข้อมูล จึงยังไม่สามารถกรอกแบบฟอร์มจองรถได้</p>
+      <p>โทรหาเทศบาลเพื่อให้เจ้าหน้าที่จองรถแทนได้</p>
     </BookingModal>}
-    {privacyOpen && <BookingModal title="ข้อมูลส่วนบุคคล" onClose={() => setPrivacyOpen(false)}><p style={{ whiteSpace: 'pre-wrap' }}>{session.config?.noticeText}</p><BookingButton onClick={() => setPrivacyOpen(false)}>ปิด</BookingButton></BookingModal>}
-    {locationError && <BookingModal title="ไม่พบตำแหน่งปัจจุบัน" onClose={() => setLocationError('')}><p>ยังจองรถต่อได้โดยปักหมุดเอง</p><section className="booking-empty"><h3>ไม่สามารถดึงตำแหน่งได้</h3><p>{locationError}</p></section><BookingButton onClick={() => { setLocationError(''); openPin() }}>เลือกจุดรับบนแผนที่</BookingButton><BookingButton secondary onClick={() => setLocationError('')}>ย้อนกลับ</BookingButton></BookingModal>}
+    {privacyOpen && <BookingModal title="ข้อมูลส่วนบุคคล" onClose={() => setPrivacyOpen(false)} footer={<BookingButton onClick={() => setPrivacyOpen(false)}>ปิด</BookingButton>}><p style={{ whiteSpace: 'pre-wrap' }}>{session.config?.noticeText}</p></BookingModal>}
+    {locationError && <BookingModal title="ไม่พบตำแหน่งปัจจุบัน" onClose={() => setLocationError('')} footer={<><BookingButton onClick={() => { setLocationError(''); openPin() }}>เลือกจุดรับบนแผนที่</BookingButton><BookingButton secondary onClick={() => setLocationError('')}>ย้อนกลับ</BookingButton></>}><p className="booking-modal-lead">{locationError}</p><p>ยังจองรถต่อได้โดยปักหมุดเอง</p></BookingModal>}
   </div>
 }

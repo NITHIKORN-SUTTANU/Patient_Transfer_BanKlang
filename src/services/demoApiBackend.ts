@@ -792,8 +792,8 @@ export async function handleDemoApiRequest<T>(
       mobility: String(body?.mobility ?? 'standard'),
       villageId: String(body?.villageId ?? db.villages[0].id),
       pickupAddress: String(body?.pickupAddress ?? ''),
-      latitude: Number(body?.latitude ?? BAN_KLANG_DEPOT.latitude),
-      longitude: Number(body?.longitude ?? BAN_KLANG_DEPOT.longitude),
+      latitude: body?.pickupMethod === 'address' ? null : Number(body?.latitude ?? BAN_KLANG_DEPOT.latitude),
+      longitude: body?.pickupMethod === 'address' ? null : Number(body?.longitude ?? BAN_KLANG_DEPOT.longitude),
       assistance: Array.isArray(body?.assistance) ? (body.assistance as string[]) : [],
       landmark: String(body?.landmark ?? ''),
     }
@@ -915,8 +915,9 @@ export async function handleDemoApiRequest<T>(
       hospitalLocationId: hospital.location_id,
       depotLocationId: db.settings.id,
       pickupAddress: String(body?.pickupAddress ?? 'ต.บ้านกลาง อ.เมืองลำพูน'),
-      latitude: Number(body?.latitude ?? BAN_KLANG_DEPOT.latitude),
-      longitude: Number(body?.longitude ?? BAN_KLANG_DEPOT.longitude),
+      // Address-only requests have no point until a dispatcher verifies one during approval (as the real API does).
+      latitude: body?.pickupMethod === 'address' ? null : Number(body?.latitude ?? BAN_KLANG_DEPOT.latitude),
+      longitude: body?.pickupMethod === 'address' ? null : Number(body?.longitude ?? BAN_KLANG_DEPOT.longitude),
       landmark: String(body?.landmark ?? ''),
       mobility: String(body?.mobility ?? 'standard'),
       assistance: Array.isArray(body?.assistance) ? (body.assistance as string[]) : [],
@@ -1117,10 +1118,15 @@ export async function handleDemoApiRequest<T>(
     }
 
     if (action === 'commands' && isPost) {
-      const cmd = (body?.command ?? {}) as { type?: string; reason?: string; targetStatus?: string }
+      const cmd = (body?.command ?? {}) as { type?: string; reason?: string; targetStatus?: string; pickup?: { latitude: number; longitude: number } }
       booking.revision += 1
       switch (cmd.type) {
         case 'APPROVE':
+          if (booking.latitude == null || booking.longitude == null) {
+            if (!cmd.pickup) throw new ApiError(422, undefined, 'validation', 'Verify pickup coordinates before approval')
+            booking.latitude = cmd.pickup.latitude
+            booking.longitude = cmd.pickup.longitude
+          }
           booking.status = 'APPROVED'
           break
         case 'UNDO_APPROVE':

@@ -49,9 +49,10 @@ export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Book
       <div className="booking-summary-identity">
         <div className="booking-summary-person-block">
           <strong className="booking-summary-person">{booking.patientName}</strong>
+          {to && <span className={`booking-summary-stage-text ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`}>{statusLabel}</span>}
         </div>
       </div>
-      {to && <span className={`booking-summary-stage-icon ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`} role="img" aria-label={statusLabel} title={statusLabel}><ServiceSymbol kind={statusIcon(booking)} /></span>}
+      {to && <span className={`booking-summary-stage-icon ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`} aria-hidden="true"><ServiceSymbol kind={statusIcon(booking)} /></span>}
     </div>
     <div className="booking-summary-appointment"><span className="booking-small">นัดหมาย</span><div><strong>{dispatchDate(booking.appointmentAt)}</strong><strong>{dispatchTime(booking.appointmentAt)} น.</strong></div></div>
     <p className="booking-summary-hospital">{booking.details?.hospital || 'โรงพยาบาลที่เลือก'}</p>
@@ -68,8 +69,11 @@ export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Book
   if (to) return <Link to={to} className={`booking-summary-card ${booking.status}`}>{content}</Link>
   return <>
     <section className={`booking-summary-card ${booking.status}`} aria-label="รายละเอียดคำขอจองรถ">{content}</section>
-    {showPickupMap && pickup && mapUrl && <BookingModal title="แผนที่จุดรับผู้ป่วย" className="booking-location-modal" onClose={() => setShowPickupMap(false)} footer={<a className="booking-map-external-link" href={mapUrl} target="_blank" rel="noopener noreferrer">เปิดตำแหน่งใน Google Maps</a>}>
-      <p>{pickup.label}</p>
+    {showPickupMap && pickup && mapUrl && <BookingModal title="แผนที่จุดรับผู้ป่วย" className="booking-location-modal" onClose={() => setShowPickupMap(false)} footer={<>
+      <a className="booking-button booking-link-button booking-map-external-link" href={mapUrl} target="_blank" rel="noopener noreferrer">เปิดใน Google Maps<span aria-hidden="true">↗</span><span className="visually-hidden"> (เปิดหน้าต่างใหม่)</span></a>
+      <button type="button" className="booking-button booking-secondary" onClick={() => setShowPickupMap(false)}>ปิด</button>
+    </>}>
+      <div className="booking-location-address"><ServiceSymbol kind="pin" /><div><span>ที่อยู่จุดรับ</span><p>{pickup.label}</p></div></div>
       <PickupMap value={pickup} locationName="จุดรับผู้ป่วย" />
     </BookingModal>}
   </>
