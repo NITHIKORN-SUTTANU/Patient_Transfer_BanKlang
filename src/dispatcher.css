@@ -817,7 +817,13 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-undo-button:hover { background: #ffffff14; }
 .dispatch-undo-button:focus-visible { outline: 3px solid white; outline-offset: 2px; }
 @media (max-width: 767px) { .dispatch-toasts { right: 16px; left: 16px; max-width: none; align-items: stretch; } }
-@media (prefers-reduced-motion: reduce) { .dispatch-undo-progress i { animation: none; } }
+/* While undoing, the bar runs backward (right to left) and the button shows a counter-clockwise spinner */
+.dispatch-undo-progress.is-undoing i { width: 40%; transform: none; animation: dispatch-undo-rewind 900ms ease-in-out infinite; }
+@keyframes dispatch-undo-rewind { from { transform: translateX(250%); } to { transform: translateX(-100%); } }
+.dispatch-toasts .dispatch-undo-toast .dispatch-undo-button { display: inline-flex; align-items: center; gap: 8px; }
+.dispatch-undo-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-left-color: transparent; border-radius: 50%; animation: dispatch-undo-spin 800ms linear infinite reverse; }
+@keyframes dispatch-undo-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dispatch-undo-progress i, .dispatch-undo-progress.is-undoing i, .dispatch-undo-spinner { animation: none; } }
 /* Appointment urgency chips in the queues */
 .dispatch-urgency { display: inline-flex; align-items: center; width: fit-content; margin: 4px 0 2px; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .dispatch-urgency.overdue { background: #fde8ea; color: #a1202c; }

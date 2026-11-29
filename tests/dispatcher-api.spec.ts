@@ -410,12 +410,15 @@ test('quick approval can be undone from the toast with the approved revision', a
   const commands: { type: string; expectedRevision: number }[] = []
   let status = 'REQUESTED'
   let revision = row.revision
+  let releaseUndo = () => {}
+  const undoHeld = new Promise<void>(resolve => { releaseUndo = resolve })
   await mockDispatcherLogin(page)
   await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
-  await page.route('**/api/bookings**', route => {
+  await page.route('**/api/bookings**', async route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [{ ...row, status, revision }] } })
     const body = route.request().postDataJSON()
     commands.push({ type: body.command.type, expectedRevision: body.expectedRevision })
+    if (body.command.type === 'UNDO_APPROVE') await undoHeld
     status = body.command.type === 'APPROVE' ? 'APPROVED' : 'REQUESTED'
     revision += 1
     return route.fulfill({ json: { ...row, status, revision } })
@@ -426,6 +429,12 @@ test('quick approval can be undone from the toast with the approved revision', a
   const undo = page.locator('.dispatch-undo-toast')
   await expect(undo).toContainText('เลิกทำได้อีก')
   await undo.getByRole('button', { name: 'เลิกทำ', exact: true }).click()
+  // While the undo is in flight the bar loads backward and the button shows a reverse spinner.
+  await expect(undo).toContainText('กำลังเลิกทำ…')
+  await expect(undo.locator('.dispatch-undo-progress.is-undoing')).toBeVisible()
+  await expect(undo.locator('.dispatch-undo-spinner')).toBeVisible()
+  await expect(undo.getByRole('button', { name: 'เลิกทำ', exact: true })).toBeDisabled()
+  releaseUndo()
   await expect(page.locator('.dispatch-notice').getByRole('status')).toContainText('เลิกทำการอนุมัติ')
   await expect(undo).toHaveCount(0)
   await expect(card).toBeVisible()

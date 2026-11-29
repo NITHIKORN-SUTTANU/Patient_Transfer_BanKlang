@@ -677,9 +677,9 @@ export function DispatcherPage() {
           <div>
             <p role="status">อนุมัติคำขอ {undoableApproval.booking.reference ?? undoableApproval.booking.id} · {undoableApproval.booking.patientName} แล้ว</p>
             <span className="dispatch-undo-caption">{undoing ? 'กำลังเลิกทำ…' : `เลิกทำได้อีก ${undoSecondsLeft} วินาที`}</span>
-            <span className="dispatch-undo-progress" aria-hidden="true"><i style={{ animationDuration: `${APPROVAL_UNDO_TOAST_MS}ms` }} /></span>
+            <span className={`dispatch-undo-progress${undoing ? ' is-undoing' : ''}`} aria-hidden="true"><i style={undoing ? undefined : { animationDuration: `${APPROVAL_UNDO_TOAST_MS}ms` }} /></span>
           </div>
-          <button ref={undoButton} type="button" className="dispatch-undo-button" disabled={undoing} onClick={() => void undoApproval()}>เลิกทำ</button>
+          <button ref={undoButton} type="button" className="dispatch-undo-button" disabled={undoing} aria-busy={undoing} onClick={() => void undoApproval()}>{undoing && <span className="dispatch-undo-spinner" aria-hidden="true" />}เลิกทำ</button>
         </div>}
         {notice && <div className="dispatch-notice"><div><p role="status">{notice.message}</p>{notice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(notice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
       </div>}
