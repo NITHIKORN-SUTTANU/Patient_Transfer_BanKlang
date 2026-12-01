@@ -10,6 +10,23 @@
   - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
   - **Progress:** the all-role UX pass and the demo smoke suite are committed (… `48a7b54`, `0921a06`). The real API/PostgreSQL re-verification after this week's UI changes is done, with two product fixes (below, uncommitted). **Citizen Step 4 code is complete**; the only open Step 4 item is the LINE rich menu, which needs the municipality's channel IDs and HTTPS hosting. **Next:** collect the production inputs for 15 December (LINE Login/LIFF and Messaging channels, hosting/HTTPS, routing/map providers, notice text and version, contact phone), then Step 6 live-provider validation.
 
+- **Local public demo redeployed with the owner's LIFF (1 December 2026):** the owner asked to test with their own LIFF app.
+  - **Configuration found:** the existing local demo stack (`compose.demo.yaml`: database, migrate, API, Caddy gateway on 127.0.0.1:18080) already used LIFF `2012622841-ICLJ2q8K` / Login channel `2012622841`, with `ALLOW_LINE_DELIVERY=false` and no messaging token.
+  - **Tunnel:** restarted the Cloudflare Quick Tunnel container `patient-transfer-demo-tunnel`; the new origin is `https://hospitality-measure-baths-joshua.trycloudflare.com`.
+  - **Settings file:** `.env.demo` was missing. It was rebuilt (git-ignored, values never printed) from the running API container's environment, with `PUBLIC_APP_URL`/`FRONTEND_ORIGIN` set to the new origin. `FRONTEND_ORIGIN` only adds CORS headers and `PUBLIC_APP_URL` only affects notification links.
+  - **Deploy:**
+    1. Rebuilt `patient-transfer-demo-api:local` and `patient-transfer-demo-web:local` from `3529bc3` with `docker compose -f compose.demo.yaml --env-file .env.demo build api gateway`.
+    2. Stopped the API and cloned the demo database as `patient_transfer_demo_pre_022_20261201053033`, with new connections disabled.
+    3. Ran `up -d`; the migrate job applied `022_approval_undo`.
+  - **Verification through the tunnel:**
+    - `/booking`, `/dispatcher`, `/driver`, `/admin`, `/staff/login` and `/api/health` returned 200;
+    - `/api/config` returns the LIFF ID with `lineEnabled: true`;
+    - the published bundle contains this week's citizen text;
+    - headless Chromium showed the new staff sign-in (brand, แสดง toggle, Thai validation) with no page errors.
+  - **README:** live links updated to the new origin.
+  - **Owner action:** set the LIFF Endpoint URL in LINE Developers to `https://hospitality-measure-baths-joshua.trycloudflare.com/booking`, then test `https://liff.line.me/2012622841-ICLJ2q8K` on a phone. A live LINE login has not been tested by Claude; it needs the owner's phone and LINE account.
+  - **Rollback:** re-enable connections on the clone and swap names, or apply `022_approval_undo.down.sql`; the previous images are no longer tagged.
+
 - **Real API/PostgreSQL re-verification (1 December 2026, uncommitted):** temporary `postgis/postgis:17-3.5` container on 127.0.0.1:54339 with a generated password; removed afterwards. The development database volumes were not touched.
   - **First run:** citizen integration 28/33; the other browser PostgreSQL specs 60/61; `test:api` 20/20.
   - **Fix 1 (product, dispatcher):** after an approval, the persistent bottom-right notice ("อนุมัติคำขอ … · จัดตารางสำหรับคำขอนี้ →", from FR-024 on 29 November) covered the assignment form's **ยืนยัน** button and blocked assignment. The notice is now hidden while the assignment form for that same booking is open (derived at render time, `visibleNotice`), because it has done its job there. This was what failed the three citizen journey outcomes (handover, failed pickup, aborted).
