@@ -8,7 +8,35 @@
   - **Constraint:** keep the final UI design (`docs/design/UI-BASELINE.md`) and refine within it; Thai product text stays.
   - **Committed 29 November:** the dispatcher undo in-flight state (`d37a15d`) and the citizen pass (`311c5e1`).
   - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
-  - **Progress:** citizen, driver and admin passes committed (`311c5e1`, `05cdc93`, `73934dd`); staff sign-in pass done (below, uncommitted). **Next: the final dispatcher pass**, then fix the 35 stale demo-journey tests.
+  - **Progress:** citizen, driver, admin and staff sign-in passes committed (`311c5e1`, `05cdc93`, `73934dd`, `832ccef`). The final dispatcher pass is done (below, uncommitted), which completes the all-role UX pass. **Next: fix the 35 stale demo-journey tests**, then citizen integration and the production inputs for 15 December.
+
+- **Final dispatcher pass (1 December 2026, uncommitted):** dashboard, assignment and tracking screens, plus the details, reject and trip dialogs, audited at 1440×900, 1024×800, 390×844, 320×640 and 640×360. Checks: overflow, axe WCAG 2.2 AA, tap targets and dialog fit. There was no overflow and no page errors, and every dialog fits including landscape. Fixes:
+  1. **Sidebar accessible names (axe `label-content-name-mismatch`, previously recorded as pre-existing):** nav links no longer carry an `aria-label`. Their name comes from the link text, and the badge count stays `aria-hidden`. In the collapsed rail the text is visually hidden (clip) instead of `display:none`, so the icon-only links keep their names.
+  2. **44 px tap targets:**
+     - fleet job link **งาน BK-… →** (was 32 px; negative margins keep the card density);
+     - timeline **รายละเอียด →** (36);
+     - date-filter clear **×** (36);
+     - dialog close **×** (42);
+     - **ตรวจสอบกำลังรถ** (40).
+     The **คัดลอก** reference pill keeps its 30 px look, with an invisible `::after` extending the touch area to 44 px.
+  3. **Cross-role consistency:** below 768 px the dispatcher and admin top bars use the driver's one-row account layout (name and **ออกจากระบบ**). All three staff bars are now 114 px tall (were about 165 px for dispatcher and admin).
+  - **Files:** `src/pages/DispatcherPage.tsx`, `src/dispatcher.css`, `src/figma-alignment.css` (navigation pass: `src/figma-alignment.css`).
+  - **Verification:**
+    - TypeScript and ESLint passed.
+    - Intercepted tests `staff-login`, `navigation`, `driver-api`, `admin-api`, `dispatcher-api` and `citizen-api`: 53/53 passed.
+    - The re-run audit is clean, except the deliberately compact copy pill.
+    - `accessibility.spec`: 6/9, unchanged. The three failures need a running API (citizen consent, short-viewport picker, and the admin step of the staff-dialog case).
+  - **Navigation consistency pass (same day):** measured the staff navigation for dispatcher, driver and admin in six states: expanded 1440, collapsed rail, 1024, 768, the 390 phone top bar with its drawer, and landscape 640×360.
+    - **Already consistent:** widths (250/80 px), item height (52/48 px), 16 px labels, 22 px icons, `aria-current` on the current page, the 48 px menu button, focus on the drawer's ปิดเมนู button when it opens, and the 114 px phone bar.
+    - **Unified:**
+      - item gap 8 px for all roles (dispatcher/admin were 14);
+      - item padding 12×10 px, so icons sit at x 24 for all roles (driver was 26);
+      - role label aligned with the heading (dispatcher/driver were indented 10 px);
+      - active item in the accent colour with weight 700 in sidebars and drawers (driver/drawer mixed 600/700 and two accent shades);
+      - admin heading stays 22 px at tablet widths (was 19 px below 1100 px).
+    - **Not changed (decision for the owner):** the phone drawer is capped at 60% of the viewport by the navigation test (`width <= 0.6 × viewport`). At 390 px that is 234 px, so **จัดตารางและมอบหมาย** plus its badge wraps to two lines (67 px). A wider drawer (`min(320px, 100vw − 56px)`) fixed it but failed that test, so it was reverted.
+    - **Verification:** re-measured all states after the change. Intercepted tests `staff-login`, `navigation`, `driver-api`, `admin-api`, `dispatcher-api` and `citizen-api`: 53/53 passed.
+  - **Ops note:** the demo preview's background shell was stopped by the system for low memory on 29–30 November. The Vite process (port 5178) stayed up and still serves the demo.
 
 - **Staff sign-in UX pass (29 November 2026, uncommitted):** `/staff/login` checked at 320×640, 390×844, 1440×900 and 640×360. Fixes:
   1. **High — validation language:** empty fields showed the browser's English bubble "Please fill out this field.". The form is now `noValidate` with Thai inline errors (**กรุณากรอกชื่อผู้ใช้**, **กรุณากรอกรหัสผ่าน**), `aria-invalid`/`aria-describedby`, and focus on the first empty field. Errors clear as the user types. No request is sent until both fields are filled.

@@ -858,3 +858,12 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-tracking-exports .dispatch-report-link { min-height: 44px; padding: 8px 14px; border: 1px solid #bccfc8; border-radius: 10px; background: white; color: var(--color-primary); text-decoration: none; }
 .dispatch-tracking-exports .dispatch-report-link:hover { background: var(--color-accent); border-color: var(--color-primary); }
 .dispatch-tracking-exports .dispatch-report-link:focus-visible { outline: 3px solid #276ac0; outline-offset: 2px; }
+/* Final pass: 44 px tap targets without changing the visual density (negative margins absorb the extra hit area). */
+.dispatch-fleet-trip-link { min-height: 44px; margin: -10px 0 -10px -8px; }
+.dispatch-mini-link { min-height: 44px; }
+.dispatch-date-clear { width: 44px; height: 44px; right: 2px; }
+.dispatch-modal .booking-modal-inner > header button { min-width: 44px; min-height: 44px; }
+.dispatch-capacity-link { min-height: 44px; }
+/* The copy pill stays compact visually; an invisible extension gives it a 44 px tall touch area. */
+.dispatch-copy-btn { position: relative; }
+.dispatch-copy-btn::after { content: ""; position: absolute; inset: -7px -2px; }
