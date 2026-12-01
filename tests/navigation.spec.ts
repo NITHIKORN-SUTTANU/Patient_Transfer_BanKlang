@@ -143,11 +143,9 @@ for (const role of roles) {
     const toggleBounds = (await toggle.boundingBox())!
     expect(toggleBounds.x).toBeGreaterThanOrEqual(headerBounds.x + headerBounds.width)
     expect(toggleBounds.y).toBeLessThan(headerBounds.y + headerBounds.height)
-    if (role.route === '/admin') {
-      const sidebar = page.locator('#admin-sidebar')
-      await expect(sidebar.getByRole('group', { name: 'เจ้าหน้าที่ทดสอบ' })).toBeVisible()
-      await expect(sidebar.getByRole('button', { name: /ออกจาก\s*ระบบ/ })).toBeVisible()
-    }
+    // Phones keep the top bar compact: profile and logout move into the menu drawer.
+    const roleSidebar = page.locator(`#${role.route.slice(1)}-sidebar`)
+    await expect(roleSidebar.getByRole('button', { name: /ออกจาก\s*ระบบ/ })).toBeHidden()
     await toggle.click()
     await expect(navigation).toBeVisible()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -158,7 +156,12 @@ for (const role of roles) {
     expect(drawerBounds.x + drawerBounds.width).toBe(320)
     expect(drawerBounds.height).toBe(640)
     await expect(page.getByRole('button', { name: 'ปิดเมนู', exact: true })).toBeFocused()
+    await expect(drawer.getByRole('group', { name: 'เจ้าหน้าที่ทดสอบ' })).toBeVisible()
+    const drawerLogout = drawer.getByRole('button', { name: /ออกจาก\s*ระบบ/ })
+    await expect(drawerLogout).toBeVisible()
     await navigation.getByRole('link').last().focus()
+    await page.keyboard.press('Tab')
+    await expect(drawerLogout).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'ปิดเมนู', exact: true })).toBeFocused()
     await page.mouse.click(8, 320)
@@ -203,3 +206,19 @@ for (const role of roles) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 }
+
+test('on phones the profile and logout live in the menu drawer, keeping the top bar compact', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockDispatcherLogin(page, 'driver')
+  await enterDriver(page)
+  const sidebar = page.locator('#driver-sidebar')
+  await expect(sidebar.getByRole('button', { name: /ออกจาก\s*ระบบ/ })).toBeHidden()
+  expect((await sidebar.boundingBox())!.height).toBeLessThanOrEqual(64)
+  await page.getByRole('button', { name: 'เมนูคนขับ', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: 'เมนูคนขับ', exact: true })
+  await expect(drawer.getByRole('group', { name: 'เจ้าหน้าที่ทดสอบ' })).toBeVisible()
+  const logout = page.waitForRequest(request => request.url().endsWith('/api/auth/logout') && request.method() === 'POST')
+  await drawer.getByRole('button', { name: /ออกจาก\s*ระบบ/ }).click()
+  await logout
+  await expect(page).toHaveURL(/\/staff\/login\?next=%2Fdriver$/)
+})

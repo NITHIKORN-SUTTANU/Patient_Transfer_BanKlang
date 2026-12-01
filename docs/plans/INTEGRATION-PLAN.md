@@ -34,8 +34,28 @@
       - role label aligned with the heading (dispatcher/driver were indented 10 px);
       - active item in the accent colour with weight 700 in sidebars and drawers (driver/drawer mixed 600/700 and two accent shades);
       - admin heading stays 22 px at tablet widths (was 19 px below 1100 px).
-    - **Not changed (decision for the owner):** the phone drawer is capped at 60% of the viewport by the navigation test (`width <= 0.6 × viewport`). At 390 px that is 234 px, so **จัดตารางและมอบหมาย** plus its badge wraps to two lines (67 px). A wider drawer (`min(320px, 100vw − 56px)`) fixed it but failed that test, so it was reverted.
+    - **Owner decision (1 December):** keep the 60% drawer. The phone drawer is capped at 60% of the viewport by the navigation test (`width <= 0.6 × viewport`). At 390 px that is 234 px, so **จัดตารางและมอบหมาย** plus its badge wraps to two lines (67 px). A wider drawer (`min(320px, 100vw − 56px)`) fixed it but failed that test, so it was reverted.
     - **Verification:** re-measured all states after the change. Intercepted tests `staff-login`, `navigation`, `driver-api`, `admin-api`, `dispatcher-api` and `citizen-api`: 53/53 passed.
+  - **Profile and logout moved into the phone menu (owner request, 1 December, uncommitted):**
+    - `ResponsiveNavigation` takes an optional `footer`, rendered at the bottom of the phone drawer. Dispatcher, driver and admin pass `<StaffSidebarProfile />`.
+    - Below 768 px the top-bar account row is hidden, so the phone top bar is **60 px** (was 114). The drawer ends with the profile (avatar and name) and a full-width 48 px **ออกจากระบบ** outlined button.
+    - Desktop and tablet keep the profile at the bottom of the sidebar, unchanged.
+    - On short screens (admin 320×640, landscape 640×360) the drawer scrolls to reach logout.
+    - The drawer's Tab trap now runs through the logout button as its last control and wraps to ปิดเมนู.
+    - **Tests:**
+      - New `navigation` test: on a 390 px phone there is no logout in the top bar, the bar is ≤ 64 px, and the drawer has the profile and a logout that POSTs `/api/auth/logout` and returns to `/staff/login?next=%2Fdriver`.
+      - The responsive-nav test now expects the profile and logout in the drawer, and Tab order last link → logout → ปิดเมนู. Its old admin check for a top-bar profile now expects no logout in the top bar.
+    - **Verification:**
+      - Axe on the drawer for all roles at 390/320/640×360: clean.
+      - Intercepted tests `staff-login`, `navigation`, `driver-api`, `admin-api`, `dispatcher-api` and `citizen-api`: 54/54 passed.
+    - **Files:** `src/components/ResponsiveNavigation.tsx`, `src/pages/AdminPage.tsx`, `src/pages/DispatcherPage.tsx`, `src/pages/DriverPage.tsx`, `src/figma-alignment.css`, `tests/navigation.spec.ts`.
+  - **Navbar consistency, part 2 (after the profile move, uncommitted):** re-measured the sidebar, phone top bar, drawer and collapsed rail for all roles at 1440/1024/390/320/640×360.
+    - **Desktop brand rhythm unified:** heading 22 px at line-height 1.5, role label 6 px below, menu 40 px below. The heading, role and first menu item now sit at the same y for every role (first item y 201; was 232/213/203). The admin brand block was built differently and drifted.
+    - **One logout style:** the desktop sidebar logout is now a full-width 44 px outlined button, matching the phone drawer (was a 14 px underlined text link). In the collapsed rail it is a compact 48×44 outlined button below the expand control.
+    - **Admin phone title** aligned with the other roles (y 8, 21 px).
+    - **Regression caught and fixed during the check:** the new heading `display:block` re-showed the brand text in the collapsed rail; it is hidden again there.
+    - **Unchanged:** the collapse control's y varies by up to 11 px because the profile name wraps to one or two lines (content-driven). The 60% phone drawer still wraps the longest dispatcher label at 320 px (owner decision).
+    - **Verification:** re-measured all states. Intercepted tests `staff-login`, `navigation`, `driver-api`, `admin-api`, `dispatcher-api` and `citizen-api`: 54/54 passed.
   - **Ops note:** the demo preview's background shell was stopped by the system for low memory on 29–30 November. The Vite process (port 5178) stayed up and still serves the demo.
 
 - **Staff sign-in UX pass (29 November 2026, uncommitted):** `/staff/login` checked at 320×640, 390×844, 1440×900 and 640×360. Fixes:

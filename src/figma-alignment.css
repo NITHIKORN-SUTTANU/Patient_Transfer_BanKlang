@@ -513,3 +513,33 @@ aside.dispatch-sidebar nav a.active:hover, .navigation-drawer nav a.active:hover
   aside.admin-sidebar .admin-brand strong { font-size:22px; }
 }
 @media (min-width:768px) { .driver-shell:not(.driver-sidebar-collapsed) aside.driver-sidebar .driver-nav a { padding:12px 10px; } }
+/* Phones: the signed-in profile and logout live at the bottom of the menu drawer, not in the top bar. */
+@media (max-width:767px) {
+  aside.dispatch-sidebar > .dispatch-sidebar-account { display:none; }
+  .navigation-drawer-content { display:flex; flex-direction:column; min-height:100%; }
+  .navigation-drawer-footer { margin-top:auto; padding-top:16px; border-top:1px solid #ffffff33; }
+  .navigation-drawer-footer .dispatch-sidebar-account { display:flex; flex-direction:column; gap:10px; margin:0; }
+  .navigation-drawer-footer .dispatch-sidebar-profile { color:white; }
+  .navigation-drawer-footer .dispatch-sidebar-logout { width:100%; min-height:48px; border:1px solid #ffffff99; border-radius:12px; text-decoration:none; font-size:16px; font-weight:700; }
+  .navigation-drawer-footer .dispatch-sidebar-logout:hover:not(:disabled) { background:#ffffff1f; }
+}
+/* Navbar consistency, part 2: one brand rhythm, one menu start, one logout style. */
+@media (min-width:768px) {
+  aside.dispatch-sidebar :is(.workspace-nav-heading, .admin-brand strong) { display:block; padding:0; font-size:22px; line-height:1.5; }
+  aside.dispatch-sidebar .admin-brand { padding:0; }
+  aside.dispatch-sidebar :is(.workspace-role-label, .admin-brand p) { margin:6px 0 0; font-size:16px; line-height:1.5; }
+  aside.dispatch-sidebar nav, .driver-shell aside.driver-sidebar .driver-nav { margin-top:40px; }
+  /* Logout matches the phone drawer: a full-width outlined button. */
+  aside.dispatch-sidebar .dispatch-sidebar-logout { width:100%; min-height:44px; margin-top:8px; padding:8px 10px; border:1px solid #ffffff80; border-radius:10px; text-decoration:none; font-size:15px; font-weight:700; line-height:1.3; }
+  aside.dispatch-sidebar .dispatch-sidebar-logout:hover:not(:disabled) { background:#ffffff1f; }
+  :is(.dispatch-sidebar-collapsed, .driver-sidebar-collapsed, .admin-sidebar-collapsed) aside.dispatch-sidebar .dispatch-sidebar-logout { padding:6px 2px; font-size:13px; }
+}
+@media (max-width:767px) {
+  aside.admin-sidebar .admin-brand strong { display:block; font-size:17px; line-height:1.25; }
+  aside.admin-sidebar .admin-brand p { margin-top:2px; }
+  aside.admin-sidebar .admin-brand { padding-top:2px; }
+}
+@media (min-width:768px) {
+  :is(.dispatch-sidebar-collapsed, .driver-sidebar-collapsed, .admin-sidebar-collapsed) aside.dispatch-sidebar :is(.workspace-nav-heading, .workspace-role-label, .admin-brand) { display:none; }
+  :is(.dispatch-sidebar-collapsed, .driver-sidebar-collapsed, .admin-sidebar-collapsed) aside.dispatch-sidebar .dispatch-sidebar-logout { padding:6px 0; font-size:12px; line-height:1.25; }
+}
