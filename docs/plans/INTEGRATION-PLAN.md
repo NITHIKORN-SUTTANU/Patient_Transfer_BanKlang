@@ -8,7 +8,21 @@
   - **Constraint:** keep the final UI design (`docs/design/UI-BASELINE.md`) and refine within it; Thai product text stays.
   - **Committed 29 November:** the dispatcher undo in-flight state (`d37a15d`) and the citizen pass (`311c5e1`).
   - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
-  - **Progress:** the all-role UX pass is committed (`311c5e1`, `05cdc93`, `73934dd`, `832ccef`, `84d529c`, `48a7b54`). The stale demo tests have been replaced by a demo smoke suite (below, uncommitted). **Next: citizen integration** (verify contracts against the SRS, owner-scoped profile/assistance APIs, LINE identity/consent/intake/status/cancellation through the existing screens), then collect the production inputs for 15 December.
+  - **Progress:** the all-role UX pass and the demo smoke suite are committed (… `48a7b54`, `0921a06`). The real API/PostgreSQL re-verification after this week's UI changes is done, with two product fixes (below, uncommitted). **Citizen Step 4 code is complete**; the only open Step 4 item is the LINE rich menu, which needs the municipality's channel IDs and HTTPS hosting. **Next:** collect the production inputs for 15 December (LINE Login/LIFF and Messaging channels, hosting/HTTPS, routing/map providers, notice text and version, contact phone), then Step 6 live-provider validation.
+
+- **Real API/PostgreSQL re-verification (1 December 2026, uncommitted):** temporary `postgis/postgis:17-3.5` container on 127.0.0.1:54339 with a generated password; removed afterwards. The development database volumes were not touched.
+  - **First run:** citizen integration 28/33; the other browser PostgreSQL specs 60/61; `test:api` 20/20.
+  - **Fix 1 (product, dispatcher):** after an approval, the persistent bottom-right notice ("อนุมัติคำขอ … · จัดตารางสำหรับคำขอนี้ →", from FR-024 on 29 November) covered the assignment form's **ยืนยัน** button and blocked assignment. The notice is now hidden while the assignment form for that same booking is open (derived at render time, `visibleNotice`), because it has done its job there. This was what failed the three citizen journey outcomes (handover, failed pickup, aborted).
+  - **Fix 2 (product, citizen):** a driver-started trip (ASSIGNED with Start Trip) showed **จัดรถและคนขับแล้ว**, the same as before the start. The **คนขับเริ่มงานแล้ว** text was lost in `865e7fd` (23 November). The status timeline now shows **คนขับเริ่มงานแล้ว** with the hint: cancellation through the system is no longer possible, contact the municipality (FR-014/FR-034).
+  - **Test updates:**
+    - `citizen-pagination-postgres`: the cancelled-card check reads the visible status text (`.booking-summary-stage-text`); the icon became decorative this week.
+    - `pagination-postgres` stale-approval test: it was flaky (1 of 2 failed). It now waits for the re-opened **รายละเอียดงาน** dialog before pressing Escape. Passed 4/4 repeated, then 5/5 for the file.
+  - **Final results:**
+    - citizen integration 33/33;
+    - the other browser PostgreSQL specs: 60 passed, plus the fixed stale-approval test 5/5 in its file;
+    - `test:api` 20/20; `test:database` 30/30;
+    - `test:ui` 54/54; `test:demo` 9/9.
+  - **Files:** `src/pages/DispatcherPage.tsx`, `src/components/BookingTripTimeline.tsx`, `tests/citizen-pagination-postgres.spec.ts`, `tests/pagination-postgres.spec.ts`.
 
 - **Demo test suite replaced (1 December 2026, uncommitted; owner chose "slim smoke suite"):**
   - **Re-measured first:** run against the demo build, the 14 prototype-era demo specs (111 tests) had **99 failures, not 35**; the 35 came from an earlier, narrower run. Main causes:

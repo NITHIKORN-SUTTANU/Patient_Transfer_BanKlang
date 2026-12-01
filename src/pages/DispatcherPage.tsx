@@ -254,6 +254,9 @@ export function DispatcherPage() {
   const completedTodayCount = todaysJobs.filter(b => b.status === 'completed').length
   const selectedId = params.get('booking')
   const selected = selectedId ? waiting.find(b => b.id === selectedId) : waiting[0]
+  // The approval notice leads to this booking's scheduling; while that assignment form is open it has done its job
+  // and must not cover the form's confirm actions in the bottom-right corner.
+  const visibleNotice = notice?.assignmentId && screen === 'assignment' && selected?.id === notice.assignmentId ? null : notice
   const selectedCard = useRef<HTMLElement>(null)
   const modalBooking = state.bookings.find(b => b.id === selectedId)
   const modalRow = remote.data?.rows.find(row => row.id === selectedId)
@@ -681,7 +684,7 @@ export function DispatcherPage() {
           </div>
           <button ref={undoButton} type="button" className="dispatch-undo-button" disabled={undoing} aria-busy={undoing} onClick={() => void undoApproval()}>{undoing && <span className="dispatch-undo-spinner" aria-hidden="true" />}เลิกทำ</button>
         </div>}
-        {notice && <div className="dispatch-notice"><div><p role="status">{notice.message}</p>{notice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(notice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
+        {visibleNotice && <div className="dispatch-notice"><div><p role="status">{visibleNotice.message}</p>{visibleNotice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(visibleNotice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
       </div>}
 
       {remote.data && remote.hasMore && <div className="dispatch-dialog-actions"><p>จำนวนและตัวกรองครอบคลุมเฉพาะรายการที่โหลดแล้ว</p><DispatchButton secondary disabled={remote.loading || busy} onClick={remote.loadMore}>โหลดรายการเพิ่มเติม</DispatchButton></div>}

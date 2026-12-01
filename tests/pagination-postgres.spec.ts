@@ -121,6 +121,8 @@ test('separate dispatcher sessions reject a stale approval beyond the first page
     await expect(b.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
     expect((await f.pool.query("SELECT count(*)::int AS n FROM patient_transfer.trip_events WHERE booking_id=$1 AND command='APPROVE'", [target.id])).rows[0].n).toBe(1)
     await b.getByRole('button', { name: 'กลับไปตรวจสอบ', exact: true }).click()
+    // The details dialog re-opens; Escape must reach it (not the closing confirmation) to close it and refresh.
+    await expect(b.getByRole('dialog', { name: 'รายละเอียดงาน', exact: true })).toBeVisible()
     const refreshed = b.waitForResponse(r => new URL(r.url()).pathname === '/api/bookings' && new URL(r.url()).searchParams.has('cursor'))
     await b.keyboard.press('Escape')
     await refreshed

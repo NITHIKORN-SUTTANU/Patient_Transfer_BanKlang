@@ -83,7 +83,7 @@ test('citizen loads all own pages, recovers from a cursor transport failure and 
     expect((await f.get(f.target.id)).status).toBe('CANCELLED')
     await page.getByRole('button', { name: 'รายการจองของฉัน', exact: true }).click()
     await expect(page.locator('a[href^="/booking/status/"]')).toHaveCount(103)
-    await expect(page.locator(`a[href="/booking/status/${f.target.id}"]`).getByRole('img', { name: 'ยกเลิกแล้ว' })).toBeVisible()
+    await expect(page.locator(`a[href="/booking/status/${f.target.id}"]`).locator('.booking-summary-stage-text')).toHaveText('ยกเลิกแล้ว')
   } finally { await page.unrouteAll({ behavior: 'wait' }); await page.close(); await f.close() }
 })
 
