@@ -8,7 +8,32 @@
   - **Constraint:** keep the final UI design (`docs/design/UI-BASELINE.md`) and refine within it; Thai product text stays.
   - **Committed 29 November:** the dispatcher undo in-flight state (`d37a15d`) and the citizen pass (`311c5e1`).
   - **Still open after the UX pass:** fix the 35 stale demo-journey tests, then citizen integration, and collect production inputs for the 15 December go-live.
-  - **Progress:** citizen, driver, admin and staff sign-in passes committed (`311c5e1`, `05cdc93`, `73934dd`, `832ccef`). The final dispatcher pass is done (below, uncommitted), which completes the all-role UX pass. **Next: fix the 35 stale demo-journey tests**, then citizen integration and the production inputs for 15 December.
+  - **Progress:** the all-role UX pass is committed (`311c5e1`, `05cdc93`, `73934dd`, `832ccef`, `84d529c`, `48a7b54`). The stale demo tests have been replaced by a demo smoke suite (below, uncommitted). **Next: citizen integration** (verify contracts against the SRS, owner-scoped profile/assistance APIs, LINE identity/consent/intake/status/cancellation through the existing screens), then collect the production inputs for 15 December.
+
+- **Demo test suite replaced (1 December 2026, uncommitted; owner chose "slim smoke suite"):**
+  - **Re-measured first:** run against the demo build, the 14 prototype-era demo specs (111 tests) had **99 failures, not 35**; the 35 came from an earlier, narrower run. Main causes:
+    - about 20 tests seed the old prototype store (`demoStore`, key `ban-klang-transit:demo:v1`), which the current demo API backend does not read ("Cannot set properties of null");
+    - 12 wait for the removed `.booking-summary-id`;
+    - others use renamed/removed controls or assert prototype behaviour that was deliberately replaced (draft remembered after reload, address fallback link, `CFG-01` rows).
+  - **Retired:** the 14 specs moved with `git mv` to `tests/legacy-demo/` (helper imports fixed) with a README. They are excluded in `playwright.config.ts`.
+  - **New `tests/demo-smoke.spec.ts` (9 tests):**
+    1. landing page shows every role without errors;
+    2. citizen submits an address booking (formatted phone, **ขั้นตอนถัดไป**, no map), finds it under **การจองที่กำลังดำเนินการ**, cancels from the dialog naming it, and sees it under **ประวัติการจอง** as ยกเลิกแล้ว;
+    3. address-only request: no map → dispatcher sees **รอตรวจสอบพิกัด**, enters coordinates, confirms **ยืนยันอนุมัติ** → citizen sees อนุมัติแล้ว and **ดูแผนที่จุดรับ**;
+    4. dispatcher **อนุมัติทันที** then **เลิกทำ** restores the queue;
+    5. driver runs all five steps (เริ่มงาน → ส่งถึงโรงพยาบาลแล้ว) with the job shown in each confirm dialog, and the job appears in history;
+    6. admin shortcut cards, filter card `aria-pressed`, result line and **ล้างตัวกรอง**;
+    7. staff sign-in Thai validation and focus;
+    8. same desktop menu start for all roles; phone bar ≤ 64 px with logout in the drawer;
+    9. no horizontal overflow on eight main routes at 320×640 and 640×360.
+  - **Clock independence:** date/time selection picks the second open day and 14:00, so the tests do not depend on the real clock and the 48-hour rule.
+  - **Running it:** new `playwright.demo.config.ts` (runs `npm run dev:demo` on port 4174, or `PLAYWRIGHT_BASE_URL`) and the `npm run test:demo` script. The main config ignores `legacy-demo/` and the smoke spec, so `npm run test:ui` is unchanged.
+  - **Verification:**
+    - `npm run test:demo` 18/18 with `--repeat-each=2` (own server); 9/9 against the running preview.
+    - `npm run test:ui` 54/54.
+    - The main config lists 157 tests in 27 files with no legacy or smoke specs.
+    - TypeScript and ESLint passed.
+  - **Docs:** `docs/design/UI-BASELINE.md` testing list updated.
 
 - **Final dispatcher pass (1 December 2026, uncommitted):** dashboard, assignment and tracking screens, plus the details, reject and trip dialogs, audited at 1440×900, 1024×800, 390×844, 320×640 and 640×360. Checks: overflow, axe WCAG 2.2 AA, tap targets and dialog fit. There was no overflow and no page errors, and every dialog fits including landscape. Fixes:
   1. **Sidebar accessible names (axe `label-content-name-mismatch`, previously recorded as pre-existing):** nav links no longer carry an `aria-label`. Their name comes from the link text, and the badge count stays `aria-hidden`. In the collapsed rail the text is visually hidden (clip) instead of `display:none`, so the icon-only links keep their names.

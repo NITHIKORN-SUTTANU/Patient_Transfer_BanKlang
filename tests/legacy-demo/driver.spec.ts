@@ -1,5 +1,5 @@
-import { setPickerTime } from './time-picker'
-import { selectTestDriver } from './testing-tools'
+import { setPickerTime } from '../time-picker'
+import { selectTestDriver } from '../testing-tools'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 

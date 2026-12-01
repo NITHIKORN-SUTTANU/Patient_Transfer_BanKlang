@@ -30,6 +30,7 @@
     "test:api": "node --experimental-strip-types --env-file-if-exists=.env --test tests/api.test.mjs",
     "test:intake": "node --experimental-strip-types --env-file-if-exists=.env --test tests/intake-publication.test.mjs tests/intake-identity.test.mjs",
     "test:line": "node --env-file-if-exists=.env --test tests/line.test.mjs",
+    "test:demo": "playwright test -c playwright.demo.config.ts --workers=1",
     "test:ui": "playwright test tests/navigation.spec.ts tests/staff-login.spec.ts tests/dispatcher-api.spec.ts tests/driver-api.spec.ts tests/citizen-api.spec.ts tests/admin-api.spec.ts --workers=1",
     "test:pagination:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/pagination-postgres.spec.ts --workers=1",
     "test:citizen:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/citizen-postgres.spec.ts tests/citizen-pagination-postgres.spec.ts tests/citizen-cutoff-postgres.spec.ts tests/citizen-location-postgres.spec.ts tests/citizen-profile-postgres.spec.ts tests/citizen-validation-postgres.spec.ts tests/citizen-retry-postgres.spec.ts --workers=1",

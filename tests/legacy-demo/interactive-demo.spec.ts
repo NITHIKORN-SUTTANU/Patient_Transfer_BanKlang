@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { setPickerTime } from './time-picker'
+import { setPickerTime } from '../time-picker'
 
 test('local dispatcher shows the active vehicle beacon when a driver starts a trip in another tab', async ({ context, page }) => {
   await context.route('https://**', route => route.abort())

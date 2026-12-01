@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { checkCitizenSlotCapacity, computeBackwardBlockedWindow } from '../src/domain/capacity.ts'
-import { setPickerTime } from './time-picker'
+import { setPickerTime } from '../time-picker'
 
 interface MockVehicle {
   id: string

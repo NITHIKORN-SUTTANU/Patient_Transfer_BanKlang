@@ -1,4 +1,4 @@
-import { selectTestDriver } from './testing-tools'
+import { selectTestDriver } from '../testing-tools'
 import { expect, test } from '@playwright/test'
 import type { DemoState } from '../src/data/seed'
 

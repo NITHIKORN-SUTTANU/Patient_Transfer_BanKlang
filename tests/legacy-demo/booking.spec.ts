@@ -1,4 +1,4 @@
-import { setPickerTime } from './time-picker'
+import { setPickerTime } from '../time-picker'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 

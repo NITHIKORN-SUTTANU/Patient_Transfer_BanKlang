@@ -34,6 +34,7 @@ The replacement frontend, its skipped browser journey, and the unused LIFF SDK d
 
 - `npm run dev`: open the Vite URL. Dispatcher use requires the API and a configured dispatcher account; start at `/staff/login`. See `../guides/API.md`. Other prototype flows do not require LINE credentials yet.
 - `npm run test:ui`: staff-login/dispatcher API-interception tests and existing navigation/accessibility regression checks at desktop/mobile widths.
+- `npm run test:demo`: demo smoke suite (`tests/demo-smoke.spec.ts`) against `vite --mode demo` on port 4174: landing, citizen booking/cancel, address-pickup verification at approval, approval undo, driver trip lifecycle, admin filter cards, staff sign-in validation, navigation consistency and phone/landscape overflow. The prototype-era demo specs are retired to `tests/legacy-demo/` (see its README) and excluded from every config.
 - `npm run test:api`, `npm run test:domain`, `npm run test:database`, and `npm run test:line`: preserved backend/domain verification, independent of the UI.
 
 Do not claim full integration. Current dispatcher browser tests intercept API responses; original-screen journeys against real PostgreSQL remain pending, alongside the other actors and advanced dispatcher operations.
