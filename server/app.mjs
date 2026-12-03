@@ -18,6 +18,7 @@ import {dispatcherAlerts,acknowledgeAlert} from './dispatcher-alerts.mjs'
 import {approvedAppOrigin} from './notification-messages.mjs'
 import {dailyManifest,manifestRequest,auditManifest} from './daily-manifest.mjs'
 import {manifestFile} from './manifest-files.mjs'
+import {municipalityProfile} from './municipality.mjs'
 import {monthlyRequest,monthlyReport,monthlyFile,auditMonthlyReport} from './monthly-report.mjs'
 import {dispatchReview,saveVerification} from './dispatch-review.mjs'
 import { checkCapacity } from './capacity-evidence.mjs'
@@ -66,7 +67,7 @@ function publicBooking(row,user) {
 }
 
 export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRouting(process.env.OSRM_URL),noticeVersion=process.env.PRIVACY_NOTICE_VERSION??'development-v1',allowedOrigin=process.env.FRONTEND_ORIGIN,onError=()=>{},
-  verifyLine=lineIdentityVerifier(process.env.LINE_LOGIN_CHANNEL_ID),liffId=process.env.LINE_LIFF_ID??'',noticeText=process.env.PRIVACY_NOTICE_TEXT??'',contactPhone=process.env.MUNICIPAL_CONTACT_PHONE??''}={}) {
+  verifyLine=lineIdentityVerifier(process.env.LINE_LOGIN_CHANNEL_ID),liffId=process.env.LINE_LIFF_ID??'',noticeText=process.env.PRIVACY_NOTICE_TEXT??'',contactPhone=process.env.MUNICIPAL_CONTACT_PHONE??'',municipality=municipalityProfile()}={}) {
   const attempts=new Map()
   const server=http.createServer(async(request,response)=>{
     const now=clock()
@@ -84,7 +85,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
       const path=new URL(request.url,'http://localhost').pathname
       if(request.method==='OPTIONS') {send(204,null);return}
       if(request.method==='GET'&&path==='/api/health') {await pool.query('SELECT 1');send(200,{status:'ok'});return}
-      if(request.method==='GET'&&path==='/api/config') {send(200,{liffId,lineEnabled:!!liffId,noticeVersion,noticeText,contactPhone,opensAt:'06:00',closesAt:'16:00'});return}
+      if(request.method==='GET'&&path==='/api/config') {send(200,{liffId,lineEnabled:!!liffId,noticeVersion,noticeText,contactPhone,opensAt:'06:00',closesAt:'16:00',municipality});return}
       if(request.method==='POST'&&path==='/api/auth/line') {
         const body=fields(await jsonBody(request),['idToken'],['idToken'])
         check(typeof body.idToken==='string'&&body.idToken.length>0&&body.idToken.length<16000,400,'Valid LINE ID token required')

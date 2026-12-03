@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BAN_KLANG_DEPOT, SUPPORTED_HOSPITALS } from '../data/realisticSeed'
+import { useMunicipality } from '../services/municipality'
 import type { Booking } from '../data/seed'
 import {
   bangkokDateFromMs,
@@ -66,13 +66,18 @@ export function DailyDispatchMapView({
   defaultDate,
   onOpenDetails,
   onGoAssign,
+  depot = null,
 }: {
   bookings: Booking[]
+  /** The configured depot from the dispatcher catalog; no marker is drawn without one. */
+  depot?: { name: string; latitude: number; longitude: number } | null
   defaultDate: string
   onOpenDetails: (booking: Booking) => void
   onGoAssign: (booking: Booking) => void
 }) {
   const [todayDate] = useState(() => bangkokDateFromMs(Date.now()))
+  const municipality = useMunicipality()
+  const initialCenter = useRef<[number, number]>(depot ? [depot.longitude, depot.latitude] : [municipality.mapCenter.longitude, municipality.mapCenter.latitude])
 
   const activeDates = useMemo(() => {
     const counts = new Map<string, number>()
@@ -155,7 +160,7 @@ export function DailyDispatchMapView({
 
         const map = new maplibregl.Map({
           container,
-          center: [BAN_KLANG_DEPOT.longitude, BAN_KLANG_DEPOT.latitude],
+          center: initialCenter.current,
           zoom: 12.2,
           attributionControl: false,
           style: {
@@ -204,18 +209,19 @@ export function DailyDispatchMapView({
         markersRef.current.forEach(m => m.remove())
         markersRef.current = []
 
-        const depotEl = document.createElement('div')
-        depotEl.className = 'dispatch-map-marker depot'
-        depotEl.textContent = 'ศูนย์รถ'
-        depotEl.title = BAN_KLANG_DEPOT.name
-        markersRef.current.push(
-          new maplibregl.Marker({ element: depotEl })
-            .setLngLat([BAN_KLANG_DEPOT.longitude, BAN_KLANG_DEPOT.latitude])
-            .addTo(currentMap),
-        )
-
         const bounds = new maplibregl.LngLatBounds()
-        bounds.extend([BAN_KLANG_DEPOT.longitude, BAN_KLANG_DEPOT.latitude])
+        if (depot) {
+          const depotEl = document.createElement('div')
+          depotEl.className = 'dispatch-map-marker depot'
+          depotEl.textContent = 'ศูนย์รถ'
+          depotEl.title = depot.name
+          markersRef.current.push(
+            new maplibregl.Marker({ element: depotEl })
+              .setLngLat([depot.longitude, depot.latitude])
+              .addTo(currentMap),
+          )
+          bounds.extend([depot.longitude, depot.latitude])
+        }
 
         // Capped at 60 pins in the all-days overview to keep the map responsive.
         for (const b of mapMarkersSource) {
@@ -258,7 +264,7 @@ export function DailyDispatchMapView({
 
     void syncMarkers()
     return () => { active = false }
-  }, [mapMarkersSource, mapReady, selectedBooking?.id, fitKey])
+  }, [mapMarkersSource, mapReady, selectedBooking?.id, fitKey, depot])
 
   useEffect(() => {
     const map = mapRef.current
@@ -356,7 +362,7 @@ export function DailyDispatchMapView({
               ref={mapContainerRef}
               className="dispatch-map-canvas"
               role="region"
-              aria-label="แผนที่จุดรับผู้ป่วยรายวันตำบลบ้านกลาง"
+              aria-label={`แผนที่จุดรับผู้ป่วยรายวัน${municipality.areaName}`}
             />
             <ul className="dispatch-map-legend" aria-label="คำอธิบายสีหมุด">
               {LEGEND.map(item => (
@@ -364,7 +370,7 @@ export function DailyDispatchMapView({
                   {item.label} <strong>{toneCounts[item.tone]}</strong>
                 </li>
               ))}
-              <li className="dispatch-legend-item depot">ศูนย์รถ ทต.บ้านกลาง</li>
+              {depot && <li className="dispatch-legend-item depot">ศูนย์รถ {municipality.shortName}</li>}
             </ul>
           </div>
           {mapError && (
@@ -402,11 +408,11 @@ export function DailyDispatchMapView({
                 </div>
                 <div>
                   <dt>โรงพยาบาลปลายทาง</dt>
-                  <dd>{selectedBooking.details?.hospital || SUPPORTED_HOSPITALS[0].name}</dd>
+                  <dd>{selectedBooking.details?.hospital || '—'}</dd>
                 </div>
                 <div>
                   <dt>จุดรับ</dt>
-                  <dd>{selectedBooking.details?.pickup?.label || selectedBooking.details?.pickupAddress || 'ต.บ้านกลาง'}</dd>
+                  <dd>{selectedBooking.details?.pickup?.label || selectedBooking.details?.pickupAddress || municipality.areaName}</dd>
                 </div>
                 <div className="full-span">
                   <dt>ระยะเวลาเดินทางโดยประมาณ</dt>

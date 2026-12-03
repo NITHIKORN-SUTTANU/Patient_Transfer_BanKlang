@@ -7,8 +7,9 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { BookingDetails } from '../services/booking'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './pickup-map.css'
+import { getMunicipality, useMunicipality } from '../services/municipality'
 
-const defaultCenter: [number, number] = [99.008456, 18.578321]
+const profileCenter = (): [number, number] => [getMunicipality().mapCenter.longitude, getMunicipality().mapCenter.latitude]
 maplibregl.setWorkerUrl(workerUrl)
 
 export function PickupMap({ value, onChange, locationName = 'จุดรับ', locationControl }: { value: BookingDetails['pickup']; onChange?: (latitude: number, longitude: number, label?: string) => void; locationName?: string; locationControl?: ReactNode }) {
@@ -22,6 +23,8 @@ export function PickupMap({ value, onChange, locationName = 'จุดรับ'
   const [loading, setLoading] = useState(true)
   const [attempt, setAttempt] = useState(0)
   const camera = useRef<{ center: [number, number]; zoom: number } | null>(null)
+  const { mapCenter } = useMunicipality()
+  const defaultCenter: [number, number] = [mapCenter.longitude, mapCenter.latitude]
   const automaticRetries = useRef(0)
   const synchronizing = useRef(false)
   useEffect(() => { callback.current = onChange }, [onChange])
@@ -45,11 +48,11 @@ export function PickupMap({ value, onChange, locationName = 'จุดรับ'
       window.clearTimeout(retryTimer)
       window.clearTimeout(timers.loading)
     }
-    const center: [number, number] = initial.current?.latitude !== undefined && initial.current.longitude !== undefined ? [initial.current.longitude, initial.current.latitude] : defaultCenter
+    const center: [number, number] = initial.current?.latitude !== undefined && initial.current.longitude !== undefined ? [initial.current.longitude, initial.current.latitude] : profileCenter()
     let instance: maplibregl.Map
     try {
       instance = new maplibregl.Map({
-        container: container.current!, center: camera.current?.center ?? center, zoom: camera.current?.zoom ?? 15, maxZoom: 19,
+        container: container.current!, center: camera.current?.center ?? center, zoom: camera.current?.zoom ?? (initial.current?.latitude !== undefined ? 15 : getMunicipality().mapZoom), maxZoom: 19,
         style: {
           version: 8,
           sources: { osm: { type: 'raster', tiles: [import.meta.env.VITE_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' } },

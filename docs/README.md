@@ -13,6 +13,7 @@ The same SRS v2.1 is available in [Thai](requirements/SRS-TH.md) and [English](r
 | [API](guides/API.md) | Existing endpoints, authentication and server contracts |
 | [Database](guides/DATABASE.md) | Local PostgreSQL/PostGIS setup and migrations |
 | [Deployment](guides/DEPLOYMENT.md) | Production stack, configuration preflight, cutover and rollback |
+| [New municipality (Thai)](guides/NEW-MUNICIPALITY.md) | Checklist and setup order for another municipality using its own details |
 | [LINE setup](guides/LINE-SETUP.md) | Private configuration and live integration prerequisites |
 | [Maps](guides/MAPS.md) | Map/search/navigation implementation and provider considerations |
 | [UI baseline](design/UI-BASELINE.md) | Preserve the current final UI and add only required missing controls |

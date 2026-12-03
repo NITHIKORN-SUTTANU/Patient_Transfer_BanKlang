@@ -1,6 +1,7 @@
 import type { Booking } from '../data/seed'
+import { getMunicipality } from '../services/municipality'
 
-export function exportBookingsToCSV(bookings: Booking[], filenamePrefix = 'รายงานรับส่งผู้ป่วย_ทต_บ้านกลาง') {
+export function exportBookingsToCSV(bookings: Booking[], filenamePrefix = `รายงานรับส่งผู้ป่วย_${getMunicipality().shortName.replace(/[.\s]+/g, '_')}`) {
   const headers = [
     'รหัสคำขอ',
     'วันเวลานัดหมอ',

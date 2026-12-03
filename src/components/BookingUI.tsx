@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useMunicipality } from '../services/municipality'
 
 const icons = { medical: ['f113c', 54], ambulance: ['078c5', 54], pin: ['ffb39', 54], shield: ['c0c49', 54], user: ['52219', 31], smallPin: ['35260', 31], smallMedical: ['92c41', 31], walk: ['afd5f', 36], wheel: ['02815', 36], bed: ['135fe', 36], smallWheel: ['4de73', 31], check: ['0695c', 54], smallCheck: ['b4975', 31], clock: ['96e75', 31], emergency: ['8b653', 27] } as const
 export function BookingIcon({ name }: { name: keyof typeof icons }) {
@@ -10,7 +11,8 @@ export function BookingButton({ secondary = false, danger = false, className = '
   return <button type="button" className={`booking-button ${secondary ? 'booking-secondary' : ''} ${danger ? 'booking-danger' : ''} ${className}`} {...props} />
 }
 export function BookingHeader({ title, subtitle }: { title: string; subtitle?: string }) {
-  return <header className="booking-header"><p>เทศบาลตำบลบ้านกลาง</p><h1 tabIndex={-1}>{title}</h1>{subtitle && <p className="booking-subtitle">{subtitle}</p>}</header>
+  const { name } = useMunicipality()
+  return <header className="booking-header"><p>{name}</p><h1 tabIndex={-1}>{title}</h1>{subtitle && <p className="booking-subtitle">{subtitle}</p>}</header>
 }
 export function BookingProgress({ step }: { step: number }) {
   return <nav className="booking-progress" aria-label={`ขั้นตอนที่ ${step} จาก 3`}><p>ขั้นตอนที่ {step} จาก 3</p><ol>{['ข้อมูลผู้ป่วย', 'จุดรับ', 'ตรวจสอบข้อมูล'].map((label, index) => <li key={label} aria-current={index + 1 === step ? 'step' : undefined} className={index + 1 < step ? 'complete' : ''}><span aria-hidden="true">{index + 1 < step ? '✓' : index + 1}</span><strong>{label}</strong></li>)}</ol></nav>

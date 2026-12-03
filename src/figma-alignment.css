@@ -363,6 +363,8 @@ body:has(.driver-shell) { background:var(--color-canvas); }
 .dispatch-sidebar-tools { display:none; }
 .municipal-logo { display:grid; place-items:center; width:48px; height:48px; flex-shrink:0; border:2px solid #c7e4d9; border-radius:50%; background:#ecf9f5; color:var(--color-primary); }
 .municipal-logo svg { width:32px; height:32px; }
+.municipal-logo-image { overflow:hidden; background:#fff; }
+.municipal-logo-image img { width:40px; height:40px; object-fit:contain; }
 .admin-sidebar .admin-brand { padding:0; }
 .admin-sidebar .admin-brand p { margin-top:4px; }
 .admin-sidebar nav a, .navigation-drawer:has(#admin-navigation) nav a { color:white; background:transparent; }

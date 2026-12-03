@@ -14,6 +14,10 @@ const valid = {
   MUNICIPAL_CONTACT_PHONE: '053123456',
   OSRM_URL: 'https://routing.example-provider.th',
   ALLOW_LINE_DELIVERY: 'false',
+  MUNICIPALITY_NAME: 'เทศบาลตำบลบ้านกลาง',
+  MUNICIPALITY_SHORT_NAME: 'ทต.บ้านกลาง',
+  MUNICIPALITY_AREA_NAME: 'ตำบลบ้านกลาง',
+  MUNICIPALITY_MAP_CENTER: '18.578321,99.008456',
 }
 const codes = result => result.findings.map(f => f.code)
 
@@ -26,7 +30,7 @@ test('accepts a complete production configuration', () => {
 test('reports each missing required setting by name only', () => {
   const result = productionPreflight({})
   assert.equal(result.ok, false)
-  for (const name of ['DATABASE_URL', 'SITE_HOST', 'PUBLIC_APP_URL', 'FRONTEND_ORIGIN', 'LINE_LOGIN_CHANNEL_ID', 'LINE_LIFF_ID', 'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'MUNICIPAL_CONTACT_PHONE', 'OSRM_URL'])
+  for (const name of ['DATABASE_URL', 'SITE_HOST', 'PUBLIC_APP_URL', 'FRONTEND_ORIGIN', 'LINE_LOGIN_CHANNEL_ID', 'LINE_LIFF_ID', 'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'MUNICIPAL_CONTACT_PHONE', 'OSRM_URL', 'MUNICIPALITY_NAME', 'MUNICIPALITY_SHORT_NAME', 'MUNICIPALITY_AREA_NAME', 'MUNICIPALITY_MAP_CENTER'])
     assert.ok(result.findings.some(f => f.code === 'MISSING' && f.setting === name), name)
 })
 
@@ -79,6 +83,11 @@ test('delivery stays gated: enabling requires a token and an explicit value', ()
   const enabled = productionPreflight({ ...valid, ALLOW_LINE_DELIVERY: 'true', LINE_CHANNEL_ACCESS_TOKEN: 'x'.repeat(40) })
   assert.equal(enabled.ok, true)
   assert.ok(enabled.findings.some(f => f.code === 'DELIVERY_ENABLED' && f.level === 'warning'))
+})
+
+test('validates the municipality profile', () => {
+  assert.ok(productionPreflight({ ...valid, MUNICIPALITY_MAP_CENTER: '51.5,-0.12' }).findings.some(f => f.setting === 'MUNICIPALITY_MAP_CENTER' && f.code === 'INVALID_FORMAT'))
+  assert.ok(productionPreflight({ ...valid, MUNICIPALITY_LOGO_URL: 'http://insecure.example/logo.png' }).findings.some(f => f.setting === 'MUNICIPALITY_LOGO_URL'))
 })
 
 test('requires a PostgreSQL URL with a non-default password', () => {

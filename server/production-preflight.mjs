@@ -2,9 +2,12 @@
 // synthetic providers or tunnels on the production path). Findings name the
 // setting and a stable code only; values are never echoed.
 import { pathToFileURL } from 'node:url'
+import { municipalityProfile } from './municipality.mjs'
 
 const REQUIRED = ['DATABASE_URL', 'SITE_HOST', 'PUBLIC_APP_URL', 'FRONTEND_ORIGIN', 'LINE_LOGIN_CHANNEL_ID', 'LINE_LIFF_ID',
-  'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'MUNICIPAL_CONTACT_PHONE', 'OSRM_URL']
+  'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'MUNICIPAL_CONTACT_PHONE', 'OSRM_URL',
+  // Each deployment states its own municipality explicitly; the Ban Klang defaults are not assumed.
+  'MUNICIPALITY_NAME', 'MUNICIPALITY_SHORT_NAME', 'MUNICIPALITY_AREA_NAME', 'MUNICIPALITY_MAP_CENTER']
 const UNSAFE_SWITCHES = ['ALLOW_ADMIN_SEED', 'ALLOW_SYNTHETIC_SEED', 'VITE_DEMO_MODE']
 const NON_PRODUCTION_HOST = /(^|\.)(localhost|trycloudflare\.com|ngrok(-free)?\.(app|io|dev)|example\.(org|com|net)|loca\.lt)$|^127\.|^0\.0\.0\.0$|^\[?::1\]?$/i
 const WEAK_PASSWORDS = new Set(['password', 'postgres', 'patient_transfer', 'changeme', 'secret'])
@@ -66,6 +69,11 @@ export function productionPreflight(env) {
     const url = httpsOrigin(env.OSRM_URL, { pathAllowed: true })
     if (!url) error('OSRM_URL', 'INVALID_ORIGIN')
     else if (url.hostname === 'router.project-osrm.org') warning('OSRM_URL', 'PUBLIC_DEMO_ROUTER')
+  }
+
+  try { municipalityProfile(env) } catch (problem) {
+    const setting = /Invalid (MUNICIPALITY_[A-Z_]+)/.exec(problem.message)?.[1] ?? 'MUNICIPALITY'
+    error(setting, 'INVALID_FORMAT')
   }
 
   for (const name of UNSAFE_SWITCHES) if (present(name) && env[name].trim().toLowerCase() !== 'false') error(name, 'UNSAFE_SWITCH')

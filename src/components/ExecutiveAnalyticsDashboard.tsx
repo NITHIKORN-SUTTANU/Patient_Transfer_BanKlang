@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useMunicipality } from '../services/municipality'
 import { BAN_KLANG_VILLAGES, SUPPORTED_HOSPITALS } from '../data/realisticSeed'
 import {
   bangkokClockFromMs,
@@ -32,6 +33,7 @@ export function ExecutiveAnalyticsDashboard({
   onLoadedSeed?: () => void
 }) {
   const overlay = useSeedOverlay()
+  const { areaName } = useMunicipality()
   const demoAllowed = isDemoModeAllowed()
   const demoActive = isInteractiveDemoActive()
   const bookings = overlay.active ? overlay.bookings : []
@@ -313,7 +315,7 @@ export function ExecutiveAnalyticsDashboard({
         <div>
           <h2 id="exec-analytics-title">แดชบอร์ดวิเคราะห์เชิงนโยบายสำหรับผู้บริหาร (Executive Analytics)</h2>
           <p className="admin-muted">
-            สถิติภาพรวมแบบไม่ระบุตัวตนผู้ป่วย เพื่อวางแผนกำลังรถ งบประมาณ และการจัดสรรอุปกรณ์ 12 หมู่บ้านตำบลบ้านกลาง
+            สถิติภาพรวมแบบไม่ระบุตัวตนผู้ป่วย เพื่อวางแผนกำลังรถ งบประมาณ และการจัดสรรอุปกรณ์ {analytics.villages.length} หมู่บ้าน{areaName}
           </p>
         </div>
         {demoAllowed && !hasChartData && (
@@ -407,7 +409,7 @@ export function ExecutiveAnalyticsDashboard({
           </section>
 
           <section className="admin-chart-card" aria-labelledby="chart-village-title">
-            <h3 id="chart-village-title">การกระจายตัวตามเขตพื้นที่ 12 หมู่บ้าน (ต.บ้านกลาง)</h3>
+            <h3 id="chart-village-title">การกระจายตัวตามเขตพื้นที่ {analytics.villages.length} หมู่บ้าน ({areaName})</h3>
             <ul className="admin-bar-list compact">
               {analytics.villages.map(v => (
                 <li key={v.id} className="admin-bar-row">

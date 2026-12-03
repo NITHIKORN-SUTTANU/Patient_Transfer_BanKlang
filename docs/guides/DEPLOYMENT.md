@@ -1,6 +1,8 @@
 # Production deployment
 
-Version 0.1, 4 December 2026. Applies to the 14 December cutover and 15 December go-live (SRS section 9). Covers the deployment/configuration and release/rollback items of SRS section 6.2. Backup scheduling, outage runbooks and Thai user guides are separate deliverables and still pending.
+Version 0.2, 4 December 2026 (municipality profile added).
+One code base serves every municipality; each gets its own deployment. The Thai checklist for a new municipality is [NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md).
+ Applies to the 14 December cutover and 15 December go-live (SRS section 9). Covers the deployment/configuration and release/rollback items of SRS section 6.2. Backup scheduling, outage runbooks and Thai user guides are separate deliverables and still pending.
 
 ## What the production stack is
 
@@ -27,6 +29,7 @@ All values go only into the private `.env.production` on the host (template: `de
 3. Approved privacy notice text and version, and the municipal contact phone.
 4. Approved HTTPS routing provider (OSRM-compatible). The public OSRM demo server only triggers a warning, but is not an approved production provider.
 5. Approved master data (hospitals, service villages, depot, closures) and real staff/driver accounts.
+6. Municipality profile (FR-052): full, short and area names, map starting point (`latitude,longitude`), and optionally a logo placed in `deploy/branding/` and referenced as `MUNICIPALITY_LOGO_URL=/branding/<file>`. The gateway serves that folder read-only at `/branding/`.
 
 ## Preflight
 
@@ -39,6 +42,7 @@ The preflight checks names and formats only and never prints values:
 - `ALLOW_ADMIN_SEED`, `ALLOW_SYNTHETIC_SEED` and `VITE_DEMO_MODE` are absent or `false`;
 - `ALLOW_LINE_DELIVERY` is `true` or `false`; `true` requires a Messaging token and still prints a warning;
 - the database URL is PostgreSQL with a strong password.
+- the municipality profile is set explicitly and valid (names without markup, a map point in Thailand, an HTTPS or `/branding/` logo); the Ban Klang defaults are never assumed in production.
 
 Run it on its own before anything else:
 
@@ -54,7 +58,13 @@ The Compose `preflight` service runs the same check (set `ENV_FILE` to use a set
 2. Build on the host: `docker compose -f compose.production.yaml --env-file .env.production build api gateway`.
 3. Start: `docker compose -f compose.production.yaml --env-file .env.production up -d`.
 4. Check: `docker compose ... ps` shows `preflight` and `migrate` exited 0, `api` healthy; `docker compose ... logs migrate` lists the applied migrations.
-5. Create the first administrator with `npm run db:create-staff` (run in the API container); then create staff, drivers, vehicles and working windows through the admin screens. Load only approved master data; never run the seed import.
+5. Create the first administrator without putting the password in the command or shell history:
+   ```sh
+   read -rs STAFF_PASSWORD && export STAFF_PASSWORD
+   docker compose -f compose.production.yaml --env-file .env.production run --rm \n     -e STAFF_USERNAME=<username> -e STAFF_NAME='<display name>' -e STAFF_ROLE=admin -e STAFF_PASSWORD \n     migrate node scripts/database/create-staff.mjs
+   unset STAFF_PASSWORD
+   ```
+   Then create staff, drivers, vehicles and working windows through the admin screens. Load only approved master data; never run the seed import.
 6. Smoke checks over HTTPS: `/api/health`, `/api/config` (LIFF ID present, LINE enabled), `/booking`, `/staff/login`, sign-in for each staff role, and a LINE sign-in on Android and iPhone through `https://liff.line.me/<LIFF_ID>`.
 7. Take and verify a backup (`pg_dump -Fc`) before accepting real requests, and record it in the cutover record.
 8. Update **Live access by role** in the root `README.md` with the permanent links.

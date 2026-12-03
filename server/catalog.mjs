@@ -9,7 +9,7 @@ export async function catalog(client,user) {
     const {rows:drivers}=await client.query(`SELECT d.id,u.display_name AS name,d.active AND u.active AND u.role='driver' AS active,to_json(d.capabilities) AS capabilities,
       EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.driver_id=d.id AND h.ends_at IS NULL) AS held
       FROM patient_transfer.drivers d JOIN patient_transfer.users u ON u.id=d.user_id ORDER BY u.display_name`)
-    const {rows:locations}=await client.query('SELECT id,name,kind FROM patient_transfer.locations WHERE active ORDER BY kind,name')
+    const {rows:locations}=await client.query('SELECT id,name,kind,ST_Y(point::geometry) AS latitude,ST_X(point::geometry) AS longitude FROM patient_transfer.locations WHERE active ORDER BY kind,name')
     const {rows:[settings]}=await client.query('SELECT depot_location_id,revision FROM patient_transfer.service_settings')
     const {rows:closures}=await client.query("SELECT to_char(closed_on,'YYYY-MM-DD') AS date,reason FROM patient_transfer.service_closures WHERE active ORDER BY closed_on")
     Object.assign(result,{vehicles,drivers,locations,depotLocationId:settings?.depot_location_id??null,configurationRevision:Number(settings?.revision??0),closures})

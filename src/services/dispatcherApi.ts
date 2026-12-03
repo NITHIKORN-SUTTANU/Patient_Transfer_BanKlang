@@ -26,7 +26,7 @@ export interface Catalog {
   villages?: { id: string; name: string; number: number }[];
   vehicles: { id: string; name: string; plate: string; active: boolean; held: boolean; capabilities?: string[] }[];
   drivers: { id: string; name: string; active: boolean; held: boolean; capabilities?: string[] }[];
-  locations: { id: string; name: string; kind: string }[]; depotLocationId: string | null;
+  locations: { id: string; name: string; kind: string; latitude?: number; longitude?: number }[]; depotLocationId: string | null;
   configurationRevision?: number;
 }
 export function precedingTrips(bookings: ApiBooking[], bookingId: string, vehicleId: string, driverId: string) {

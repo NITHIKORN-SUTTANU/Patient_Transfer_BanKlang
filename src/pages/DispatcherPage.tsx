@@ -1,6 +1,7 @@
 import { MunicipalLogo } from '../components/MunicipalLogo'
+import { useMunicipality } from '../services/municipality'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Booking } from '../data/seed'
 import { bangkokDate } from '../services/booking'
@@ -161,12 +162,19 @@ function revealAssignmentCard(card: HTMLElement) {
 }
 
 export function DispatcherPage() {
+  const municipality = useMunicipality()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { active: demoActive } = useInteractiveDemo()
   const screen = pathname.replace(/\/$/, '').split('/')[2] || 'dashboard'
   const remote = useDispatcherData(params.get('booking') ?? undefined)
+  const catalogForDepot = remote.data?.catalog
+  const mapDepot = useMemo(() => {
+    const location = catalogForDepot?.locations.find(row => row.id === catalogForDepot.depotLocationId)
+    return location && Number.isFinite(location.latitude) && Number.isFinite(location.longitude)
+      ? { name: location.name, latitude: Number(location.latitude), longitude: Number(location.longitude) } : null
+  }, [catalogForDepot])
   const state = remote.data?.state ?? createSeedState()
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
@@ -488,7 +496,7 @@ export function DispatcherPage() {
       ? `${working ? 'กำลังรับ-ส่ง' : 'งานถัดไป'} · ปลายทาง ${shortHospital(currentTrip.details?.hospital)}`
       : completedTodayTrip
       ? `จบงานล่าสุดที่ ${shortHospital(completedTodayTrip.details?.hospital)} (พร้อมต่อรอบ)`
-      : 'ประจำที่ศูนย์รถ ทต.บ้านกลาง'
+      : `ประจำที่ศูนย์รถ ${municipality.shortName}`
     const locationTone: 'incident' | 'active' | 'completed' | 'depot' = hasIncident
       ? 'incident'
       : currentTrip
@@ -729,6 +737,7 @@ export function DispatcherPage() {
             defaultDate={focusDate}
             onOpenDetails={openDetails}
             onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}
+            depot={mapDepot}
           />
         ) : <>
         <div className="dispatch-dashboard-queues">

@@ -3,7 +3,7 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) added 4 December 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
 **Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
@@ -31,6 +31,8 @@ The system shall support one-way transportation from an eligible pickup point wi
 Included capabilities are consent, requester-owned saved patient information, booking intake, map/GPS pickup selection, backward scheduling, vehicle/driver conflict checks, dispatcher approval and assignment, driver milestones, cancellations and exceptions, LINE notifications, resource/master-data administration, closure and geospatial-change review, access controls, audit records, reports, and operational documentation.
 
 Excluded capabilities are emergency dispatch, medical assessment, clinical-record integration, shared multi-patient rides, scheduled hospital-to-home return journeys, inter-hospital transfer booking, continuous live vehicle tracking, hardware telemetry, fares, payment/refund processing and commercial billing. An incident response may record an actual alternative patient arrangement without turning this platform into a return-trip or emergency dispatch service.
+
+Ban Klang is the first deployment. The same software shall be reusable by other municipalities: each municipality receives a separate deployment with its own database, LINE Official Account/LIFF channels, privacy notice, master data and accounts. Municipality-specific identity (names, logo and map starting area) shall be deployment configuration and master data rather than source-code changes. A single shared multi-municipality (multi-tenant) installation is excluded.
 
 The current UI is the final visual baseline. The team shall preserve its layouts, typography, spacing, navigation, responsive behavior, cards and dialogs. Small additions or changes may provide controls required by this specification. The team shall not replace it with an unrelated workspace design.
 
@@ -64,7 +66,7 @@ The current UI is the final visual baseline. The team shall preserve its layouts
 | RPO / RTO | Recovery point objective (maximum acceptable data loss: one hour) / recovery time objective (restore verified service within four hours) |
 | SUS | System Usability Scale; report results if collected, without an invented acceptance threshold |
 
-“Shall” denotes a requirement. Must requirements are mandatory for acceptance. Should requirements require implementation or an explicit, recorded stakeholder decision to defer them. Detailed FR-001–FR-050 retain their existing identifiers; FR-051 extends the baseline for post-pickup destination changes. Original reference FR-01–FR-12 are a separate namespace. No original FR-13–FR-26 catalog is assumed.
+“Shall” denotes a requirement. Must requirements are mandatory for acceptance. Should requirements require implementation or an explicit, recorded stakeholder decision to defer them. Detailed FR-001–FR-050 retain their existing identifiers; FR-051 extends the baseline for post-pickup destination changes; FR-052 adds the reusable municipality profile. Original reference FR-01–FR-12 are a separate namespace. No original FR-13–FR-26 catalog is assumed.
 
 ### 1.5 Assumptions, dependencies and items requiring confirmation
 
@@ -225,6 +227,7 @@ Operational details shall be available only for assigned current-day work during
 | FR-045 | Must | Suspension or role reduction shall revoke affected existing sessions promptly; stale access shall not continue. | TC-P01 |
 | FR-046 | Must | Administrator and dispatcher actions shall be attributed and audited with necessary timestamps, entities and reasons/history. | TC-P01 |
 | FR-047 | Must | The system shall produce daily dispatch manifests as `.xlsx` and printable PDF, and monthly `.xlsx` reports with the three specified sheets, subject to municipal field acceptance. | TC-X01, TC-X02 |
+| FR-052 | Should | Each deployment shall supply its municipality profile (full, short and area names, optional logo, map starting point and zoom) through validated deployment configuration. Screens, the page title and exports shall use it instead of fixed municipality text, and a production deployment shall refuse to start without an explicit valid profile. Service hours remain the fixed 06:00–16:00 rule until a separate change makes them configurable. | TC-A03 |
 
 Notification provider acceptance shall not be displayed as message-read confirmation. Transient delivery failure shall retry with stable deduplication keys and bounded scheduling; permanent failure shall be visible to authorized staff. Missing credentials shall not produce fake delivery success. No confidential clinical content shall be included in messages.
 
@@ -702,6 +705,7 @@ Test evidence shall identify the requirement/test ID, build/version, date, envir
 | TC-R05 | FR-051 | Dispatcher-only post-pickup supported-hospital change retains same reference, actual pickup/phase/history and original commitments; verified current location/route, stale-action rejection, atomic rollback, downstream/readiness checks and correct continuation versus ABORTED |
 | TC-A01 | FR-041, FR-044 | Authorized master/account/window edits, valid references/capabilities and blocked unsafe deactivation |
 | TC-A02 | FR-042–FR-043, FR-050 | Recalculation proposals and dispatcher confirmation preserve old schedule; closures flag existing work without silent cancellation |
+| TC-A03 | FR-052 | A second fictional municipality profile shows its own names, logo and map start with no Ban Klang text on staff screens; an unconfigured development deployment shows the Ban Klang default; production preflight rejects a missing or invalid profile |
 | TC-P01 | FR-002, FR-005, FR-010, FR-026, FR-032, FR-045–FR-046; NFR-04 | Token/role/ownership negatives, consent/profile isolation, finished-detail denial, minimized history, audit attribution and access revocation |
 | TC-P02 | Section 3.1 matrix; FR-045–FR-047, FR-051; NFR-04 | Exercise allowed and denied cells for every role, including administrator denial of patient-bearing daily exports and operational decisions; revocation denies the next protected request after commit |
 | TC-N01 | FR-040 | Correct recipients/templates, transactional outbox, stable retry identity, bounded/permanent failures and no false read receipt |
@@ -751,7 +755,7 @@ Defects shall record severity, impacted requirement, reproduction, expected/actu
 
 ### 8.2 Traceability and completion rules
 
-The FR tables in section 2 provide individual requirement-to-test mappings for FR-001–FR-051. Sections 2.1.1, 2.3.1, 2.5.1, 2.6.1 and 2.7.1 refine those requirements and are verified by TC-C06, TC-D05, TC-N02, TC-R05 and TC-X02 respectively. The permission matrix maps to TC-P02; NFR-P01–NFR-P06 map to TC-O02. Section 4.2 maps requirements to architectural owners; section 4.3 maps them to actual web routes/source. Section 5 maps the persisted concepts and invariants; section 7 defines acceptance scenarios. A reviewer can therefore trace an SRS requirement to design, app owner, data rule and required test, and trace a real app surface back to its requirements.
+The FR tables in section 2 provide individual requirement-to-test mappings for FR-001–FR-052. Sections 2.1.1, 2.3.1, 2.5.1, 2.6.1 and 2.7.1 refine those requirements and are verified by TC-C06, TC-D05, TC-N02, TC-R05 and TC-X02 respectively. The permission matrix maps to TC-P02; NFR-P01–NFR-P06 map to TC-O02. Section 4.2 maps requirements to architectural owners; section 4.3 maps them to actual web routes/source. Section 5 maps the persisted concepts and invariants; section 7 defines acceptance scenarios. A reviewer can therefore trace an SRS requirement to design, app owner, data rule and required test, and trace a real app surface back to its requirements.
 
 The evidence record for each requirement shall contain: requirement ID, owning use case(s), route/component, API/domain owner, affected entities/constraints, test IDs, executed evidence, result and outstanding defect/decision. A file pointer alone is not proof of completion. The implementation plan may record progress, but shall not redefine this SRS to hide incomplete work.
 
@@ -808,6 +812,6 @@ Book the 9–11 December user/UAT and staff-training sessions and named reviewer
 
 ### 9.3 Change control and delivery contents
 
-Every scope or requirement change shall record the requester, reason, impacted FR/NFR/use case, design/data/API implications, test changes, effort/dependency impact and approving owner. The SRS version, affected diagrams and traceability evidence shall be updated together. Existing IDs shall remain stable; future requirements shall receive new identifiers rather than silently repurposing FR-001–FR-051 or the adopted NFR identifiers.
+Every scope or requirement change shall record the requester, reason, impacted FR/NFR/use case, design/data/API implications, test changes, effort/dependency impact and approving owner. The SRS version, affected diagrams and traceability evidence shall be updated together. Existing IDs shall remain stable; future requirements shall receive new identifiers rather than silently repurposing FR-001–FR-052 or the adopted NFR identifiers.
 
 Final delivery shall include this SRS with its embedded architecture/state/sequence/ER diagrams, maintained use-case/actor references, the accepted UI and source/build, migration and API specifications, deployment and recovery instructions, Thai user guides/runbooks, test/traceability evidence, usability/accessibility results, report samples using synthetic/minimized data and actual approval/release records. Original source requirements and references shall remain available as provenance.

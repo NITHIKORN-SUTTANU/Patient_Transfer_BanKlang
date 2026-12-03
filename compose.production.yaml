@@ -68,6 +68,8 @@ services:
     volumes:
       - production_caddy_data:/data
       - production_caddy_config:/config
+      # Municipality logo and other public brand files, served at /branding/.
+      - ./deploy/branding:/srv/branding:ro
     depends_on:
       api:
         condition: service_healthy
