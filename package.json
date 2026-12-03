@@ -13,6 +13,8 @@
     "lint": "eslint .",
     "test:e2e": "playwright test",
     "test:domain": "node --experimental-strip-types --test tests/lifecycle.test.mjs tests/scheduling.test.mjs tests/dispatch.test.mjs",
+    "test:preflight": "node --test tests/production-preflight.test.mjs",
+    "preflight:production": "node --env-file=.env.production server/production-preflight.mjs",
     "db:start": "docker compose up --detach --wait database",
     "db:stop": "docker compose stop database",
     "db:migrate": "node --env-file-if-exists=.env scripts/database/migrate.mjs up",

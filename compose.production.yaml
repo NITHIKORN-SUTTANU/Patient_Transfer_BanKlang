@@ -1,0 +1,78 @@
+# Production stack (SRS 9.1). Settings come from a private .env.production
+# (template: deploy/production.env.example). The preflight job fails closed on
+# demo hosts, tunnels, seed/demo switches or missing LINE/notice/routing input,
+# so migrations and the API never start with a non-production configuration.
+name: patient-transfer
+
+x-api: &api
+  image: patient-transfer-api:${RELEASE_TAG:?Set RELEASE_TAG}
+  env_file: ${ENV_FILE:-.env.production}
+  environment:
+    DATABASE_URL: postgresql://patient_transfer:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@database:5432/patient_transfer
+    API_HOST: 0.0.0.0
+    API_PORT: 3001
+
+services:
+  database:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: patient_transfer
+      POSTGRES_USER: patient_transfer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - production_database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U patient_transfer -d patient_transfer']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  preflight:
+    <<: *api
+    restart: 'no'
+    command: [node, server/production-preflight.mjs]
+  migrate:
+    <<: *api
+    restart: 'no'
+    command: [node, scripts/database/migrate.mjs, up]
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+      database:
+        condition: service_healthy
+  api:
+    <<: *api
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  gateway:
+    image: patient-transfer-web:${RELEASE_TAG:?Set RELEASE_TAG}
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    environment:
+      DEMO_SITE: ${SITE_HOST:?Set SITE_HOST}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - production_caddy_data:/data
+      - production_caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  production_database:
+  production_caddy_data:
+  production_caddy_config:
