@@ -10,28 +10,37 @@ import {
   type BackwardBlockedWindow,
 } from '../domain/capacity'
 import type { Catalog } from '../services/dispatcherApi'
+import { useServiceHours } from '../services/municipality'
+import type { ServiceHours } from '../domain/appointmentHours'
 import { dispatchDate } from '../services/dispatch'
 import { DateFilterButton } from './DateFilterButton'
 import { ServiceSymbol } from './ServiceSymbol'
 
-const DAY_START_MIN = 6 * 60 // 06:00
-const DAY_END_MIN = 18 * 60 // 18:00
-const DAY_SPAN_MIN = DAY_END_MIN - DAY_START_MIN
-const SERVICE_END_MIN = 16 * 60 // published service hours end at 16:00
-const SCALE_HOURS = [6, 9, 12, 15, 18]
+interface TimelineAxis { start: number; end: number; scale: number[] }
+const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+/** Axis from the configured service hours (FR-053): the default 06:00–16:00 gives the original 06:00–18:00 axis. */
+function timelineAxis(hours: ServiceHours): TimelineAxis {
+  const startHour = Math.min(6, Math.floor(clockToMinutes(hours.opensAt) / 60))
+  const endHour = Math.max(startHour + 12, Math.ceil(clockToMinutes(hours.closesAt) / 60) + 2)
+  const scale: number[] = []
+  for (let hour = startHour; hour < endHour; hour += 3) scale.push(hour)
+  scale.push(endHour)
+  return { start: startHour * 60, end: endHour * 60, scale }
+}
 
 function clockToMinutes(clock: string): number {
   const [h, m] = clock.split(':').map(Number)
   return (h || 0) * 60 + (m || 0)
 }
 
-function pctFromClock(clock: string): number {
+function pctFromClock(clock: string, axis: TimelineAxis): number {
   const mins = clockToMinutes(clock)
-  return Math.max(0, Math.min(100, ((mins - DAY_START_MIN) / DAY_SPAN_MIN) * 100))
+  return Math.max(0, Math.min(100, ((mins - axis.start) / (axis.end - axis.start)) * 100))
 }
 
-function pctFromMs(ms: number): number {
-  return pctFromClock(bangkokClockFromMs(ms))
+function pctFromMs(ms: number, axis: TimelineAxis): number {
+  return pctFromClock(bangkokClockFromMs(ms), axis)
 }
 
 function isTripUnderway(booking: Booking): boolean {
@@ -80,6 +89,8 @@ export function VehicleTimelineView({
 }) {
   const [todayDate] = useState(() => bangkokDateFromMs(Date.now()))
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const serviceHours = useServiceHours()
+  const axis = useMemo(() => timelineAxis(serviceHours), [serviceHours])
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
     return () => window.clearInterval(timer)
@@ -206,9 +217,9 @@ export function VehicleTimelineView({
 
   const isTodayView = !isAllDays && selectedDate === todayDate
   const nowMinutes = clockToMinutes(bangkokClockFromMs(nowMs))
-  const showNow = isTodayView && nowMinutes >= DAY_START_MIN && nowMinutes <= DAY_END_MIN
-  const nowPct = pctFromClock(bangkokClockFromMs(nowMs))
-  const offHoursPct = pctFromClock(`${String(SERVICE_END_MIN / 60).padStart(2, '0')}:00`)
+  const showNow = isTodayView && nowMinutes >= axis.start && nowMinutes <= axis.end
+  const nowPct = pctFromClock(bangkokClockFromMs(nowMs), axis)
+  const offHoursPct = pctFromClock(serviceHours.closesAt, axis)
 
   return (
     <section className="dispatch-panel dispatch-timeline-panel" aria-labelledby="vehicle-timeline-title">
@@ -252,7 +263,7 @@ export function VehicleTimelineView({
 
       {isAllDays ? (
         <p className="dispatch-timeline-all-days-note" role="status">
-          เลือกวันที่ด้านบนเพื่อดูแถบช่วงเวลารายวัน (06:00–18:00 น.) — ด้านล่างแสดงสรุปรายการงานแยกตามรถและวันที่โดยไม่ซ้อนแถบเวลาต่างวันกัน
+          เลือกวันที่ด้านบนเพื่อดูแถบช่วงเวลารายวัน ({hhmm(axis.start)}–{hhmm(axis.end)} น.) — ด้านล่างแสดงสรุปรายการงานแยกตามรถและวันที่โดยไม่ซ้อนแถบเวลาต่างวันกัน
         </p>
       ) : (
         <>
@@ -260,13 +271,13 @@ export function VehicleTimelineView({
             <li><i className="dispatch-timeline-swatch deadhead" aria-hidden="true" />ออกรถไปรับผู้ป่วย</li>
             <li><i className="dispatch-timeline-swatch transport" aria-hidden="true" />นำส่งโรงพยาบาล</li>
             <li><i className="dispatch-timeline-swatch turnaround" aria-hidden="true" />พักเตรียมรถ 30 นาที</li>
-            <li><i className="dispatch-timeline-swatch off-hours" aria-hidden="true" />นอกเวลาบริการ (หลัง 16:00 น.)</li>
+            <li><i className="dispatch-timeline-swatch off-hours" aria-hidden="true" />นอกเวลาบริการ (หลัง {serviceHours.closesAt} น.)</li>
             {isTodayView && <li><i className="dispatch-timeline-swatch now" aria-hidden="true" />เวลาปัจจุบัน</li>}
           </ul>
           <div className="dispatch-timeline-scale" aria-hidden="true">
-            {SCALE_HOURS.map(hour => (
-              <span key={hour} style={{ left: `${((hour * 60 - DAY_START_MIN) / DAY_SPAN_MIN) * 100}%` }}>
-                {String(hour).padStart(2, '0')}:00{hour * 60 === DAY_END_MIN ? ' น.' : ''}
+            {axis.scale.map(hour => (
+              <span key={hour} style={{ left: `${((hour * 60 - axis.start) / (axis.end - axis.start)) * 100}%` }}>
+                {String(hour).padStart(2, '0')}:00{hour * 60 === axis.end ? ' น.' : ''}
               </span>
             ))}
           </div>
@@ -321,8 +332,8 @@ export function VehicleTimelineView({
                       <div className="dispatch-timeline-off-hours" style={{ left: `${offHoursPct}%` }} />
                       {dayTrips.length === 0 && <span className="dispatch-timeline-track-empty">{!v.active ? 'ปิดใช้งาน' : v.held ? 'รอยืนยันความพร้อม' : 'ว่างทั้งวัน'}</span>}
                       {lanedTrips.map(({ booking, window, lane }) => {
-                        const leftPct = pctFromMs(window.startMs)
-                        const rightPct = pctFromMs(window.endMs)
+                        const leftPct = pctFromMs(window.startMs, axis)
+                        const rightPct = pctFromMs(window.endMs, axis)
                         const widthPct = Math.max(8, rightPct - leftPct)
                         const arrivalMs = Date.parse(window.arrivalAt)
                         const total = Math.max(1, window.endMs - window.startMs)

@@ -3,6 +3,7 @@ import { transitionTrip } from '../src/domain/lifecycle.ts'
 import { assignProductionTrip, modifyProductionTrip } from '../src/domain/assignment.ts'
 import { confirmReservation } from '../src/domain/scheduling.ts'
 import { isAppointmentClock } from '../src/domain/appointmentHours.ts'
+import { serviceHours } from './service-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { citizenFields, citizenText, resolvePickupVillage } from './citizen-fields.mjs'
 import { requireCurrentConsent } from './consents.mjs'
@@ -111,7 +112,8 @@ export async function loadScheduling(client, now) {
     FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id JOIN patient_transfer.hospitals h ON h.id=s.hospital_id
     LEFT JOIN LATERAL (SELECT * FROM patient_transfer.trip_route_legs WHERE schedule_id=s.id ORDER BY version DESC LIMIT 1) r ON true
     WHERE s.committed AND s.released_at IS NULL AND (s.handover_at IS NULL OR s.srs_turnaround) ORDER BY s.departure_at`)
-  const context = { calendar: { timezone:'Asia/Bangkok',opensAt:'06:00',closesAt:'16:00',closureDates:closures.map(row=>row.day) },
+  const hours = await serviceHours(client)
+  const context = { calendar: { timezone:'Asia/Bangkok',...hours,closureDates:closures.map(row=>row.day) },
     vehicles:resources(vehicles,'vehicle_id'), drivers:resources(drivers,'driver_id'),
     reservations:schedules.map(row=>({ input: inputFromSchedule(row), completed:!!row.handover_at, legacy:!row.srs_turnaround, schedule:{tripId:row.booking_id,hospitalId:row.hospital_location_id,
       vehicleId:row.vehicle_id,driverId:row.driver_id,origin:inputFromSchedule(row).origin,
@@ -263,7 +265,8 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
     if(Object.hasOwn(changes,'appointmentAt')) {
       const appointment=Date.parse(changes.appointmentAt)
       check(typeof changes.appointmentAt==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(changes.appointmentAt)&&Number.isFinite(appointment),400,'Explicit appointment timezone required')
-      check(isAppointmentClock(new Date(appointment+7*3600000).toISOString().slice(11,23)),422,'Appointment must be between 06:00 and 16:00 Bangkok time',{code:'BOOKING_OUTSIDE_HOURS'})
+      const hours=await serviceHours(client)
+      check(isAppointmentClock(new Date(appointment+7*3600000).toISOString().slice(11,23),hours),422,`Appointment must be between ${hours.opensAt} and ${hours.closesAt} Bangkok time`,{code:'BOOKING_OUTSIDE_HOURS',...hours})
     }
     for(const key of ['latitude','longitude']) if(Object.hasOwn(changes,key)) check(typeof changes[key]==='number',400,'Numeric pickup coordinates required')
     if(Object.hasOwn(changes,'pickupAddress')) text(changes.pickupAddress,'pickup address',1000)
@@ -353,7 +356,8 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   check(typeof body.appointmentAt==='string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(body.appointmentAt)&&Number.isFinite(appointment)&&appointment-Date.parse(now)>=48*3600000,422,'Appointment requires at least 48-hour notice and explicit timezone',{code:'BOOKING_LEAD_TIME'})
   const date=new Date(appointment+7*3600000).toISOString().slice(0,10)
   const clock=new Date(appointment+7*3600000).toISOString().slice(11,23)
-  check(isAppointmentClock(clock),422,'Appointment must be between 06:00 and 16:00 Bangkok time',{code:'BOOKING_OUTSIDE_HOURS'})
+  const hours=await serviceHours(client)
+  check(isAppointmentClock(clock,hours),422,`Appointment must be between ${hours.opensAt} and ${hours.closesAt} Bangkok time`,{code:'BOOKING_OUTSIDE_HOURS',...hours})
   const {rows:closures}=await client.query('SELECT 1 FROM patient_transfer.service_closures WHERE closed_on=$1 AND active',[date])
   check(!closures.length,422,'Service closed on appointment date',{code:'BOOKING_DATE_CLOSED'})
   const id=randomUUID()

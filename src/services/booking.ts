@@ -1,4 +1,5 @@
 import { isAppointmentClock } from '../domain/appointmentHours'
+import { getServiceHours } from './municipality'
 
 export const PATIENT_TITLES = ['นาย', 'นาง', 'นางสาว'] as const
 type PatientTitle = typeof PATIENT_TITLES[number]
@@ -63,7 +64,7 @@ export function validatePatient(d: BookingDetails, now = Date.now()) {
   if (!d.hospital) errors.hospital = 'กรุณาเลือกโรงพยาบาล'
   if (!d.date) errors.date = 'กรุณาเลือกวันนัดหมาย'
   if (!d.time) errors.time = 'กรุณาเลือกเวลานัดหมาย'
-  else if (!isAppointmentClock(d.time)) errors.time = 'กรุณาเลือกเวลานัดระหว่าง 06:00–16:00 น.'
+  else if (!isAppointmentClock(d.time, getServiceHours())) errors.time = `กรุณาเลือกเวลานัดระหว่าง ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
   else if (d.date && !meetsLeadTime(d.date, d.time, now)) errors.time = 'กรุณาจองล่วงหน้าอย่างน้อย 48 ชั่วโมง'
   return errors
 }

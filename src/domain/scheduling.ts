@@ -1,4 +1,5 @@
 import type { ResourceReservation, ServiceCalendar, TripOrigin } from './lifecycle.ts'
+import { validServiceHours } from './appointmentHours.ts'
 
 const MINUTE = 60_000
 export const HOSPITAL_TURNAROUND_MINUTES = 30
@@ -93,7 +94,7 @@ const iso = (value: number) => {
 }
 const localDay = (value: number) => new Date(value + 7 * 60 * MINUTE).toISOString().slice(0, 10)
 function validateCalendar(calendar: ServiceCalendar) {
-  requireSchedule(calendar.timezone === 'Asia/Bangkok' && calendar.opensAt === '06:00' && calendar.closesAt === '16:00', 'INVALID', 'Expected confirmed Bangkok service hours 06:00–16:00')
+  requireSchedule(calendar.timezone === 'Asia/Bangkok' && validServiceHours(calendar), 'INVALID', 'Expected valid Bangkok service hours')
   for (const day of calendar.closureDates) {
     requireSchedule(/^\d{4}-\d{2}-\d{2}$/.test(day), 'INVALID', 'Closure dates must be YYYY-MM-DD')
     time(`${day}T00:00:00+07:00`)
@@ -128,7 +129,7 @@ export function calculateSchedule(input: ScheduleInput, calendar: ServiceCalenda
   requireSchedule(!calendar.closureDates.some(day => day >= departureDay && day <= appointmentDay), 'CLOSED', 'Trip falls on a configured closure date')
   if (input.historicalTurnaroundMinutes === undefined) {
     const clock = (value: number) => iso(value + 7 * 60 * MINUTE).slice(11, 23)
-    requireSchedule(departureDay === localDay(ready) && clock(departure) >= '06:00:00.000' && clock(ready) <= '16:00:00.000', 'HOURS', 'The full trip including turnaround must fit 06:00–16:00')
+    requireSchedule(departureDay === localDay(ready) && clock(departure) >= `${calendar.opensAt}:00.000` && clock(ready) <= `${calendar.closesAt}:00.000`, 'HOURS', `The full trip including turnaround must fit ${calendar.opensAt}–${calendar.closesAt}`)
   }
   return { tripId: request.tripId, hospitalId: request.hospitalId, vehicleId: input.vehicleId, driverId: input.driverId,
     origin: { ...origin }, departureAt, pickupAt: iso(pickup), arrivalAt: iso(arrival), readyAt, pickupWaitingMinutes: waiting }

@@ -250,3 +250,18 @@ test('citizen backward-scheduled capacity engine blocks overlapping slots and in
   assert.equal(stretcherBlocked.available, false)
   assert.equal(stretcherBlocked.reason, 'equipment_unavailable')
 })
+
+test('FR-053: administrator-set service hours replace the 06:00-16:00 default', () => {
+  const extended = { ...calendar, opensAt: '07:00', closesAt: '18:00' }
+  // Appointment 17:00: ready 17:10 fits 07:00-18:00 but not the default 16:00 close.
+  assert.throws(() => calculateSchedule(input('late', '17:00'), calendar), { code: 'HOURS' })
+  assert.equal(calculateSchedule(input('late', '17:00'), extended).readyAt, '2026-11-12T10:10:00.000Z')
+  // Appointment 07:30: departure 06:20 fits the default but not a 07:00 opening.
+  assert.ok(calculateSchedule(input('early', '07:30'), calendar))
+  assert.throws(() => calculateSchedule(input('early', '07:30'), extended), { code: 'HOURS' })
+  assert.equal(isAppointmentClock('17:30', { opensAt: '07:00', closesAt: '18:00' }), true)
+  assert.equal(isAppointmentClock('06:30', { opensAt: '07:00', closesAt: '18:00' }), false)
+  assert.equal(isAppointmentClock('17:30'), false)
+  for (const bad of [{ opensAt: '10:00', closesAt: '11:00' }, { opensAt: '16:00', closesAt: '06:00' }, { opensAt: '6:00', closesAt: '16:00' }])
+    assert.throws(() => calculateSchedule(input(), { ...calendar, ...bad }), { code: 'INVALID' })
+})

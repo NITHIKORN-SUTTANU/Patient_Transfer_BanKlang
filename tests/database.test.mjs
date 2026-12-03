@@ -72,9 +72,10 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
       assert.equal((await client.query('SELECT count(*)::int AS count FROM public.patient_transfer_migrations')).rows[0].count, 0)
     })
     await t.test('apply, repeat, empty rollback, and reapply succeed', async () => {
-      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo'])
+      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo', '023_configurable_service_hours'])
       assert.deepEqual(await migrate(client), [])
-      assert.deepEqual(await migrate(client, 'status'), [{ id: '001_foundation', applied: true }, { id: '002_dispatch_changes', applied: true }, { id: '003_api_support', applied: true }, { id: '004_citizen_fields', applied: true }, { id: '005_consent_decisions', applied: true }, { id: '006_admin_accounts', applied: true }, { id: '007_admin_resources', applied: true }, { id: '008_service_administration', applied: true }, { id: '009_destination_continuation', applied: true }, { id: '010_notification_review', applied: true }, { id: '011_notification_messages', applied: true }, { id: '012_assignment_labels', applied: true }, { id: '013_dispatch_review', applied: true }, { id: '014_capacity_evidence', applied: true }, { id: '015_intake_identity', applied: true }, { id: '016_address_pickup', applied: true }, { id: '017_map_pickups_without_village', applied: true }, { id: '018_depot_trip_conflicts', applied: true }, { id: '019_vehicle_service_availability', applied: true }, { id: '020_appointment_selection_hours', applied: true }, { id: '021_srs_turnaround', applied: true }, { id: '022_approval_undo', applied: true }])
+      assert.deepEqual(await migrate(client, 'status'), [{ id: '001_foundation', applied: true }, { id: '002_dispatch_changes', applied: true }, { id: '003_api_support', applied: true }, { id: '004_citizen_fields', applied: true }, { id: '005_consent_decisions', applied: true }, { id: '006_admin_accounts', applied: true }, { id: '007_admin_resources', applied: true }, { id: '008_service_administration', applied: true }, { id: '009_destination_continuation', applied: true }, { id: '010_notification_review', applied: true }, { id: '011_notification_messages', applied: true }, { id: '012_assignment_labels', applied: true }, { id: '013_dispatch_review', applied: true }, { id: '014_capacity_evidence', applied: true }, { id: '015_intake_identity', applied: true }, { id: '016_address_pickup', applied: true }, { id: '017_map_pickups_without_village', applied: true }, { id: '018_depot_trip_conflicts', applied: true }, { id: '019_vehicle_service_availability', applied: true }, { id: '020_appointment_selection_hours', applied: true }, { id: '021_srs_turnaround', applied: true }, { id: '022_approval_undo', applied: true }, { id: '023_configurable_service_hours', applied: true }])
+      assert.deepEqual(await migrate(client, 'down'), ['023_configurable_service_hours'])
       assert.deepEqual(await migrate(client, 'down'), ['022_approval_undo'])
       assert.deepEqual(await migrate(client, 'down'), ['021_srs_turnaround'])
       assert.deepEqual(await migrate(client, 'down'), ['020_appointment_selection_hours'])
@@ -98,7 +99,7 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
       assert.deepEqual(await migrate(client, 'down'), ['002_dispatch_changes'])
       assert.deepEqual(await migrate(client, 'down'), ['001_foundation'])
       assert.equal((await client.query("SELECT to_regnamespace('patient_transfer') AS schema")).rows[0].schema, null)
-      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo'])
+      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo', '023_configurable_service_hours'])
     })
     await t.test('migration history accepts the verified demo line endings and rejects unknown checksums', async () => {
       await client.query('BEGIN')
@@ -430,8 +431,11 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
     })
     await t.test('SRS turnaround migration preserves a schedule recorded under the previous policy', async () => {
       const migration = direction => readFile(new URL(`../database/migrations/021_srs_turnaround.${direction}.sql`, import.meta.url), 'utf8')
+      // Migration 023 builds on 021, so it is undone first and reapplied last.
+      const hours = direction => readFile(new URL(`../database/migrations/023_configurable_service_hours.${direction}.sql`, import.meta.url), 'utf8')
       await client.query('BEGIN')
       try {
+        await client.query(await hours('down'))
         await client.query(await migration('down'))
         const id = await booking(client)
         const { rows: [legacy] } = await client.query(scheduleSql.replace("+interval '10 minutes'", "-interval '20 minutes'"),
@@ -439,6 +443,7 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
         const snapshot = (await client.query('SELECT * FROM patient_transfer.schedules WHERE id=$1', [legacy.id])).rows[0]
         assert.equal(snapshot.ready_at.getTime(), snapshot.arrival_at.getTime())
         await client.query(await migration('up'))
+        await client.query(await hours('up'))
         const { rows: [preserved] } = await client.query('SELECT * FROM patient_transfer.schedules WHERE id=$1', [legacy.id])
         assert.deepEqual(preserved, { ...snapshot, srs_turnaround: false })
       } finally {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMunicipality } from '../services/municipality'
+import { useMunicipality, useServiceHours } from '../services/municipality'
+import { clockMinutes } from '../domain/appointmentHours'
 import { BAN_KLANG_VILLAGES, SUPPORTED_HOSPITALS } from '../data/realisticSeed'
 import {
   bangkokClockFromMs,
@@ -34,6 +35,7 @@ export function ExecutiveAnalyticsDashboard({
 }) {
   const overlay = useSeedOverlay()
   const { areaName } = useMunicipality()
+  const serviceHours = useServiceHours()
   const demoAllowed = isDemoModeAllowed()
   const demoActive = isInteractiveDemoActive()
   const bookings = overlay.active ? overlay.bookings : []
@@ -107,9 +109,9 @@ export function ExecutiveAnalyticsDashboard({
       const afternoonCount = peakHours.filter(h => h.hour >= '12:00').reduce((s, h) => s + h.count, 0)
       const peakWindowsTotal = Math.max(1, earlyCount + morningCount + afternoonCount)
       const peakWindows = [
-        { key: 'early', label: '06:00–09:00 น.', count: earlyCount, pct: Math.round((earlyCount / peakWindowsTotal) * 1000) / 10 },
+        { key: 'early', label: `${serviceHours.opensAt}–09:00 น.`, count: earlyCount, pct: Math.round((earlyCount / peakWindowsTotal) * 1000) / 10 },
         { key: 'morning', label: '09:00–12:00 น.', count: morningCount, pct: Math.round((morningCount / peakWindowsTotal) * 1000) / 10 },
-        { key: 'afternoon', label: '12:00–16:00 น.', count: afternoonCount, pct: Math.round((afternoonCount / peakWindowsTotal) * 1000) / 10 },
+        { key: 'afternoon', label: `12:00–${serviceHours.closesAt} น.`, count: afternoonCount, pct: Math.round((afternoonCount / peakWindowsTotal) * 1000) / 10 },
       ]
       const maxPeakWindow = Math.max(1, ...peakWindows.map(w => w.count))
 
@@ -229,8 +231,8 @@ export function ExecutiveAnalyticsDashboard({
 
     const fleetDenominator = Math.max(1, activeVehicles || totalVehicles || overlay.vehicles.filter(v => v.active).length || 5)
     const activeServiceDays = Math.max(1, daySet.size)
-    // 10 operating hours (06:00-16:00) per active vehicle per active service day
-    const availableCapacityMinutes = fleetDenominator * activeServiceDays * 10 * 60
+    // Configured operating hours (FR-053; default 06:00-16:00 = 10 h) per active vehicle per active service day
+    const availableCapacityMinutes = fleetDenominator * activeServiceDays * (clockMinutes(serviceHours.closesAt) - clockMinutes(serviceHours.opensAt))
     const utilizationRate = activeBookings.length > 0
       ? Math.min(100, Math.round((blockedMinutesTotal / availableCapacityMinutes) * 1000) / 10)
       : 0
@@ -251,9 +253,9 @@ export function ExecutiveAnalyticsDashboard({
     const afternoonCount = peakHours.filter(h => h.hour >= '12:00').reduce((s, h) => s + h.count, 0)
     const peakWindowsTotal = Math.max(1, earlyCount + morningCount + afternoonCount)
     const peakWindows = [
-      { key: 'early', label: '06:00–09:00 น.', count: earlyCount, pct: Math.round((earlyCount / peakWindowsTotal) * 1000) / 10 },
+      { key: 'early', label: `${serviceHours.opensAt}–09:00 น.`, count: earlyCount, pct: Math.round((earlyCount / peakWindowsTotal) * 1000) / 10 },
       { key: 'morning', label: '09:00–12:00 น.', count: morningCount, pct: Math.round((morningCount / peakWindowsTotal) * 1000) / 10 },
-      { key: 'afternoon', label: '12:00–16:00 น.', count: afternoonCount, pct: Math.round((afternoonCount / peakWindowsTotal) * 1000) / 10 },
+      { key: 'afternoon', label: `12:00–${serviceHours.closesAt} น.`, count: afternoonCount, pct: Math.round((afternoonCount / peakWindowsTotal) * 1000) / 10 },
     ]
     const maxPeakWindow = Math.max(1, ...peakWindows.map(w => w.count))
 
@@ -307,7 +309,7 @@ export function ExecutiveAnalyticsDashboard({
       topHospitals,
       maxHospital,
     }
-  }, [activeVehicles, liveAnalytics, overlay, summaryStatuses, totalVehicles])
+  }, [activeVehicles, liveAnalytics, overlay, serviceHours, summaryStatuses, totalVehicles])
 
   return (
     <section className="admin-panel admin-analytics-panel" aria-labelledby="exec-analytics-title">

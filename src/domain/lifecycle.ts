@@ -18,8 +18,9 @@ export interface ResourceReservation {
 }
 export interface ServiceCalendar {
   timezone: 'Asia/Bangkok'
-  opensAt: '06:00'
-  closesAt: '16:00'
+  /** Daily service hours as HH:MM, set by the administrator (FR-053; default 06:00–16:00). */
+  opensAt: string
+  closesAt: string
   closureDates: string[]
 }
 /** FR-024: the approving dispatcher may undo their own approval within this window. */

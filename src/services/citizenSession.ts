@@ -1,9 +1,10 @@
+import { getServiceHours, setServiceHours } from './municipality'
 import { useSyncExternalStore } from 'react'
 import { apiRequest, ApiError } from './api'
 import { activateInteractiveDemo, isDemoModeAllowed, isInteractiveDemoActive } from './interactiveDemo'
 import { LineConnectionError } from './lineAuthentication'
 
-export interface CitizenConfig { liffId: string; lineEnabled: boolean; noticeVersion: string; noticeText: string; contactPhone: string }
+export interface CitizenConfig { liffId: string; lineEnabled: boolean; noticeVersion: string; noticeText: string; contactPhone: string; opensAt?: string; closesAt?: string }
 export interface CitizenIdentity { id: string; role: 'citizen'; name: string }
 interface Session { user: CitizenIdentity | null; config: CitizenConfig | null; busy: boolean; error: string }
 let state: Session = { user: null, config: null, busy: true, error: '' }
@@ -14,7 +15,6 @@ const bookingValidationMessages: Record<string,string> = {
   PICKUP_VILLAGE_UNAVAILABLE: 'หมู่บ้านที่เลือกไม่เปิดให้บริการ กรุณาตรวจสอบหมู่บ้านของจุดรับ',
   BOOKING_HOSPITAL_UNAVAILABLE: 'โรงพยาบาลที่เลือกไม่เปิดรับคำขอ กรุณาเลือกโรงพยาบาลอีกครั้ง',
   BOOKING_LEAD_TIME: 'กรุณาเลือกวันและเวลานัดล่วงหน้าอย่างน้อย 48 ชั่วโมง',
-  BOOKING_OUTSIDE_HOURS: 'กรุณาเลือกเวลานัดระหว่าง 06:00–16:00 น.',
   BOOKING_DATE_CLOSED: 'งดให้บริการในวันที่เลือก กรุณาเลือกวันนัดหมายอื่น',
 }
 const listeners = new Set<() => void>()
@@ -27,6 +27,7 @@ export function citizenError(error: unknown) {
     if (error.status === 401) return 'เซสชันหมดอายุ กรุณายืนยันตัวตนผ่าน LINE อีกครั้ง'
     if (error.status === 403 || error.status === 404) return 'ไม่มีสิทธิ์เข้าถึงรายการนี้ หรือไม่พบรายการ'
     if (error.status === 409) return 'สถานะเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุดก่อนทำรายการอีกครั้ง'
+    if (error.status === 422 && error.code === 'BOOKING_OUTSIDE_HOURS') return `กรุณาเลือกเวลานัดระหว่าง ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
     if (error.status === 400 || error.status === 422) return (error.code && Object.hasOwn(bookingValidationMessages,error.code) ? bookingValidationMessages[error.code] : undefined) ?? 'ข้อมูลไม่ผ่านเงื่อนไข กรุณาตรวจสอบข้อมูล จุดรับ และประกาศความเป็นส่วนตัวล่าสุด'
   }
   return 'เชื่อมต่อบริการไม่ได้ ข้อมูลที่กรอกยังอยู่'
@@ -48,6 +49,7 @@ export async function citizenRequest<T>(path: string, body?: unknown): Promise<T
 }
 export async function refreshCitizenConfig() {
   const config = await apiRequest<CitizenConfig>('/config')
+  setServiceHours(config)
   publish({ ...state, config })
   return config
 }
@@ -58,6 +60,7 @@ export function initializeCitizen(reconnect = false) {
   initialization = (async () => {
     try {
       const config = await apiRequest<CitizenConfig>('/config')
+      setServiceHours(config)
       publish({ ...state, config })
       if (isInteractiveDemoActive()) {
         token = 'demo-token-citizen'

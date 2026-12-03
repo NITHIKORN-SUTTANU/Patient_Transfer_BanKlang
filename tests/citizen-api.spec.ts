@@ -99,6 +99,24 @@ test('appointment picker offers only 06:00 through 16:00 Bangkok time', async ({
   await expect(page.locator('.booking-input-trigger').nth(1)).toContainText('16:00')
 })
 
+test('FR-053 appointment picker follows administrator-set service hours', async ({ page }) => {
+  const fixture = await setup(page)
+  Object.assign(fixture.config, { opensAt: '08:30', closesAt: '18:15' })
+  await consent(page)
+  await page.locator('.booking-input-trigger').nth(1).click()
+  const dialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
+  await expect(dialog.getByText('เลือกเวลานัดระหว่าง 08:30–18:15 น.', { exact: true })).toBeVisible()
+  const hours = dialog.getByRole('listbox', { name: 'ชั่วโมง' })
+  await expect(hours.getByRole('option')).toHaveText(['08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18'])
+  await hours.focus()
+  await hours.press('Home')
+  await expect(dialog.getByRole('listbox', { name: 'นาที' }).getByRole('option').first()).toHaveText('30')
+  await hours.press('End')
+  const minutes = dialog.getByRole('listbox', { name: 'นาที' }).getByRole('option')
+  await expect(minutes).toHaveCount(16)
+  await expect(minutes.last()).toHaveText('15')
+})
+
 test('citizen selects a Thai patient title and saves it with the booking and profile', async ({ page }) => {
   const fixture = await setup(page)
   fixture.profiles[0].patientName = 'นางสาวผู้ป่วยที่บันทึกไว้'

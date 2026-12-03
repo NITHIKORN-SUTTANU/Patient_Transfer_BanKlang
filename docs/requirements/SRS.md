@@ -3,7 +3,7 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) added 4 December 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
 **Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
@@ -26,7 +26,7 @@ This SRS shall be used by the project team to implement the real application; by
 
 ### 1.2 Scope
 
-The system shall support one-way transportation from an eligible pickup point within the municipality's 12 service villages to a supported hospital. Each trip shall carry one patient in one vehicle. Citizens or caregivers shall enter through a LINE Official Account rich-menu link opening the LINE LIFF booking interface. Dispatchers, drivers and administrators shall use authenticated web interfaces.
+The system shall support one-way transportation from an eligible pickup point within the municipality's approved service villages (12 for Ban Klang) to a supported hospital. Each trip shall carry one patient in one vehicle. Citizens or caregivers shall enter through a LINE Official Account rich-menu link opening the LINE LIFF booking interface. Dispatchers, drivers and administrators shall use authenticated web interfaces.
 
 Included capabilities are consent, requester-owned saved patient information, booking intake, map/GPS pickup selection, backward scheduling, vehicle/driver conflict checks, dispatcher approval and assignment, driver milestones, cancellations and exceptions, LINE notifications, resource/master-data administration, closure and geospatial-change review, access controls, audit records, reports, and operational documentation.
 
@@ -66,7 +66,7 @@ The current UI is the final visual baseline. The team shall preserve its layouts
 | RPO / RTO | Recovery point objective (maximum acceptable data loss: one hour) / recovery time objective (restore verified service within four hours) |
 | SUS | System Usability Scale; report results if collected, without an invented acceptance threshold |
 
-“Shall” denotes a requirement. Must requirements are mandatory for acceptance. Should requirements require implementation or an explicit, recorded stakeholder decision to defer them. Detailed FR-001–FR-050 retain their existing identifiers; FR-051 extends the baseline for post-pickup destination changes; FR-052 adds the reusable municipality profile. Original reference FR-01–FR-12 are a separate namespace. No original FR-13–FR-26 catalog is assumed.
+“Shall” denotes a requirement. Must requirements are mandatory for acceptance. Should requirements require implementation or an explicit, recorded stakeholder decision to defer them. Detailed FR-001–FR-050 retain their existing identifiers; FR-051 extends the baseline for post-pickup destination changes; FR-052 adds the reusable municipality profile; FR-053 adds administrator-set service hours. Original reference FR-01–FR-12 are a separate namespace. No original FR-13–FR-26 catalog is assumed.
 
 ### 1.5 Assumptions, dependencies and items requiring confirmation
 
@@ -108,7 +108,7 @@ Confirmed project-owner decisions, including the revised November completion tar
 | FR-007 | Must | Citizen booking screens shall show a persistent non-emergency notice and emergency contact link for 1669. | TC-C01, TC-U01 |
 | FR-008 | Must | The system shall capture standard seating, wheelchair or stretcher needs and permitted additional functional assistance. | TC-C02, TC-C06, TC-D02 |
 | FR-009 | Must | The system shall accept pickup coordinates from GPS or a draggable/manual map pin and provide a manual alternative when GPS fails. | TC-C04 |
-| FR-010 | Must | The server shall validate pickup eligibility against the approved 12 service villages. | TC-C04, TC-P01 |
+| FR-010 | Must | The server shall validate pickup eligibility against the municipality's approved service villages (12 for Ban Klang; village numbers 1–99 per deployment). | TC-C04, TC-P01 |
 | FR-011 | Must | The citizen shall review patient/contact, destination, appointment, assistance and pickup details before submitting. | TC-C02 |
 | FR-012 | Must | The system shall issue a unique booking reference and display the request's authoritative status. | TC-C05 |
 | FR-013 | Should | Valid draft input shall survive validation/service errors and remain editable before submission. After submission, changes shall be handled by a dispatcher, not direct citizen editing. | TC-C02, TC-C06, TC-F01 |
@@ -164,7 +164,7 @@ Planned ready   = Hospital target + 30 minutes
 Reservation     = [Origin departure, Planned ready)
 ```
 
-Time calculations shall use timezone-aware instants and the Bangkok service day. Fixed operating hours are 06:00–16:00; the full planned interval shall respect those hours, explicit closures and resource windows. Adjacent intervals may share a boundary. Routes shall retain their provenance and shall not be replaced with fabricated duration values when routing fails.
+Time calculations shall use timezone-aware instants and the Bangkok service day. Operating hours are the administrator-set daily service hours (FR-053; default 06:00–16:00); the full planned interval shall respect those hours, explicit closures and resource windows. Adjacent intervals may share a boundary. Routes shall retain their provenance and shall not be replaced with fabricated duration values when routing fails.
 
 Example: appointment 09:00, pickup-to-hospital travel 35 minutes, origin-to-pickup travel 30 minutes and no extra waiting produce target 08:40, pickup 08:05, departure 07:35 and planned readiness 09:10. A subsequent hospital-origin leg must additionally validate actual readiness and travel to its next pickup.
 
@@ -227,7 +227,8 @@ Operational details shall be available only for assigned current-day work during
 | FR-045 | Must | Suspension or role reduction shall revoke affected existing sessions promptly; stale access shall not continue. | TC-P01 |
 | FR-046 | Must | Administrator and dispatcher actions shall be attributed and audited with necessary timestamps, entities and reasons/history. | TC-P01 |
 | FR-047 | Must | The system shall produce daily dispatch manifests as `.xlsx` and printable PDF, and monthly `.xlsx` reports with the three specified sheets, subject to municipal field acceptance. | TC-X01, TC-X02 |
-| FR-052 | Should | Each deployment shall supply its municipality profile (full, short and area names, optional logo, map starting point and zoom) through validated deployment configuration. Screens, the page title and exports shall use it instead of fixed municipality text, and a production deployment shall refuse to start without an explicit valid profile. Service hours remain the fixed 06:00–16:00 rule until a separate change makes them configurable. | TC-A03 |
+| FR-052 | Should | Each deployment shall supply its municipality profile (full, short and area names, optional logo, map starting point and zoom) through validated deployment configuration. Screens, the page title and exports shall use it instead of fixed municipality text, and a production deployment shall refuse to start without an explicit valid profile. Service hours are set under FR-053. | TC-A03 |
+| FR-053 | Should | Administrators shall set the daily service hours (opening and closing time in Bangkok time, whole minutes, at least two hours apart; default 06:00–16:00) with a reason and the current settings revision. Booking intake, appointment selection, scheduling and the database shall enforce the configured hours. A change shall be audited and shall flag not-started work outside the new hours for dispatcher review without changing or cancelling existing schedules. | TC-A04 |
 
 Notification provider acceptance shall not be displayed as message-read confirmation. Transient delivery failure shall retry with stable deduplication keys and bounded scheduling; permanent failure shall be visible to authorized staff. Missing credentials shall not produce fake delivery success. No confidential clinical content shall be included in messages.
 
@@ -370,7 +371,7 @@ The following values are adopted project targets. The technical/service owners s
 | NFR-P01 | Support 50 concurrent users | Record a reviewed workload mix, dataset, operation rate and test duration; exercise realistic citizen and staff operations rather than idle sessions alone |
 | NFR-P02 | At least 95% of normal interactive API requests complete within 2 seconds under the agreed 50-user workload | Measure request-to-complete-response latency in the documented test environment; classify export generation and third-party-routing operations separately; errors do not count as successful business outcomes |
 | NFR-P03 | At least 95% of routing-dependent interactive operations complete within 10 seconds under the agreed workload | Include provider interaction; a timeout shall show a clear failure with unchanged committed state, not fake scheduling success. Report availability/functional failures separately from latency |
-| NFR-P04 | At least 99.5% availability during published service hours | Measure monthly across published open days, 06:00–16:00 Bangkok time. All unavailability of required booking/dispatch/driver service during those hours counts; do not silently exclude maintenance or provider-caused service failure |
+| NFR-P04 | At least 99.5% availability during published service hours | Measure monthly across published open days during the configured service hours (default 06:00–16:00 Bangkok time). All unavailability of required booking/dispatch/driver service during those hours counts; do not silently exclude maintenance or provider-caused service failure |
 | NFR-P05 | RPO at most 1 hour; protected automated database backup/recovery-point creation at least hourly | Monitor failed/stale backups; protect backups outside the primary database failure domain with restricted access and approved encryption. Prove restoration to a recovery point no more than one hour before the injected failure |
 | NFR-P06 | RTO at most 4 hours | Measure from declared service failure until restored application/database service, access controls, history and pending-outbox behavior are verified; complete restore rehearsal before release and after material recovery-affecting changes |
 
@@ -706,6 +707,7 @@ Test evidence shall identify the requirement/test ID, build/version, date, envir
 | TC-A01 | FR-041, FR-044 | Authorized master/account/window edits, valid references/capabilities and blocked unsafe deactivation |
 | TC-A02 | FR-042–FR-043, FR-050 | Recalculation proposals and dispatcher confirmation preserve old schedule; closures flag existing work without silent cancellation |
 | TC-A03 | FR-052 | A second fictional municipality profile shows its own names, logo and map start with no Ban Klang text on staff screens; an unconfigured development deployment shows the Ban Klang default; production preflight rejects a missing or invalid profile |
+| TC-A04 | FR-053 | Only an administrator can change hours (with reason and current revision; under two hours or malformed rejected); intake and appointment selection follow the new hours; an assigned not-started trip outside them stays ASSIGNED and is flagged for review; the database refuses to recommit it; the change is audited |
 | TC-P01 | FR-002, FR-005, FR-010, FR-026, FR-032, FR-045–FR-046; NFR-04 | Token/role/ownership negatives, consent/profile isolation, finished-detail denial, minimized history, audit attribution and access revocation |
 | TC-P02 | Section 3.1 matrix; FR-045–FR-047, FR-051; NFR-04 | Exercise allowed and denied cells for every role, including administrator denial of patient-bearing daily exports and operational decisions; revocation denies the next protected request after commit |
 | TC-N01 | FR-040 | Correct recipients/templates, transactional outbox, stable retry identity, bounded/permanent failures and no false read receipt |
@@ -755,7 +757,7 @@ Defects shall record severity, impacted requirement, reproduction, expected/actu
 
 ### 8.2 Traceability and completion rules
 
-The FR tables in section 2 provide individual requirement-to-test mappings for FR-001–FR-052. Sections 2.1.1, 2.3.1, 2.5.1, 2.6.1 and 2.7.1 refine those requirements and are verified by TC-C06, TC-D05, TC-N02, TC-R05 and TC-X02 respectively. The permission matrix maps to TC-P02; NFR-P01–NFR-P06 map to TC-O02. Section 4.2 maps requirements to architectural owners; section 4.3 maps them to actual web routes/source. Section 5 maps the persisted concepts and invariants; section 7 defines acceptance scenarios. A reviewer can therefore trace an SRS requirement to design, app owner, data rule and required test, and trace a real app surface back to its requirements.
+The FR tables in section 2 provide individual requirement-to-test mappings for FR-001–FR-053. Sections 2.1.1, 2.3.1, 2.5.1, 2.6.1 and 2.7.1 refine those requirements and are verified by TC-C06, TC-D05, TC-N02, TC-R05 and TC-X02 respectively. The permission matrix maps to TC-P02; NFR-P01–NFR-P06 map to TC-O02. Section 4.2 maps requirements to architectural owners; section 4.3 maps them to actual web routes/source. Section 5 maps the persisted concepts and invariants; section 7 defines acceptance scenarios. A reviewer can therefore trace an SRS requirement to design, app owner, data rule and required test, and trace a real app surface back to its requirements.
 
 The evidence record for each requirement shall contain: requirement ID, owning use case(s), route/component, API/domain owner, affected entities/constraints, test IDs, executed evidence, result and outstanding defect/decision. A file pointer alone is not proof of completion. The implementation plan may record progress, but shall not redefine this SRS to hide incomplete work.
 
@@ -812,6 +814,6 @@ Book the 9–11 December user/UAT and staff-training sessions and named reviewer
 
 ### 9.3 Change control and delivery contents
 
-Every scope or requirement change shall record the requester, reason, impacted FR/NFR/use case, design/data/API implications, test changes, effort/dependency impact and approving owner. The SRS version, affected diagrams and traceability evidence shall be updated together. Existing IDs shall remain stable; future requirements shall receive new identifiers rather than silently repurposing FR-001–FR-052 or the adopted NFR identifiers.
+Every scope or requirement change shall record the requester, reason, impacted FR/NFR/use case, design/data/API implications, test changes, effort/dependency impact and approving owner. The SRS version, affected diagrams and traceability evidence shall be updated together. Existing IDs shall remain stable; future requirements shall receive new identifiers rather than silently repurposing FR-001–FR-053 or the adopted NFR identifiers.
 
 Final delivery shall include this SRS with its embedded architecture/state/sequence/ER diagrams, maintained use-case/actor references, the accepted UI and source/build, migration and API specifications, deployment and recovery instructions, Thai user guides/runbooks, test/traceability evidence, usability/accessibility results, report samples using synthetic/minimized data and actual approval/release records. Original source requirements and references shall remain available as provenance.

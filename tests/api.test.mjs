@@ -487,6 +487,47 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await pool.query('UPDATE patient_transfer.users SET active=false WHERE id=$1',[ids.driver])
       await request('/auth/me','driver',undefined,401)
     })
+    await t.test('FR-053 administrators set service hours; affected work is flagged for review, never cancelled',async()=>{
+      const body=(opensAt,closesAt,revision)=>({opensAt,closesAt,reason:'Approved municipal service hours',expectedRevision:revision})
+      let settings=(await request('/admin/service-data','admin')).settings
+      assert.deepEqual([settings.opensAt,settings.closesAt],['06:00','16:00'])
+      await request('/admin/service-hours','officer',body('09:00','18:00',settings.revision),403)
+      for(const [opensAt,closesAt] of [['10:00','11:00'],['7:00','18:00'],['18:00','08:00']]) await request('/admin/service-hours','admin',body(opensAt,closesAt,settings.revision),400)
+      await request('/admin/service-hours','admin',body('09:00','18:00',settings.revision-1),409)
+      // A new assigned trip on the second vehicle/driver; departure is before 09:00.
+      const second=booking=>({...scheduleBody(booking),vehicleId:ids.vehicle2,driverId:ids.roster2})
+      let trip=await command(await intake('24'),'APPROVE')
+      trip=await request(`/bookings/${trip.id}/schedule`,'officer',second(trip))
+      trip=await request(`/bookings/${trip.id}/assignment`,'officer',second(trip))
+      const {rows:[planned]}=await pool.query(`SELECT to_char(departure_at AT TIME ZONE 'Asia/Bangkok','HH24:MI') AS departure
+        FROM patient_transfer.schedules WHERE booking_id=$1 AND committed AND released_at IS NULL`,[trip.id])
+      assert.ok(planned.departure<'09:00',planned.departure)
+      try {
+      const saved=await request('/admin/service-hours','admin',body('09:00','18:00',settings.revision))
+      assert.ok(saved.affectedCount>=1)
+      const flagged=await request('/bookings/'+trip.id,'officer')
+      assert.equal(flagged.status,'ASSIGNED');assert.equal(flagged.scheduleReviewRequired,true)
+      const config=await (await globalThis.fetch(`${base}/api/config`)).json()
+      assert.deepEqual([config.opensAt,config.closesAt],['09:00','18:00'])
+      const audit=(await request('/admin/audit','admin')).events.find(event=>event.action==='UPDATE_SERVICE_HOURS')
+      assert.deepEqual([audit.before.opensAt,audit.after.opensAt],['06:00','09:00'])
+      // Booking intake follows the configured hours: 17:00 is now allowed, 08:00 is not.
+      await intake('23',{appointmentAt:stamp('23','17:00')})
+      const early=await intake('23',{appointmentAt:stamp('23','08:00')},422)
+      assert.deepEqual([early.details.code,early.details.opensAt],['BOOKING_OUTSIDE_HOURS','09:00'])
+      // The database refuses to (re)commit a schedule outside the configured hours.
+      const client=await pool.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query('UPDATE patient_transfer.schedules SET committed=false WHERE booking_id=$1 AND released_at IS NULL',[trip.id])
+        await assert.rejects(client.query('UPDATE patient_transfer.schedules SET committed=true WHERE booking_id=$1 AND released_at IS NULL',[trip.id]),error=>error.code==='23514'&&/service hours/.test(error.message))
+      } finally {await client.query('ROLLBACK');client.release()}
+      } finally {
+        settings=(await request('/admin/service-data','admin')).settings
+        await request('/admin/service-hours','admin',body('06:00','16:00',settings.revision))
+      }
+      assert.equal((await request('/bookings/'+trip.id,'officer')).scheduleReviewRequired,true)
+    })
     await t.test('master edits preserve snapshots and require explicit verified configuration acceptance',async()=>{
       await request('/admin/service-data','citizen',undefined,403)
       await request('/admin/service-data','officer',undefined,403)

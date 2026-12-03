@@ -71,7 +71,7 @@ The original driver screens now use this API through verified roster identity. D
 | Method and path | Access | Purpose |
 |---|---|---|
 | `GET /api/health` | Public | Database connectivity check only; not critical-service availability |
-| `GET /api/config` | Public | Public LIFF/notice/contact configuration; no secrets |
+| `GET /api/config` | Public | Public LIFF/notice/contact configuration, service hours (`opensAt`/`closesAt`) and municipality profile (FR-052); no secrets |
 | `POST /api/auth/line` | Verified LINE ID token | Verify external identity and issue a citizen session |
 | `POST /api/auth/login` | Staff credentials | Issue an eight-hour bearer session |
 | `GET /api/auth/me` | Authenticated | Current identity/role and linked driver ID |
@@ -91,6 +91,7 @@ The original driver screens now use this API through verified roster identity. D
 | `POST /api/resources/vehicles/:id/readiness` | Dispatcher | Confirm actual readiness/location and release permitted holds for one vehicle |
 | `POST /api/resources/drivers/:id/readiness` | Dispatcher | Confirm actual readiness/location and release permitted holds for one driver |
 | `POST /api/admin/closures` | Admin | Add/update an explicit closure and flag affected assignments |
+| `POST /api/admin/service-hours` | Admin | FR-053: `{opensAt, closesAt, reason, expectedRevision}` (HH:MM, at least two hours apart). Audited; flags not-started work outside the new hours for dispatcher review (`affectedCount`); never changes or cancels schedules. Errors: 400 `INVALID_SERVICE_HOURS`, 409 stale revision, 403 non-admin |
 | `GET /api/admin/audit` | Admin | Minimized operational audit view |
 | `GET /api/admin/accounts` | Admin | Staff account metadata/revisions; excludes citizens, credentials, LINE subjects and tokens |
 | `POST /api/admin/accounts` | Admin | Create staff account with hashed initial password and audited reason |

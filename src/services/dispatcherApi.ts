@@ -1,3 +1,4 @@
+import { getServiceHours } from './municipality'
 import { vehicleLabel } from './vehicleLabel'
 import { useEffect, useState } from 'react'
 import { createSeedState, type Booking, type DemoState } from '../data/seed'
@@ -52,7 +53,7 @@ export function dispatcherError(error: unknown) {
 const scheduleIssueText = new Map([
   ['LEAD_TIME', 'คำขอนี้จองล่วงหน้าน้อยกว่า 48 ชั่วโมง'],
   ['CLOSED', 'วันนัดตรงกับวันปิดบริการ'],
-  ['HOURS', 'การเดินทางและเวลาเตรียมพร้อมต้องอยู่ระหว่าง 06:00–16:00 น. กรุณาตรวจสอบเวลานัด'],
+  ['HOURS', 'การเดินทางและเวลาเตรียมพร้อมต้องอยู่ระหว่าง {hours} น. กรุณาตรวจสอบเวลานัด'],
   ['RESOURCE', 'รถหรือคนขับที่เลือกไม่พร้อมใช้งาน กรุณาเลือกใหม่'],
   ['CAPABILITY', 'รถหรือคนขับที่เลือกไม่รองรับความช่วยเหลือที่ผู้ป่วยต้องการ'],
   ['SHIFT', 'ช่วงเวลาปฏิบัติงานของคนขับไม่ครอบคลุมงานนี้ กรุณาเลือกคนขับใหม่'],
@@ -69,7 +70,7 @@ export function dispatcherScheduleError(error: unknown) {
   for (const issue of error.details) {
     const message = issue?.code === 'HOURS' && issue.message === 'Cannot confirm a departure in the past'
       ? 'เวลาออกรถที่คำนวณได้ผ่านไปแล้ว กรุณาตรวจสอบวันและเวลานัด'
-      : scheduleIssueText.get(issue?.code)
+      : scheduleIssueText.get(issue?.code)?.replace('{hours}', `${getServiceHours().opensAt}–${getServiceHours().closesAt}`)
     if (message) messages.add(message)
   }
   return messages.size ? [...messages].join(' · ') : dispatcherError(error)
