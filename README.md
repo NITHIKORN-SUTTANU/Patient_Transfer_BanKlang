@@ -11,13 +11,13 @@ Start with the [documentation index](docs/README.md). Use the [integration plan]
 | Role | Entry point |
 | --- | --- |
 | Citizen or caregiver | [Open booking in LINE](https://liff.line.me/2012622841-ICLJ2q8K), also available from the LINE OA rich menu |
-| Dispatcher | [Dispatcher dashboard](https://psychology-turtle-outreach-partnerships.trycloudflare.com/dispatcher) |
-| Driver | [Driver dashboard](https://psychology-turtle-outreach-partnerships.trycloudflare.com/driver) |
-| Administrator | [Admin dashboard](https://psychology-turtle-outreach-partnerships.trycloudflare.com/admin) |
+| Dispatcher | [Dispatcher dashboard](https://breeds-models-cove-clan.trycloudflare.com/dispatcher) |
+| Driver | [Driver dashboard](https://breeds-models-cove-clan.trycloudflare.com/driver) |
+| Administrator | [Admin dashboard](https://breeds-models-cove-clan.trycloudflare.com/admin) |
 
-Staff use the [shared staff sign-in](https://psychology-turtle-outreach-partnerships.trycloudflare.com/staff/login). The demo uses a temporary public hostname that may change when the tunnel restarts.
+Staff use the [shared staff sign-in](https://breeds-models-cove-clan.trycloudflare.com/staff/login). The demo uses a temporary public hostname that may change when the tunnel restarts.
 
-The citizen LINE link opens LIFF app `2012622841-ICLJ2q8K`. Its Endpoint URL in LINE Developers must be the [current booking endpoint](https://psychology-turtle-outreach-partnerships.trycloudflare.com/booking); update it whenever the tunnel hostname changes. Checked on 4 December 2026 after the tunnel restart: `/booking`, `/dispatcher`, `/driver`, `/admin`, `/staff/login` and `/api/health` return 200 through the tunnel, and `/api/config` returns the LIFF ID with LINE login enabled. Production setup: [Deployment](docs/guides/DEPLOYMENT.md). The demo was rebuilt from commit `a06211c` on 4 December 2026 (migration `023` applied: administrator-set service hours, municipality profile); LINE message delivery stays disabled.
+The citizen LINE link opens LIFF app `2012622841-ICLJ2q8K`. Its Endpoint URL in LINE Developers must be the [current booking endpoint](https://breeds-models-cove-clan.trycloudflare.com/booking); update it whenever the tunnel hostname changes. Checked on 5 December 2026 after the tunnel restart: `/booking`, `/dispatcher`, `/driver`, `/admin`, `/staff/login` and `/api/health` return 200 through the tunnel, and `/api/config` returns the LIFF ID with LINE login enabled. Production setup: [Deployment](docs/guides/DEPLOYMENT.md). The demo was rebuilt from commit `70326cb` on 5 December 2026 (migration `024` applied: villages without area checks; the citizen chooses a village for every pickup); LINE message delivery stays disabled. **The LIFF Endpoint URL must be changed to the new booking endpoint above; until then the LINE link opens the old, unavailable hostname.**
 
 For local setup, follow [Local development](docs/guides/LOCAL-DEVELOPMENT.md), then consult [development](docs/guides/DEVELOPMENT.md), [API](docs/guides/API.md), [database](docs/guides/DATABASE.md) and [LINE](docs/guides/LINE-SETUP.md). Staff enter through `/staff/login`; driver accounts require a linked roster and shifts. Citizen core screens use verified LIFF/API sessions; admin accounts/resources/working windows use protected API management. Hospital/village/depot/closure settings now use protected revisioned APIs with dispatcher configuration review. Post-pickup destination changes now use a separate dispatcher preview/commit action with versioned route history. New event messages now use minimized snapshots/authenticated links and a dispatcher web-alert queue. Live LINE validation and other SRS refinements remain pending as recorded in the plan.
 
