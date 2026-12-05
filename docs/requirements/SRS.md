@@ -3,7 +3,7 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026; FR-010 village eligibility without area geometry 5 December 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
 **Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
@@ -74,7 +74,7 @@ Fixed business decisions in this SRS shall not be reopened merely because earlie
 
 | ID | Item | Decision owner | Required before |
 |---|---|---|---|
-| O-01 | Approved 12-village service geometry, supported hospitals, depot and resource capabilities | Municipality | Service-data acceptance and live operation |
+| O-01 | Approved list of 12 service villages, supported hospitals, depot and resource capabilities | Municipality | Service-data acceptance and live operation |
 | O-02 | Actual closure calendar/source and dates | Municipality | Calendar acceptance and live operation |
 | O-03 | Official municipal contact number, current privacy wording, caregiver authority and privacy responsibilities | Municipality/privacy reviewer | Final citizen acceptance and live operation |
 | O-04 | Retention durations, deletion/anonymization rules and legal-hold procedure | Municipality/privacy reviewer | Retention acceptance and live operation |
@@ -108,7 +108,7 @@ Confirmed project-owner decisions, including the revised November completion tar
 | FR-007 | Must | Citizen booking screens shall show a persistent non-emergency notice and emergency contact link for 1669. | TC-C01, TC-U01 |
 | FR-008 | Must | The system shall capture standard seating, wheelchair or stretcher needs and permitted additional functional assistance. | TC-C02, TC-C06, TC-D02 |
 | FR-009 | Must | The system shall accept pickup coordinates from GPS or a draggable/manual map pin and provide a manual alternative when GPS fails. | TC-C04 |
-| FR-010 | Must | The server shall validate pickup eligibility against the municipality's approved service villages (12 for Ban Klang; village numbers 1–99 per deployment). | TC-C04, TC-P01 |
+| FR-010 | Must | The requester shall choose the pickup village from the municipality's approved service villages (12 for Ban Klang; village numbers 1–99 per deployment) for both map and address pickups, and the server shall accept only an active village. Village areas (boundaries or radii) are not configured or checked; the approving dispatcher judges whether the pickup point is eligible and may reject the request with a reason. | TC-C04, TC-P01 |
 | FR-011 | Must | The citizen shall review patient/contact, destination, appointment, assistance and pickup details before submitting. | TC-C02 |
 | FR-012 | Must | The system shall issue a unique booking reference and display the request's authoritative status. | TC-C05 |
 | FR-013 | Should | Valid draft input shall survive validation/service errors and remain editable before submission. After submission, changes shall be handled by a dispatcher, not direct citizen editing. | TC-C02, TC-C06, TC-F01 |
@@ -589,7 +589,7 @@ No diagram shall be interpreted as allowing a bypass of the validation/authoriza
 | Users and sessions | User ID, role, account/access status, staff credential hash or verified LINE identity link, session hash/expiry/revocation | Privileged fields are server-managed; access reduction revokes sessions |
 | Consent | Requester, notice version, decision and recorded time | Booking requires that requester's applicable accepted decision |
 | Saved patient profiles | Patient/contact, mobility, service village and saved pickup reference | Requester-owned; no cross-requester selection |
-| Locations/villages/hospitals | Origin/destination points, eligible service geometry and active status | Approved operational master data; geographic validation on server |
+| Locations/villages/hospitals | Origin/destination points, village number/name and active status | Approved operational master data; active-village validation on server; pickup eligibility judged by the dispatcher |
 | Service settings/closures | Depot, Bangkok timezone, fixed hours, configuration revision and explicit closure dates/reasons | Configuration changes retain appropriate proposal/audit history |
 | Vehicles/drivers/windows | Capabilities, active status, linked driver user, actual positions and availability windows | No unsafe deactivation; both resources must satisfy constraints |
 | Booking | Unique reference, requester/patient/contact, consent/profile reference, pickup/hospital, appointment, mobility/assistance, status, start/cancellation lock, revision and execution version | 48-hour lead time; purpose-limited fields; exact lifecycle and owner scope |
@@ -650,7 +650,7 @@ This is a logical relationship view. SQL constraints define exact optionality, r
 
 The system shall collect only transport identities/contact, pickup, assistance, appointment/destination and necessary operational/security records. It shall not collect diagnoses, symptoms, medical history, medical records, laboratory results, physician notes, national ID scans, payment data or unrelated marketing data.
 
-Records shall be validated on entry, scoped on every read/write and minimized in reports, notifications and finished driver history. Personal data shall not be copied into unrestricted logs, demonstrations or public screenshots. Development/test databases shall use fictional records; synthetic service geometry shall not be represented as the approved municipality boundary.
+Records shall be validated on entry, scoped on every read/write and minimized in reports, notifications and finished driver history. Personal data shall not be copied into unrestricted logs, demonstrations or public screenshots. Development/test databases shall use fictional records; demonstration villages and locations shall not be represented as approved municipality data.
 
 Consent, booking/assignment changes, incident resolution and audit evidence shall remain reconstructable. Account/profile/master changes shall not break historical records. Deletion/anonymization shall follow approved retention and legal-hold policy O-04; the team shall not choose an arbitrary duration or silently remove coordinates immediately after completion.
 
@@ -691,7 +691,7 @@ Test evidence shall identify the requirement/test ID, build/version, date, envir
 | TC-C01 | FR-001–FR-003, FR-007 | Current notice gates intake; accept/refuse decisions persist; refusal offers official contact; emergency link remains visible |
 | TC-C02 | FR-004–FR-005, FR-008, FR-011, FR-013 | Self/caregiver and authorized profile flows; correct assistance/review; draft editing and preserved valid input |
 | TC-C03 | FR-006 | Exactly 48 hours accepted, earlier rejected, no maximum advance cap; explicit timezone interpretation |
-| TC-C04 | FR-009–FR-010 | GPS refusal/timeout, manual pin, stale GPS race, service-boundary and inactive-village checks |
+| TC-C04 | FR-009–FR-010 | GPS refusal/timeout, manual pin, stale GPS race, required village for map and address pickups, inactive-village refusal, and dispatcher approval of a pin without any area check |
 | TC-C05 | FR-012, FR-014 | Unique reference/true status; own-only access and cancellation; Start Trip and reassignment cutoff remain enforced |
 | TC-C06 | FR-001–FR-005, FR-008, FR-011, FR-013 | Required/length/Unicode/phone/enum validation at client and server; rejected unknown assistance codes; saved-profile updates do not mutate bookings; current notice required for new intake while historical consent remains intact |
 | TC-D01 | FR-022–FR-024, FR-027–FR-030 | Queue, pending resource handling, approval without reason, own-approval undo within 15 s with withdrawn citizen notice (refused after 15 s, by another actor or after a later change), justified rejection, conflict investigation, daily view and optional call evidence |

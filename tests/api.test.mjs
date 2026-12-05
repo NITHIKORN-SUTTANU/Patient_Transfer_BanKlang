@@ -110,7 +110,10 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await request('/profiles','citizen',{...body,diagnosis:'forbidden'},400)
       await request('/profiles','citizen',{...body,patientName:'😀'.repeat(121)},400)
       await request('/profiles','citizen',{...body,contactPhone:'123'},400)
-      await request('/profiles','citizen',{...body,latitude:0,longitude:0},422)
+      // FR-010: no village area check; only a known, active village is required.
+      await request('/profiles','citizen',{...body,latitude:0,longitude:0},201)
+      await request('/profiles','citizen',{...body,villageId:randomUUID()},422)
+      await request('/profiles','citizen',Object.fromEntries(Object.entries(body).filter(([key])=>key!=='villageId')),400)
       await request('/profiles','citizen',{...body,consentId:randomUUID()},422)
       const refused=await request('/consents','citizen',{accepted:false,noticeVersion:'development-v1'},201)
       await request('/profiles','citizen',{...body,consentId:refused.id},422)
@@ -136,7 +139,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.deepEqual(snapshot.assistance,['boarding_support'])
       assert.equal(snapshot.landmark,'ประตูหน้า')
       const {rows:[audit]}=await pool.query("SELECT count(*)::int AS count FROM patient_transfer.audit_logs WHERE entity_id=$1 AND entity_type='patient_profile'",[profile.id])
-      assert.equal(audit.count,2)
+      assert.equal(audit.count,3) // create, the far-away pin accepted without an area check (FR-010), update
     })
     await t.test('citizen intake normalizes Unicode/phone and persists controlled assistance and relationship',async()=>{
       const booking=await intake('15',{bookingFor:'other',patientName:` ${'😀'.repeat(120)} `,requesterName:' ผู้ดูแล ',contactPhone:'+66 80-000-0000',landmark:` ${'ก'.repeat(1000)} `,assistance:['boarding_support','caregiver_accompanies']})
@@ -283,7 +286,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const {rows:[stored]}=await pool.query('SELECT token_hash FROM patient_transfer.auth_sessions WHERE token_hash=$1',[tokenHash(login.token)])
       assert.ok(stored);assert.notEqual(stored.token_hash,login.token)
       await intake('15',{diagnosis:'must not enter'},400)
-      await intake('15',{latitude:0,longitude:0},422)
+      await intake('15',{villageId:randomUUID()},422)
       await intake('13',{},422)
       await intake('15',{appointmentAt:'2030-01-15T16:00:00.001+07:00'},422)
       const booking=await intake('15')
@@ -571,8 +574,12 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.notEqual(depot.locationId,data.settings.locationId)
       assert.equal((await pool.query('SELECT location_id FROM patient_transfer.vehicles WHERE id=$1',[ids.vehicle])).rows[0].location_id,ids.depot)
       const village=data.villages[0]
-      await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,shape:'polygon',geometry:{type:'MultiPolygon',coordinates:[[[[99,18],[99.1,18],[99.1,18.1],[99,18]]]]},reason:'Approved polygon',expectedRevision:village.revision})
-      await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,shape:'polygon',geometry:{type:'MultiPolygon',coordinates:[[[[99,18],[99.1,18],[99.1,18.1],[99,18]]]]},reason:'Stale polygon',expectedRevision:village.revision},409)
+      // FR-010: villages carry no area geometry; area fields are refused.
+      await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,shape:'circle',latitude:18,longitude:99,radiusMetres:100,reason:'Area refused',expectedRevision:village.revision},400)
+      await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,reason:'Approved village name',expectedRevision:village.revision})
+      await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,reason:'Stale village',expectedRevision:village.revision},409)
+      const added=await request('/admin/villages','admin',{name:'หมู่บ้านใหม่',number:98,active:true,reason:'Approved new village'})
+      assert.deepEqual(Object.keys(added).sort(),['active','affectedCount','id','name','number','revision'])
       const closed=await request('/admin/closures','admin',{date:'2030-01-26',reason:'Approved closure',expectedRevision:0})
       await request('/admin/closures','admin',{date:closed.date,reason:'Approved reopening',active:false,expectedRevision:closed.revision})
       assert.equal((await request('/catalog','officer')).closures?.includes?.('2030-01-26')??false,false)

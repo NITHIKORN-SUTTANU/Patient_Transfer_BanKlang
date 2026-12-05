@@ -13,4 +13,7 @@ export async function chooseCitizenPickup(page: Page, latitude: number, longitud
     } })
   }, { latitude, longitude })
   await page.getByRole('button', { name: /ใช้ตำแหน่งปัจจุบัน/ }).click()
+  // FR-010: map pickups also need the requester's village; choose the first one if none is set.
+  const village = page.getByLabel('หมู่บ้านในเขตบริการ *')
+  if (await village.count() && !(await village.inputValue())) await village.selectOption({ index: 1 })
 }

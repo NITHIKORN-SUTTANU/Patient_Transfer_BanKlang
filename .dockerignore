@@ -17,3 +17,4 @@ prototypes
 docs
 tests
 *.tsbuildinfo
+backups

@@ -52,7 +52,7 @@ for (const mode of ['denied', 'timeout', 'late', 'outside', 'inactive', 'address
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
     await expect(page.getByRole('radio', { name: 'เลือกจุดบนแผนที่', exact: true })).toBeChecked()
     await expect(page.getByLabel('ที่อยู่จุดรับ *')).toHaveCount(0)
-    await expect(page.getByLabel('หมู่บ้านในเขตบริการ *')).toHaveCount(0)
+    await expect(page.getByLabel('หมู่บ้านในเขตบริการ *')).toBeVisible()
     await expect(page.getByLabel('จุดสังเกต', { exact: true })).toHaveCount(0)
     if (mode === 'address') {
       await page.getByRole('radio', { name: 'กรอกที่อยู่แทนแผนที่', exact: true }).check()
@@ -77,11 +77,11 @@ for (const mode of ['denied', 'timeout', 'late', 'outside', 'inactive', 'address
       expect((await f.pool.query('SELECT pickup_location_id,pickup_address FROM patient_transfer.patient_profiles')).rows)
         .toContainEqual({ pickup_location_id: null, pickup_address: 'บ้านทดสอบพิกัดด้วยตนเอง' })
       await f.command(booking, 'APPROVE', {}, 'dispatcher', 422)
-      await f.command(booking, 'APPROVE', { pickup: { latitude: 19, longitude: 100 } }, 'dispatcher', 422)
       expect(await f.get(booking.id)).toMatchObject({ status: 'REQUESTED', latitude: null, longitude: null, revision: booking.revision })
       expect(f.control.routeCalls).toHaveLength(0)
-      const approved = await f.command(booking, 'APPROVE', { pickup: { latitude: 18.59, longitude: 99.05 } })
-      expect(approved).toMatchObject({ status: 'APPROVED', latitude: 18.59, longitude: 99.05 })
+      // FR-010: no village area check; the dispatcher's verified pin is accepted as entered.
+      const approved = await f.command(booking, 'APPROVE', { pickup: { latitude: 19, longitude: 100 } })
+      expect(approved).toMatchObject({ status: 'APPROVED', villageId: ids.village, latitude: 19, longitude: 100 })
       const scheduled = await f.request(`/bookings/${booking.id}/schedule`, 'dispatcher', f.selection(approved))
       expect(scheduled.status).toBe('SCHEDULED')
       expect(f.control.routeCalls).toHaveLength(2)
@@ -89,7 +89,8 @@ for (const mode of ['denied', 'timeout', 'late', 'outside', 'inactive', 'address
     }
     const before = await recoveryFingerprint(f.pool)
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText('กรุณาเลือกพิกัด')
+    await expect(page.locator('#pickup-error')).toContainText('กรุณาเลือกพิกัด')
+    await expect(page.locator('#villageId-error')).toContainText('กรุณาเลือกหมู่บ้านในเขตบริการ')
     if (mode === 'denied' || mode === 'timeout' || mode === 'late') {
       await page.getByRole('button', { name: 'ใช้ตำแหน่งปัจจุบัน', exact: true }).click()
       if (mode !== 'late') {
@@ -113,10 +114,16 @@ for (const mode of ['denied', 'timeout', 'late', 'outside', 'inactive', 'address
 const submitted = page.waitForResponse(r => r.url().endsWith('/api/bookings') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ', exact: true }).click()
     const response = await submitted
-    expect(response.status()).toBe(201)
-    expect(response.request().postDataJSON()).toMatchObject({ latitude: Number(latitude), longitude: Number(longitude), pickupMethod: 'map' })
+    expect(response.request().postDataJSON()).toMatchObject({ latitude: Number(latitude), longitude: Number(longitude), pickupMethod: 'map', villageId: ids.village })
     expect(response.request().postDataJSON()).not.toHaveProperty('pickupAddress')
-    expect(response.request().postDataJSON()).not.toHaveProperty('villageId')
+    if (mode === 'inactive') {
+      // The chosen village was switched off after review: intake refuses and stores nothing.
+      expect(response.status()).toBe(422)
+      await expect(page.getByRole('alert')).toContainText('หมู่บ้านที่เลือกไม่เปิดให้บริการ')
+      expect((await f.pool.query('SELECT count(*)::int AS count FROM patient_transfer.bookings')).rows[0].count).toBe(0)
+      return
+    }
+    expect(response.status()).toBe(201)
     await expect(page.getByRole('heading', { name: 'ส่งคำขอแล้ว', exact: true })).toBeVisible()
     expect(submissions).toBe(1)
     const rows = (await f.pool.query(`SELECT b.*,ST_Y(b.pickup_point::geometry) AS latitude,ST_X(b.pickup_point::geometry) AS longitude,
@@ -125,7 +132,7 @@ const submitted = page.waitForResponse(r => r.url().endsWith('/api/bookings') &&
       JOIN patient_transfer.consent_records c ON c.id=b.consent_id`)).rows
     expect(rows).toHaveLength(1)
     const row = rows[0]
-    expect(row).toMatchObject({ status: 'REQUESTED', latitude: Number(latitude), longitude: Number(longitude), village_id: mode === 'outside' || mode === 'inactive' ? null : ids.village,
+    expect(row).toMatchObject({ status: 'REQUESTED', latitude: Number(latitude), longitude: Number(longitude), village_id: ids.village,
       patient_name: 'ผู้ป่วยทดสอบพิกัด', pickup_address: 'จุดรับบนแผนที่', contact_phone: '0800000000',
       line_subject: subject, accepted: true, notice_version: 'development-v1', booking_for: 'self' })
     expect(row.requester_id).toBe(row.consent_owner)
@@ -135,12 +142,12 @@ const submitted = page.waitForResponse(r => r.url().endsWith('/api/bookings') &&
     await f.request(`/bookings/${row.id}`, 'citizen', undefined, 403)
     if (mode === 'outside') {
       const dispatcher = await f.get(row.id)
-      expect(dispatcher).toMatchObject({ status: 'REQUESTED', villageId: null, latitude: 19.907, longitude: 99.83 })
+      expect(dispatcher).toMatchObject({ status: 'REQUESTED', villageId: ids.village, latitude: 19.907, longitude: 99.83 })
       expect((await f.pool.query('SELECT village_id FROM patient_transfer.patient_profiles WHERE id=$1', [row.patient_profile_id])).rows)
-        .toEqual([{ village_id: null }])
+        .toEqual([{ village_id: ids.village }])
       expect(f.control.routeCalls).toHaveLength(0)
       const approved = await f.command(dispatcher, 'APPROVE')
-      expect(approved).toMatchObject({ status: 'APPROVED', villageId: null, latitude: 19.907, longitude: 99.83 })
+      expect(approved).toMatchObject({ status: 'APPROVED', villageId: ids.village, latitude: 19.907, longitude: 99.83 })
       const scheduled = await f.request(`/bookings/${row.id}/schedule`, 'dispatcher', f.selection(approved))
       expect(scheduled.status).toBe('SCHEDULED')
     }

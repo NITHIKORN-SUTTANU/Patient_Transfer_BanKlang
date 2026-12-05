@@ -54,6 +54,74 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+  # Hourly verified dumps (deploy/backup/backup.sh). Point BACKUP_DIR at storage
+  # outside this server. Health turns unhealthy if no dump succeeded for 2 hours.
+  backup:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      BACKUP_KEEP: ${BACKUP_KEEP:-72}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-3600}
+    entrypoint: [sh, /scripts/backup.sh]
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ./deploy/backup:/scripts:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD-SHELL, 'test -f /backups/last-success && test $$(( $$(date +%s) - $$(cat /backups/last-success) )) -lt 7200']
+      interval: 5m
+      timeout: 10s
+      start_period: 10m
+      retries: 1
+  # Road travel times (OSRM). Prepare the data once with the routing-setup profile
+  # (docs/guides/DEPLOYMENT.md); the API reaches it at http://routing:5000.
+  routing:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    restart: unless-stopped
+    command: [osrm-routed, --algorithm, mld, /data/region.osrm]
+    volumes:
+      - routing_data:/data:ro
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:5000/nearest/v1/driving/0,0']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  routing-download:
+    image: curlimages/curl:8.11.1
+    profiles: [routing-setup]
+    user: root
+    command: [-sSfL, --retry, '3', -o, /data/download.osm.pbf, '${ROUTING_PBF_URL:-https://download.geofabrik.de/asia/thailand-latest.osm.pbf}']
+    volumes:
+      - routing_data:/data
+  # Optional: cut the download to ROUTING_BBOX (west,south,east,north) so preparation
+  # needs about 1.2 GB of memory instead of more than 4 GB for all of Thailand.
+  routing-crop:
+    image: debian:bookworm-slim
+    profiles: [routing-setup]
+    environment:
+      ROUTING_BBOX: ${ROUTING_BBOX:-}
+    command: [sh, -c, 'if [ -n "$$ROUTING_BBOX" ]; then apt-get update -qq && apt-get install -y -qq osmium-tool >/dev/null && osmium extract --overwrite -b "$$ROUTING_BBOX" /data/download.osm.pbf -o /data/region.osm.pbf; else cp /data/download.osm.pbf /data/region.osm.pbf; fi']
+    volumes:
+      - routing_data:/data
+  routing-prepare:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    profiles: [routing-setup]
+    command: [sh, -c, 'rm -f /data/region.osrm* && osrm-extract -p /opt/car.lua /data/region.osm.pbf && osrm-partition /data/region.osrm && osrm-customize /data/region.osrm']
+    volumes:
+      - routing_data:/data
+  # LINE message sender. Started only with the "delivery" profile after real
+  # delivery is authorized (ALLOW_LINE_DELIVERY=true and a Messaging API token).
+  notifier:
+    <<: *api
+    profiles: [delivery]
+    restart: unless-stopped
+    command: [sh, -c, 'while :; do node scripts/database/send-notifications.mjs; sleep 30; done']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
   gateway:
     image: patient-transfer-web:${RELEASE_TAG:?Set RELEASE_TAG}
     build:
@@ -76,5 +144,6 @@ services:
 
 volumes:
   production_database:
+  routing_data:
   production_caddy_data:
   production_caddy_config:

@@ -27,21 +27,18 @@ export function citizenFields(body) {
   if(body.pickupMethod==='address') {
     check(!Object.hasOwn(body,'latitude')&&!Object.hasOwn(body,'longitude'),400,'Address pickup cannot also include coordinates',{field:'pickupMethod'})
   } else pickupCoordinates(body)
-  if(mapOnly) check(['pickupAddress','landmark','villageId'].every(key=>!Object.hasOwn(body,key)),400,'Map pickup cannot include address fields',{field:'pickupMethod'})
+  if(mapOnly) check(['pickupAddress','landmark'].every(key=>!Object.hasOwn(body,key)),400,'Map pickup cannot include address fields',{field:'pickupMethod'})
   const assistance=body.assistance===undefined?[]:body.assistance
   check(Array.isArray(assistance)&&assistance.length<=2&&assistance.every(code=>['boarding_support','caregiver_accompanies'].includes(code))&&new Set(assistance).size===assistance.length,
     400,'Invalid assistance codes',{field:'assistance'})
   return {patientName,pickupAddress,landmark,contactPhone,assistance:[...assistance]}
 }
 
+// FR-010: the requester chooses their village for every pickup method. The
+// server checks only that it is an approved, active village; whether the pin
+// itself is eligible is the dispatcher's decision at approval (no area geometry).
 export async function resolvePickupVillage(client,body) {
-  const pickedVillage=body.pickupMethod==='map'?null:uuid(body.villageId)
-  const {rows:[village]}=await client.query(`SELECT v.id FROM patient_transfer.service_villages v
-    CROSS JOIN (SELECT ST_SetSRID(ST_MakePoint($2,$3),4326)::geography AS point) p
-    WHERE v.active AND ($1::uuid IS NULL OR v.id=$1)
-      AND ($4::boolean OR ST_Covers(v.boundary,p.point) OR ST_DWithin(v.center,p.point,v.radius_metres))
-    ORDER BY COALESCE(ST_Covers(v.boundary,p.point),false) DESC,
-      ST_Distance(v.center,p.point) ASC NULLS LAST,v.village_number
-    LIMIT 1`,[pickedVillage,body.longitude??null,body.latitude??null,body.pickupMethod==='address'])
+  check(typeof body.villageId==='string',400,'Invalid villageId',{field:'villageId'})
+  const {rows:[village]}=await client.query('SELECT id FROM patient_transfer.service_villages WHERE id=$1 AND active',[uuid(body.villageId)])
   return village?.id
 }

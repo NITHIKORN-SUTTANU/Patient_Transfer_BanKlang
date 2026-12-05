@@ -66,6 +66,12 @@ test('rejects demo notice versions, bad phones and non-HTTPS routing', () => {
   assert.ok(codes(productionPreflight({ ...valid, OSRM_URL: 'http://routing.example-provider.th' })).includes('INVALID_ORIGIN'))
 })
 
+test('accepts the bundled internal routing service but no other plain-HTTP router', () => {
+  assert.equal(productionPreflight({ ...valid, OSRM_URL: 'http://routing:5000' }).ok, true)
+  for (const url of ['http://routing.example.th:5000', 'http://10.0.0.5:5000', 'http://routing:5000/../x'])
+    assert.ok(codes(productionPreflight({ ...valid, OSRM_URL: url })).includes('INVALID_ORIGIN'), url)
+})
+
 test('warns on the public OSRM demo server without failing', () => {
   const result = productionPreflight({ ...valid, OSRM_URL: 'https://router.project-osrm.org' })
   assert.equal(result.ok, true)

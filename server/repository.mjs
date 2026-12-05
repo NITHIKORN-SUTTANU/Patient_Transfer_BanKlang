@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { transitionTrip } from '../src/domain/lifecycle.ts'
 import { assignProductionTrip, modifyProductionTrip } from '../src/domain/assignment.ts'
 import { confirmReservation } from '../src/domain/scheduling.ts'
-import { isAppointmentClock } from '../src/domain/appointmentHours.ts'
+import { DEFAULT_SERVICE_HOURS, isAppointmentClock } from '../src/domain/appointmentHours.ts'
 import { serviceHours } from './service-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { citizenFields, citizenText, resolvePickupVillage } from './citizen-fields.mjs'
@@ -222,10 +222,9 @@ async function currentConfiguration(client,row) {
   check(!row.started_at&&['APPROVED','SCHEDULED','ASSIGNED'].includes(row.status),409,'Configuration review requires approved, unstarted work')
   const {rows:[settings]}=await client.query('SELECT revision,depot_location_id FROM patient_transfer.service_settings')
   const {rows:[hospital]}=await client.query('SELECT location_id,name FROM patient_transfer.hospitals WHERE id=$1 AND active',[row.hospital_id])
-  const eligible=row.village_id===null
-    ? Number.isFinite(row.latitude)&&Number.isFinite(row.longitude)
-    : (await client.query(`SELECT 1 FROM patient_transfer.service_villages v WHERE v.id=$1 AND v.active
-      AND (ST_Covers(v.boundary,ST_SetSRID(ST_MakePoint($2,$3),4326)::geography) OR ST_DWithin(v.center,ST_SetSRID(ST_MakePoint($2,$3),4326)::geography,v.radius_metres))`,[row.village_id,row.longitude,row.latitude])).rowCount
+  // FR-010: pickup eligibility is the dispatcher's judgement; only an inactive village blocks.
+  const eligible=Number.isFinite(row.latitude)&&Number.isFinite(row.longitude)&&(row.village_id===null
+    || (await client.query('SELECT 1 FROM patient_transfer.service_villages WHERE id=$1 AND active',[row.village_id])).rowCount)
   check(settings&&hospital&&eligible,422,'Current hospital or service area requires dispatcher intervention')
   return {revision:Number(settings.revision),row:{...row,hospital_location_snapshot:hospital.location_id,hospital_location_id:hospital.location_id,
     hospital_name_snapshot:hospital.name,depot_location_snapshot:settings.depot_location_id}}
@@ -276,10 +275,9 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
     const villageId=changes.villageId?uuid(changes.villageId):row.village_id
     const {rows:eligible}=await client.query(`SELECT 1 FROM patient_transfer.hospitals h
       WHERE h.id=$1 AND h.active AND ($2::uuid IS NULL OR EXISTS (
-        SELECT 1 FROM patient_transfer.service_villages v WHERE v.id=$2 AND v.active AND
-        (ST_Covers(v.boundary,ST_SetSRID(ST_MakePoint($3,$4),4326)::geography) OR ST_DWithin(v.center,ST_SetSRID(ST_MakePoint($3,$4),4326)::geography,v.radius_metres))
+        SELECT 1 FROM patient_transfer.service_villages v WHERE v.id=$2 AND v.active
       ))`,
-      [hospitalId,villageId,longitude,latitude])
+      [hospitalId,villageId])
     check(eligible.length,422,'Changed destination or pickup is outside service scope')
     await client.query(`UPDATE patient_transfer.bookings SET hospital_id=$2,appointment_at=$3,pickup_point=ST_SetSRID(ST_MakePoint($4,$5),4326)::geography,
       pickup_address=$6,village_id=$7 WHERE id=$1`,[row.id,hospitalId,changes.appointmentAt??row.appointment_at,longitude,latitude,
@@ -349,17 +347,19 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   await requireCurrentConsent(client,user,body.consentId,now,noticeVersion)
   const villageId=(await resolvePickupVillage(client,body))??null
   const {rowCount:eligibleHospital}=await client.query('SELECT 1 FROM patient_transfer.hospitals WHERE id=$1 AND active',[uuid(body.hospitalId)])
-  check(villageId||body.pickupMethod==='map',422,'Consent, hospital or service-area validation failed',
-    {code:body.pickupMethod==='address'?'PICKUP_VILLAGE_UNAVAILABLE':'PICKUP_OUTSIDE_AREA'})
+  check(villageId,422,'Consent, hospital or service-area validation failed',{code:'PICKUP_VILLAGE_UNAVAILABLE',field:'villageId'})
   check(eligibleHospital,422,'Consent, hospital or service-area validation failed',{code:'BOOKING_HOSPITAL_UNAVAILABLE'})
   const appointment=Date.parse(body.appointmentAt)
   check(typeof body.appointmentAt==='string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(body.appointmentAt)&&Number.isFinite(appointment)&&appointment-Date.parse(now)>=48*3600000,422,'Appointment requires at least 48-hour notice and explicit timezone',{code:'BOOKING_LEAD_TIME'})
   const date=new Date(appointment+7*3600000).toISOString().slice(0,10)
   const clock=new Date(appointment+7*3600000).toISOString().slice(11,23)
-  const hours=await serviceHours(client)
+  // One round trip for the configured hours (FR-053) and the closure calendar.
+  const {rows:[day]}=await client.query(`SELECT coalesce((SELECT to_char(opens_at,'HH24:MI') FROM patient_transfer.service_settings),$2) AS "opensAt",
+    coalesce((SELECT to_char(closes_at,'HH24:MI') FROM patient_transfer.service_settings),$3) AS "closesAt",
+    EXISTS(SELECT 1 FROM patient_transfer.service_closures WHERE closed_on=$1 AND active) AS closed`,[date,DEFAULT_SERVICE_HOURS.opensAt,DEFAULT_SERVICE_HOURS.closesAt])
+  const hours={opensAt:day.opensAt,closesAt:day.closesAt}
   check(isAppointmentClock(clock,hours),422,`Appointment must be between ${hours.opensAt} and ${hours.closesAt} Bangkok time`,{code:'BOOKING_OUTSIDE_HOURS',...hours})
-  const {rows:closures}=await client.query('SELECT 1 FROM patient_transfer.service_closures WHERE closed_on=$1 AND active',[date])
-  check(!closures.length,422,'Service closed on appointment date',{code:'BOOKING_DATE_CLOSED'})
+  check(!day.closed,422,'Service closed on appointment date',{code:'BOOKING_DATE_CLOSED'})
   const id=randomUUID()
   await client.query(`INSERT INTO patient_transfer.bookings(id,reference,requester_id,patient_profile_id,consent_id,patient_name,requester_name,contact_phone,
     pickup_address,pickup_point,landmark,village_id,hospital_id,mobility,submitted_at,appointment_at,booking_for,assistance,intake_request_id,intake_request_hash)

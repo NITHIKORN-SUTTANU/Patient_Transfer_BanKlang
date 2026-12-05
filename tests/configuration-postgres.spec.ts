@@ -75,15 +75,16 @@ test('dispatcher previews and direct commands reject inactive hospitals, changed
     await f.changeHospital({active:true})
     const data=await f.request('/admin/service-data','admin')
     const village=data.villages.find((row:{id:string})=>row.id===ids.village)
-    const villageBody={name:village.name,number:village.number,active:true,shape:'circle',latitude:19,longitude:100,radiusMetres:100,reason:'Approved boundary test',expectedRevision:village.revision}
+    // FR-010: villages have no area; switching the booking's village off is the change that needs review.
+    const villageBody={name:village.name,number:village.number,active:false,reason:'Village closed test',expectedRevision:village.revision}
     const changed=await f.request(`/admin/villages/${ids.village}`,'admin',villageBody)
     booking=await f.get(original.id);before=await f.snapshot(original.id)
     await blockedPreview(422)
     await f.request(`/bookings/${booking.id}/configuration-preview`,'dispatcher',f.selection(booking),422)
     settings=await f.request('/admin/service-data','admin')
-    await f.request(`/bookings/${booking.id}/modification`,'dispatcher',f.selection(booking,{acceptConfiguration:true,expectedConfigurationRevision:settings.settings.revision,reason:'Out of boundary cannot be accepted'}),422)
+    await f.request(`/bookings/${booking.id}/modification`,'dispatcher',f.selection(booking,{acceptConfiguration:true,expectedConfigurationRevision:settings.settings.revision,reason:'Inactive village cannot be accepted'}),422)
     expect(await f.snapshot(original.id)).toEqual(before)
-    await f.request(`/admin/villages/${ids.village}`,'admin',{...villageBody,latitude:village.latitude,longitude:village.longitude,radiusMetres:village.radiusMetres,expectedRevision:changed.revision})
+    await f.request(`/admin/villages/${ids.village}`,'admin',{...villageBody,active:true,reason:'Village reopened test',expectedRevision:changed.revision})
     const closure=await f.request('/admin/closures','admin',{date:'2030-01-15',reason:'Closed test day',expectedRevision:0})
     booking=await f.get(original.id);before=await f.snapshot(original.id)
     await blockedPreview(409)

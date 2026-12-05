@@ -7,7 +7,7 @@ import { BookingModal } from './BookingUI'
 import { ServiceTable } from './ServiceTable'
 import { clockMinutes, MIN_SERVICE_WINDOW_MINUTES, validServiceHours } from '../domain/appointmentHours'
 
-interface Master { id?: string; name?: string; active?: boolean; latitude?: number | null; longitude?: number | null; revision: number; number?: number; shape?: 'circle' | 'polygon'; radiusMetres?: number | null; geometry?: unknown; date?: string; reason?: string; opensAt?: string; closesAt?: string }
+interface Master { id?: string; name?: string; active?: boolean; latitude?: number | null; longitude?: number | null; revision: number; number?: number; date?: string; reason?: string; opensAt?: string; closesAt?: string }
 interface ServiceData { hospitals: Master[]; villages: Master[]; settings: Master | null; closures: Master[]; pendingReviewCount: number }
 type Editor = {kind: 'hospital' | 'village' | 'depot' | 'closure' | 'hours'; previous?: Master}
 
@@ -35,7 +35,7 @@ export function AdminServiceSettings({ onChanged }: {onChanged: () => void}) {
       <div className="admin-panel-heading"><h2>โรงพยาบาล</h2><AdminButton onClick={() => setEditor({kind:'hospital'})}>+ เพิ่มโรงพยาบาล</AdminButton></div>
       <ServiceTable headings={['ชื่อ','พิกัด','สถานะ','ดำเนินการ']}>{data.hospitals.map(row => <tr key={row.id}><th scope="row">{row.name}</th><td>{row.latitude}, {row.longitude}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'hospital',previous:row})}>จัดการโรงพยาบาล</AdminButton></td></tr>)}</ServiceTable>
       <div className="admin-panel-heading"><h2>หมู่บ้านในเขตบริการ</h2><div className="admin-heading-action-stack"><AdminButton disabled={data.villages.length >= 99} aria-describedby={data.villages.length >= 99 ? 'village-limit-hint' : undefined} onClick={() => setEditor({kind:'village'})}>+ เพิ่มหมู่บ้าน</AdminButton>{data.villages.length >= 99 && <small id="village-limit-hint" className="admin-muted">ครบ 99 หมู่บ้านแล้ว แก้ไขหมู่บ้านเดิมแทน</small>}</div></div>
-      <ServiceTable headings={['หมู่','ชื่อ','ขอบเขต','สถานะ','ดำเนินการ']}>{data.villages.map(row => <tr key={row.id}><th scope="row">{row.number}</th><td>{row.name}</td><td>{row.shape === 'circle' ? `รัศมี ${row.radiusMetres} เมตร` : 'พื้นที่รูปหลายเหลี่ยม'}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'village',previous:row})}>จัดการหมู่บ้าน</AdminButton></td></tr>)}</ServiceTable>
+      <ServiceTable headings={['หมู่','ชื่อ','สถานะ','ดำเนินการ']}>{data.villages.map(row => <tr key={row.id}><th scope="row">{row.number}</th><td>{row.name}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'village',previous:row})}>จัดการหมู่บ้าน</AdminButton></td></tr>)}</ServiceTable>
       <div className="admin-panel-heading"><h2>วันปิดบริการ</h2><AdminButton onClick={() => setEditor({kind:'closure'})}>+ เพิ่มวันปิดบริการ</AdminButton></div>
       <ServiceTable headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => <tr key={row.date}><th scope="row">{row.date}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td><AdminButton secondary onClick={() => setEditor({kind:'closure',previous:row})}>จัดการวันปิดบริการ</AdminButton></td></tr>)}</ServiceTable>
     </>}
@@ -50,9 +50,6 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const [longitude, setLongitude] = useState(String(previous?.longitude ?? ''))
   const [active, setActive] = useState(previous?.active ?? true)
   const [number, setNumber] = useState(String(previous?.number ?? ''))
-  const [shape, setShape] = useState(previous?.shape ?? 'circle')
-  const [radius, setRadius] = useState(String(previous?.radiusMetres ?? ''))
-  const [geometry, setGeometry] = useState(previous?.geometry ? JSON.stringify(previous.geometry, null, 2) : '')
   const [date, setDate] = useState(previous?.date ?? '')
   const [opensAt, setOpensAt] = useState(previous?.opensAt ?? '06:00')
   const [closesAt, setClosesAt] = useState(previous?.closesAt ?? '16:00')
@@ -64,17 +61,13 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending.current) return
-    let polygon: unknown
-    if (kind === 'village' && shape === 'polygon') {
-      try {polygon = JSON.parse(geometry)} catch {setError('กรุณาตรวจสอบข้อมูลขอบเขต GeoJSON');return}
-    }
     if (kind === 'hours' && !validServiceHours({opensAt, closesAt})) {setError(`เวลาปิดต้องหลังเวลาเปิดอย่างน้อย ${MIN_SERVICE_WINDOW_MINUTES / 60} ชั่วโมง`);return}
     pending.current = true;setBusy(true);setError('')
     try {
       const path = kind === 'hours' ? '/admin/service-hours' : kind === 'depot' ? '/admin/depot' : kind === 'closure' ? '/admin/closures' : `/admin/${kind === 'hospital' ? 'hospitals' : 'villages'}${previous?.id ? `/${previous.id}` : ''}`
       const body = kind === 'hours' ? {opensAt,closesAt,reason,expectedRevision:previous?.revision ?? 0} : kind === 'closure' ? {date,active,reason,expectedRevision:previous?.revision ?? 0}
         : {name,reason,...(previous || kind === 'depot' ? {expectedRevision:previous?.revision ?? 0} : {}),...(kind !== 'depot' ? {active} : {}),
-          ...(kind === 'village' ? {number:Number(number),shape,...(shape === 'polygon' ? {geometry:polygon} : {latitude:Number(latitude),longitude:Number(longitude),radiusMetres:Number(radius)})} : {latitude:Number(latitude),longitude:Number(longitude)})}
+          ...(kind === 'village' ? {number:Number(number)} : {latitude:Number(latitude),longitude:Number(longitude)})}
       const result = await staffRequest<{affectedCount: number}>(path,body)
       onSaved(result.affectedCount)
     } catch (error) {setError(adminError(error))}
@@ -83,9 +76,8 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:'จัดการวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ'}[kind]
   return <BookingModal title={title} className="admin-modal admin-editor-modal" onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     {kind === 'hours' ? <><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><AdminField label="เวลาเปิดให้บริการ"><input type="time" step={60} required value={opensAt} onChange={event => setOpensAt(event.target.value)} /></AdminField><AdminField label="เวลาปิดให้บริการ"><input type="time" step={60} required value={closesAt} onChange={event => setClosesAt(event.target.value)} /></AdminField>{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
-    {kind === 'village' && <><AdminField label="หมู่ที่ (1–99)"><input type="number" min="1" max="99" step="1" required value={number} onChange={event => setNumber(event.target.value)} /></AdminField><AdminField label="รูปแบบขอบเขต"><select value={shape} onChange={event => setShape(event.target.value as 'circle' | 'polygon')}><option value="circle">จุดศูนย์กลางและรัศมี</option><option value="polygon">รูปหลายเหลี่ยม GeoJSON</option></select></AdminField></>}
-    {kind !== 'closure' && kind !== 'hours' && (kind !== 'village' || shape === 'circle') && <><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" required value={latitude} onChange={event => setLatitude(event.target.value)} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" required value={longitude} onChange={event => setLongitude(event.target.value)} /></AdminField></>}
-    {kind === 'village' && (shape === 'circle' ? <AdminField label="รัศมี (เมตร)"><input type="number" step="any" min="0.001" required value={radius} onChange={event => setRadius(event.target.value)} /></AdminField> : <AdminField label="ขอบเขต GeoJSON MultiPolygon"><textarea required rows={7} value={geometry} onChange={event => setGeometry(event.target.value)} /></AdminField>)}
+    {kind === 'village' && <><AdminField label="หมู่ที่ (1–99)"><input type="number" min="1" max="99" step="1" required value={number} onChange={event => setNumber(event.target.value)} /></AdminField><p className="admin-muted">ผู้จองเลือกหมู่บ้านจากรายการนี้ เจ้าหน้าที่จัดรถตรวจสอบจุดรับบนแผนที่ก่อนอนุมัติ</p></>}
+    {kind !== 'closure' && kind !== 'hours' && kind !== 'village' && <><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" required value={latitude} onChange={event => setLatitude(event.target.value)} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" required value={longitude} onChange={event => setLongitude(event.target.value)} /></AdminField></>}
     {kind !== 'depot' && kind !== 'hours' && <AdminField label="สถานะ"><select value={String(active)} onChange={event => setActive(event.target.value === 'true')}><option value="true">{kind === 'closure' ? 'ปิดบริการ' : 'เปิดใช้งาน'}</option><option value="false">{kind === 'closure' ? 'เปิดบริการอีกครั้ง' : 'ปิดใช้งาน'}</option></select></AdminField>}
     <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
     {error && <p role="alert" className="admin-error">{error}</p>}<div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>

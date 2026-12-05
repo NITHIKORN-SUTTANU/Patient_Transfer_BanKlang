@@ -61,13 +61,12 @@ export async function applyCommand(client,row,user,body,now,route) {
     const pickup=body.command.pickup
     check(unresolved?!!pickup:!pickup,422,unresolved?'Verify pickup coordinates before approval':'Pickup coordinates were already supplied')
     if(pickup) {
-      const {rowCount}=await client.query(`UPDATE patient_transfer.bookings b SET pickup_point=q.point
-        FROM patient_transfer.service_villages v,
-          (SELECT ST_SetSRID(ST_MakePoint($2,$3),4326)::geography AS point) q
-        WHERE b.id=$1 AND v.id=b.village_id AND v.active
-          AND (ST_Covers(v.boundary,q.point) OR ST_DWithin(v.center,q.point,v.radius_metres))`,
+      // FR-010: the approving dispatcher judges eligibility; the village must still be active.
+      const {rowCount}=await client.query(`UPDATE patient_transfer.bookings b SET pickup_point=ST_SetSRID(ST_MakePoint($2,$3),4326)::geography
+        FROM patient_transfer.service_villages v
+        WHERE b.id=$1 AND v.id=b.village_id AND v.active`,
       [row.id,pickup.longitude,pickup.latitude])
-      check(rowCount,422,'Verified pickup is outside the active service village')
+      check(rowCount,422,'Pickup village is no longer active')
     }
   }
   if(['FAILED_PICKUP','ABORT','CANCEL'].includes(body.command.type)) await client.query('UPDATE patient_transfer.schedules SET released_at=$2 WHERE booking_id=$1 AND committed AND released_at IS NULL',[row.id,now])

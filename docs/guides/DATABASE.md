@@ -106,7 +106,7 @@ Files are synced and publication is atomic for the tested cooperating processes.
 - Operations: `bookings`, `schedules`, `resource_holds`, `trip_events`, `trip_incidents`, `trip_dispositions`, `verification_logs`.
 - Delivery/accountability: `notifications`, `audit_logs`.
 
-Times use `timestamptz`; closure dates use Bangkok calendar dates. Locations use `geography` with SRID 4326. Villages support either an approved polygon or an approved center/radius. The API must select and validate the authorized service area with `ST_Covers` or `ST_DWithin` as appropriate.
+Times use `timestamptz`; closure dates use Bangkok calendar dates. Locations use `geography` with SRID 4326. Villages are a number, name and active status (FR-010). Migration 024 makes the legacy boundary/center/radius columns optional; they are no longer entered or checked. The requester chooses the village, the API accepts only an active village, and the approving dispatcher judges whether the pickup point is eligible.
 
 The database enforces 48-hour submission notice, accepted consent belonging to the requester, profile ownership, route-time arithmetic, the fixed 20/30-minute rules, full 06:00–16:00 operating windows, and independent vehicle/driver overlap exclusions for committed unreleased reservations. Proposals do not reserve resources. Adjacent half-open intervals are allowed.
 

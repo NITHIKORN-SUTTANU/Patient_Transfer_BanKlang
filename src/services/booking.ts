@@ -92,8 +92,8 @@ export function formatPickupSummary(address?: string | null, label?: string | nu
 export function validatePickup(d: BookingDetails) {
   const errors: Record<string, string> = {}
   if (d.pickupMethod !== 'address' && (!Number.isFinite(d.pickup?.latitude) || Math.abs(d.pickup!.latitude!) > 90 || !Number.isFinite(d.pickup?.longitude) || Math.abs(d.pickup!.longitude!) > 180)) errors.pickup = 'กรุณาเลือกพิกัดจุดรับ หรือเลือกกรอกที่อยู่แทนแผนที่'
+  if (!d.villageId) errors.villageId = 'กรุณาเลือกหมู่บ้านในเขตบริการ'
   if (d.pickupMethod === 'address') {
-    if (!d.villageId) errors.villageId = 'กรุณาเลือกหมู่บ้านในเขตบริการ'
     if (!d.pickupAddress?.trim() || [...d.pickupAddress.trim()].length > 1000) errors.pickupAddress = 'กรุณากรอกที่อยู่จุดรับ ไม่เกิน 1,000 ตัวอักษร'
     if ([...(d.landmark ?? '').trim()].length > 1000) errors.landmark = 'จุดสังเกตต้องไม่เกิน 1,000 ตัวอักษร'
   }

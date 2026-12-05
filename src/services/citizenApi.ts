@@ -19,7 +19,7 @@ export function profileFields(draft: BookingDetails) {
   return { patientName: patientNameWithTitle(draft), contactPhone: draft.phone, mobility: mobility[draft.assistance],
     ...(draft.pickupMethod === 'address'
       ? { pickupMethod: 'address' as const, villageId: draft.villageId, pickupAddress: draft.pickupAddress, landmark: draft.landmark ?? '' }
-      : { pickupMethod: 'map' as const, latitude: draft.pickup?.latitude, longitude: draft.pickup?.longitude }),
+      : { pickupMethod: 'map' as const, villageId: draft.villageId, latitude: draft.pickup?.latitude, longitude: draft.pickup?.longitude }),
     assistance: draft.extras.map(label => codes[extras.indexOf(label)]) }
 }
 export function intakeFields(draft: BookingDetails, consentId: string) {

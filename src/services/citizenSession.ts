@@ -11,7 +11,6 @@ let state: Session = { user: null, config: null, busy: true, error: '' }
 let token: string | undefined
 let initialization: Promise<void> | undefined
 const bookingValidationMessages: Record<string,string> = {
-  PICKUP_OUTSIDE_AREA: 'จุดรับบนแผนที่อยู่นอกเขตบริการ กรุณาตรวจสอบหมุด หรือกรอกที่อยู่แทนแผนที่หากอยู่ในเขตบริการ',
   PICKUP_VILLAGE_UNAVAILABLE: 'หมู่บ้านที่เลือกไม่เปิดให้บริการ กรุณาตรวจสอบหมู่บ้านของจุดรับ',
   BOOKING_HOSPITAL_UNAVAILABLE: 'โรงพยาบาลที่เลือกไม่เปิดรับคำขอ กรุณาเลือกโรงพยาบาลอีกครั้ง',
   BOOKING_LEAD_TIME: 'กรุณาเลือกวันและเวลานัดล่วงหน้าอย่างน้อย 48 ชั่วโมง',

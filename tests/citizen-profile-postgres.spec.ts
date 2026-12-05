@@ -8,7 +8,7 @@ import { createApi } from '../server/app.mjs'
 test.use({ actionTimeout: 10000 })
 test.beforeEach(() => test.skip(!process.env.DATABASE_TEST_ADMIN_URL, 'Local test database required'))
 
-for (const scenario of [null, 'profile', 'intake', 'notice-profile', 'notice-intake', 'village-inactive', 'village-boundary'] as const) test(`original citizen profile reuse preserves snapshots${scenario ? ` after ${scenario}` : ''}`, async ({ page, browser }) => {
+for (const scenario of [null, 'profile', 'intake', 'notice-profile', 'notice-intake', 'village-inactive'] as const) test(`original citizen profile reuse preserves snapshots${scenario ? ` after ${scenario}` : ''}`, async ({ page, browser }) => {
   test.setTimeout(60000)
   const noticeChanged = scenario?.startsWith('notice-') ?? false
   const villageChanged = scenario?.startsWith('village-') ?? false
@@ -71,16 +71,25 @@ for (const scenario of [null, 'profile', 'intake', 'notice-profile', 'notice-int
       if (profileId && villageChanged) {
         const data = await f.request('/admin/service-data', 'admin')
         const village = data.villages.find((row: { id: string }) => row.id === ids.village)
-        recoveredVillage = null
-        await f.pool.query('UPDATE patient_transfer.service_villages SET active=false WHERE id<>$1', [ids.village])
-        await f.request(`/admin/villages/${ids.village}`, 'admin', { name: village.name, number: village.number,
-          active: scenario !== 'village-inactive', shape: 'circle', latitude: scenario === 'village-boundary' ? 19 : village.latitude,
-          longitude: scenario === 'village-boundary' ? 100 : village.longitude, radiusMetres: village.radiusMetres,
-          expectedRevision: village.revision, reason: 'ทดสอบการเปลี่ยนเขตบริการของข้อมูลบันทึก' })
+        const replacementVillage = data.villages.find((row: { id: string, active: boolean }) => row.id !== ids.village && row.active)
+        recoveredVillage = replacementVillage.id
+        await f.request(`/admin/villages/${ids.village}`, 'admin', { name: village.name, number: village.number, active: false,
+          expectedRevision: village.revision, reason: 'ทดสอบการปิดหมู่บ้านของข้อมูลบันทึก' })
         const afterChange = await bookingLedger()
         expect(afterChange.slice(1)).toEqual(original.slice(1))
         expect(afterChange[0]).toEqual(original[0].map(row => ({ ...row, revision: String(BigInt(row.revision) + 1n), schedule_review_required: true })))
-                original = afterChange
+        original = afterChange
+        // FR-010: the chosen village is now inactive, so the save is refused and the
+        // requester is sent back to choose an active village.
+        const beforeRefusal = await recoveryFingerprint(f.pool)
+        const refused = page.waitForResponse(r => r.url().includes('/api/profiles/') && r.request().method() === 'POST')
+        await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ', exact: true }).click()
+        expect((await refused).status()).toBe(422)
+        await expect(page.locator('#villageId-error')).toContainText('หมู่บ้านที่เลือกไม่เปิดให้บริการ')
+        expect(await recoveryFingerprint(f.pool)).toEqual(beforeRefusal)
+        await page.getByLabel('หมู่บ้านในเขตบริการ *').selectOption(replacementVillage.id)
+        await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+        await expect(page.getByRole('heading', { name: 'ตรวจสอบข้อมูล', exact: true })).toBeVisible()
       }
 if (profileId && staleAction) {
         const context = await browser.newContext()
@@ -182,7 +191,7 @@ if (profileId && staleAction) {
     const savedProfile = (await f.pool.query('SELECT * FROM patient_transfer.patient_profiles WHERE id=$1', [profile.id])).rows[0]
     expect(savedProfile.pickup_location_id).not.toBe(oldProfile.pickup_location_id)
     expect(savedProfile.requester_id).toBe(oldProfile.requester_id)
-    expect(profileWrites.map(w => w.path)).toEqual(['/api/profiles', ...(staleAction === 'profile' && !noticeChanged ? [`/api/profiles/${profile.id}`] : []), `/api/profiles/${profile.id}`])
+    expect(profileWrites.map(w => w.path)).toEqual(['/api/profiles', ...((staleAction === 'profile' && !noticeChanged) || villageChanged ? [`/api/profiles/${profile.id}`] : []), `/api/profiles/${profile.id}`])
     const login = await f.request('/auth/line', 'citizen', { idToken: 'synthetic-profile-other' })
     async function foreign(path: string, body?: unknown, status = 200) {
       const response = await fetch(`${activeBase}/api${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${login.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })

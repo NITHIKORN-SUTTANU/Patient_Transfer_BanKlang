@@ -294,7 +294,9 @@ test('a newer pickup survives a late GPS callback; map mode requires a point', a
   })
   await consent(page); await patient(page, false)
   await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('กรุณาเลือกพิกัด')
+  await expect(page.locator('#pickup-error')).toContainText('กรุณาเลือกพิกัด')
+  // FR-010: a map pickup also needs the requester's village.
+  await expect(page.locator('#villageId-error')).toContainText('กรุณาเลือกหมู่บ้านในเขตบริการ')
   const gps = page.getByRole('region', { name: 'แผนที่จุดรับ', exact: true }).getByRole('button', { name: 'ใช้ตำแหน่งปัจจุบัน', exact: true })
   await expect(gps).toBeVisible()
   expect((await gps.boundingBox())?.height).toBeGreaterThanOrEqual(44)

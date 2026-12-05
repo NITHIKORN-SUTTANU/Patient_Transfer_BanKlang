@@ -31,7 +31,7 @@ export async function saveProfile(client,user,body,now,noticeVersion,id) {
   const {patientName:name,pickupAddress:address,contactPhone:phone,assistance,landmark}=normalized
   await requireCurrentConsent(client,user,body.consentId,now,noticeVersion)
   const villageId=(await resolvePickupVillage(client,body))??null
-  check(villageId||body.pickupMethod==='map',422,'Pickup is outside active service scope',{code:addressOnly?'PICKUP_VILLAGE_UNAVAILABLE':'PICKUP_OUTSIDE_AREA'})
+  check(villageId,422,'Pickup village is not an active service village',{code:'PICKUP_VILLAGE_UNAVAILABLE',field:'villageId'})
   // A fresh location keeps any previously referenced location immutable.
   const location=addressOnly?null:(await client.query(`INSERT INTO patient_transfer.locations(name,kind,point,address)
     VALUES('Saved patient pickup','pickup',ST_SetSRID(ST_MakePoint($1,$2),4326)::geography,$3) RETURNING id`,[body.longitude,body.latitude,address])).rows[0]

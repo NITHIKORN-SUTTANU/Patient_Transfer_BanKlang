@@ -7,3 +7,6 @@ dist/
 *.local
 playwright-report/
 test-results/
+
+# Production backups (deploy/backup/backup.sh); never commit
+/backups/

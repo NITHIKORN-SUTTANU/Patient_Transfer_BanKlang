@@ -8,7 +8,7 @@ Focus on how bookings, scheduling, dispatch, and trips should work. Existing SRS
 ## 1. Existing rules from the SRS
 
 - Citizen accepts consent before accessing the booking form; refusal shows the municipal phone alternative.
-- Book for self or another patient; pickup must be inside the service area and destination must be supported.
+- Book for self or another patient; the requester chooses an active service village, the dispatcher judges pickup eligibility at approval, and the destination must be supported.
 - Submit at least 48 hours before the hospital appointment.
 - One patient per vehicle per one-way trip.
 - Hospital target arrival = appointment minus 20 minutes.

@@ -3,10 +3,7 @@ import { validServiceHours } from '../src/domain/appointmentHours.ts'
 
 const hospitalSql=`SELECT h.id,h.name,h.active,h.location_id AS "locationId",h.revision,
   ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude FROM patient_transfer.hospitals h JOIN patient_transfer.locations l ON l.id=h.location_id`
-const villageSql=`SELECT id,name,active,village_number AS number,revision,
-  CASE WHEN boundary IS NULL THEN 'circle' ELSE 'polygon' END AS shape,
-  ST_Y(center::geometry) AS latitude,ST_X(center::geometry) AS longitude,radius_metres::float AS "radiusMetres",
-  ST_AsGeoJSON(boundary::geometry)::json AS geometry FROM patient_transfer.service_villages`
+const villageSql=`SELECT id,name,active,village_number AS number,revision FROM patient_transfer.service_villages`
 const version=row=>({...row,revision:Number(row.revision)})
 function coordinates(body) {
   check(Number.isFinite(body.latitude)&&Math.abs(body.latitude)<=90&&Number.isFinite(body.longitude)&&Math.abs(body.longitude)<=180,400,'Valid numeric coordinates required')
@@ -75,44 +72,21 @@ export async function saveHospital(client,user,body,now,id) {
   await audit(client,user,before?'UPDATE_HOSPITAL':'CREATE_HOSPITAL','hospital',saved.id,before??null,after,reason,now)
   return {...after,affectedCount:affected}
 }
-function polygon(value) {
-  fields(value,['type','coordinates'],['type','coordinates'])
-  check(value.type==='MultiPolygon'&&Array.isArray(value.coordinates)&&value.coordinates.length>0,400,'MultiPolygon geometry required')
-  for(const shape of value.coordinates) {
-    check(Array.isArray(shape)&&shape.length>0,400,'Polygon rings required')
-    for(const ring of shape) {
-      check(Array.isArray(ring)&&ring.length>=4,400,'Closed polygon ring required')
-      for(const point of ring) check(Array.isArray(point)&&point.length===2&&point.every(Number.isFinite)&&Math.abs(point[0])<=180&&Math.abs(point[1])<=90,400,'Invalid polygon coordinates')
-      check(ring[0][0]===ring.at(-1)[0]&&ring[0][1]===ring.at(-1)[1],400,'Polygon ring must close')
-    }
-  }
-  return JSON.stringify(value)
-}
+// FR-010: a village is a named, numbered entry the requester chooses. No area
+// geometry is entered or checked; existing stored geometry is left untouched.
 export async function saveVillage(client,user,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
-  const base=['name','number','active','shape','reason',...(id?['expectedRevision']:[])]
-  const extra=body.shape==='circle'?['latitude','longitude','radiusMetres']:['geometry']
-  fields(body,[...base,...extra],[...base,...extra])
+  const keys=['name','number','active','reason',...(id?['expectedRevision']:[])]
+  fields(body,keys,keys)
   const name=text(body.name,'village name',120),reason=text(body.reason,'reason',1000)
-  check(Number.isInteger(body.number)&&body.number>=1&&body.number<=99&&typeof body.active==='boolean'&&['circle','polygon'].includes(body.shape),400,'Approved village number, status and shape required')
-  let geometry=null
-  if(body.shape==='circle') {coordinates(body);check(Number.isFinite(body.radiusMetres)&&body.radiusMetres>0,400,'Positive village radius required')}
-  else {
-    geometry=polygon(body.geometry)
-    const {rows:[valid]}=await client.query('SELECT ST_IsValid(ST_SetSRID(ST_GeomFromGeoJSON($1),4326)) AS valid',[geometry])
-    check(valid.valid,422,'Invalid village polygon')
-  }
+  check(Number.isInteger(body.number)&&body.number>=1&&body.number<=99&&typeof body.active==='boolean',400,'Approved village number and status required')
   let before
   if(id) {const {rows:[row]}=await client.query(`${villageSql} WHERE id=$1 FOR UPDATE`,[uuid(id)]);check(row,404,'Village not found');revision(body,row);before=version(row)}
-  const values=[name,body.number,body.active,geometry,body.shape==='circle'?body.longitude:null,body.shape==='circle'?body.latitude:null,body.shape==='circle'?body.radiusMetres:null]
-  const assignment=`name=$1,village_number=$2,active=$3,boundary=CASE WHEN $4::text IS NOT NULL THEN ST_SetSRID(ST_GeomFromGeoJSON($4),4326)::geography END,
-    center=CASE WHEN $5::float IS NOT NULL THEN ST_SetSRID(ST_MakePoint($5,$6),4326)::geography END,radius_metres=$7`
-  const {rows:[saved]}=before?await client.query(`UPDATE patient_transfer.service_villages SET ${assignment} WHERE id=$8 RETURNING id`,[...values,id])
-    :await client.query(`INSERT INTO patient_transfer.service_villages(name,village_number,active,boundary,center,radius_metres) VALUES($1,$2,$3,
-      CASE WHEN $4::text IS NOT NULL THEN ST_SetSRID(ST_GeomFromGeoJSON($4),4326)::geography END,
-      CASE WHEN $5::float IS NOT NULL THEN ST_SetSRID(ST_MakePoint($5,$6),4326)::geography END,$7) RETURNING id`,values)
+  const values=[name,body.number,body.active]
+  const {rows:[saved]}=before?await client.query('UPDATE patient_transfer.service_villages SET name=$1,village_number=$2,active=$3 WHERE id=$4 RETURNING id',[...values,id])
+    :await client.query('INSERT INTO patient_transfer.service_villages(name,village_number,active) VALUES($1,$2,$3) RETURNING id',values)
   const {rows:[row]}=await client.query(`${villageSql} WHERE id=$1`,[saved.id]);const after=version(row)
-  const changed=before&&(before.active!==after.active||before.shape!==after.shape||before.latitude!==after.latitude||before.longitude!==after.longitude||before.radiusMetres!==after.radiusMetres||JSON.stringify(before.geometry)!==JSON.stringify(after.geometry))
+  const changed=before&&before.active!==after.active
   const affected=changed?await configurationChange(client,user,'village',saved.id,after,now):0
   if(!changed) await client.query('UPDATE patient_transfer.service_settings SET revision=revision')
   await audit(client,user,before?'UPDATE_VILLAGE':'CREATE_VILLAGE','village',saved.id,before??null,after,reason,now)

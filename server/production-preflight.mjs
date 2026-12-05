@@ -66,7 +66,9 @@ export function productionPreflight(env) {
     error('MUNICIPAL_CONTACT_PHONE', 'INVALID_FORMAT')
 
   if (present('OSRM_URL')) {
-    const url = httpsOrigin(env.OSRM_URL, { pathAllowed: true })
+    // The bundled routing service is reached over the private Compose network.
+    const internal = /^http:\/\/routing:\d{2,5}\/?$/.test(env.OSRM_URL.trim())
+    const url = internal ? new URL(env.OSRM_URL) : httpsOrigin(env.OSRM_URL, { pathAllowed: true })
     if (!url) error('OSRM_URL', 'INVALID_ORIGIN')
     else if (url.hostname === 'router.project-osrm.org') warning('OSRM_URL', 'PUBLIC_DEMO_ROUTER')
   }

@@ -1,12 +1,11 @@
 # Production deployment
 
-Version 0.2, 4 December 2026 (municipality profile added).
-One code base serves every municipality; each gets its own deployment. The Thai checklist for a new municipality is [NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md).
- Applies to the 14 December cutover and 15 December go-live (SRS section 9). Covers the deployment/configuration and release/rollback items of SRS section 6.2. Backup scheduling, outage runbooks and Thai user guides are separate deliverables and still pending.
+Version 0.3, 4 December 2026 (routing, backups and LINE sender added to the stack).
+One code base serves every municipality; each gets its own deployment. The Thai checklist for a new municipality is [NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md); day-to-day operation is in [OPERATIONS.md](OPERATIONS.md) (Thai). Covers the deployment/configuration and release/rollback items of SRS section 6.2.
 
 ## What the production stack is
 
-`compose.production.yaml` runs one host with:
+`compose.production.yaml` runs everything on one Linux host with Docker:
 
 | Service | Role |
 | --- | --- |
@@ -14,11 +13,25 @@ One code base serves every municipality; each gets its own deployment. The Thai 
 | `preflight` | Runs `server/production-preflight.mjs`; fails closed on a non-production configuration |
 | `migrate` | Applies pending migrations; runs only after preflight passes and the database is healthy |
 | `api` | Node API on the internal network, health-checked at `/api/health` |
-| `gateway` | Caddy: HTTPS certificate for `SITE_HOST`, static UI, `/api/*` proxy |
+| `gateway` | Caddy: HTTPS certificate for `SITE_HOST`, static UI, `/api/*` proxy, `/branding/` files |
+| `routing` | OSRM road routing on the internal network (`http://routing:5000`), health-checked |
+| `backup` | Hourly verified `pg_dump` into `BACKUP_DIR`; unhealthy if no success for 2 hours |
+| `notifier` | LINE message sender; only with `--profile delivery` once delivery is authorized |
+| `routing-download`, `routing-crop`, `routing-prepare` | One-off road-data preparation (`--profile routing-setup`) |
 
-The web image is the live build (`npm run build`): no demo mode. LIFF ID, notice and contact phone reach the browser at runtime through `/api/config`, so one image works for any host.
+The web image is the live build (`npm run build`): no demo mode. LIFF ID, notice, contact phone, service hours and the municipality profile reach the browser at runtime through `/api/config`, so one image works for any municipality.
 
-The stack does **not** yet include a notification worker, scheduled backups or monitoring. Those need the owner decisions O-04/O-07 (backup storage, encryption keys, schedule, alert owner) and LINE delivery authorization.
+## Server size
+
+Measured on 4 December 2026 with the Thailand extract from Geofabrik (331 MB):
+
+| Item | Measured |
+| --- | --- |
+| Road-data preparation, whole Thailand | Killed at about 3 GB with a 3.76 GB memory limit: needs **more than 4 GB**; not measured further |
+| Road-data preparation, northern Thailand (`ROUTING_BBOX=97.3,17.0,101.5,20.5`, 60 MB) | About 1.2 GB peak, 50 seconds; 0.8 GB of routing files |
+| Running routing server (northern Thailand) | About 0.3 GB |
+
+Recommended: **2 vCPU, 4 GB RAM, 40 GB disk** with `ROUTING_BBOX` set to the municipality's region. Without `ROUTING_BBOX` (all of Thailand) use at least **8 GB RAM**, or prepare the routing data on a larger machine and copy the `routing_data` volume. Add disk for backups if `BACKUP_DIR` is local before syncing off-host. Host the server in Thailand where possible (patient data, PDPA).
 
 ## Inputs needed before cutover
 
@@ -27,9 +40,10 @@ All values go only into the private `.env.production` on the host (template: `de
 1. Permanent hostname with DNS pointing at the host; ports 80 and 443 open.
 2. Municipality-owned LINE Login channel ID and LIFF ID (same provider as the Messaging API channel). Set the LIFF endpoint URL to `https://<SITE_HOST>/booking`.
 3. Approved privacy notice text and version, and the municipal contact phone.
-4. Approved HTTPS routing provider (OSRM-compatible). The public OSRM demo server only triggers a warning, but is not an approved production provider.
-5. Approved master data (hospitals, service villages, depot, closures) and real staff/driver accounts.
-6. Municipality profile (FR-052): full, short and area names, map starting point (`latitude,longitude`), and optionally a logo placed in `deploy/branding/` and referenced as `MUNICIPALITY_LOGO_URL=/branding/<file>`. The gateway serves that folder read-only at `/branding/`.
+4. Routing: the bundled service (`OSRM_URL=http://routing:5000`, recommended) with `ROUTING_BBOX` covering the service area and every supported hospital, or another approved HTTPS OSRM-compatible provider. The public OSRM demo server only triggers a warning, but is not an approved production provider.
+5. Backup storage outside the server for `BACKUP_DIR` (network share or a folder synchronised off-host), with restricted access.
+6. Municipality profile (FR-052): full, short and area names, map starting point (`latitude,longitude`), and optionally a logo placed in `deploy/branding/` and referenced as `MUNICIPALITY_LOGO_URL=/branding/<file>`.
+7. Approved master data (depot, service hours, hospitals, service villages, closures) and real staff/driver accounts, entered through the admin screens after start-up.
 
 ## Preflight
 
@@ -39,9 +53,10 @@ The preflight checks names and formats only and never prints values:
 - `SITE_HOST`, `PUBLIC_APP_URL` and `FRONTEND_ORIGIN` are the same HTTPS origin and not a tunnel, localhost or example host;
 - the LIFF ID belongs to the LINE Login channel;
 - the notice version is not a demo/development/test value; the contact phone is a Thai number;
+- `OSRM_URL` is HTTPS, or exactly the bundled `http://routing:<port>`;
 - `ALLOW_ADMIN_SEED`, `ALLOW_SYNTHETIC_SEED` and `VITE_DEMO_MODE` are absent or `false`;
 - `ALLOW_LINE_DELIVERY` is `true` or `false`; `true` requires a Messaging token and still prints a warning;
-- the database URL is PostgreSQL with a strong password.
+- the database URL is PostgreSQL with a strong password;
 - the municipality profile is set explicitly and valid (names without markup, a map point in Thailand, an HTTPS or `/branding/` logo); the Ban Klang defaults are never assumed in production.
 
 Run it on its own before anything else:
@@ -50,35 +65,48 @@ Run it on its own before anything else:
 node --env-file=.env.production server/production-preflight.mjs
 ```
 
-The Compose `preflight` service runs the same check (set `ENV_FILE` to use a settings file other than `.env.production`, for example in a rehearsal) inside the release image; `migrate` and `api` do not start if it fails.
+The Compose `preflight` service runs the same check inside the release image; `migrate` and `api` do not start if it fails. Set `ENV_FILE` to use a settings file other than `.env.production`, for example in a rehearsal.
 
-## Cutover (14 December)
+## Cutover
+
+Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-file .env.production'`.
 
 1. Record the release commit; set `RELEASE_TAG` to it.
-2. Build on the host: `docker compose -f compose.production.yaml --env-file .env.production build api gateway`.
-3. Start: `docker compose -f compose.production.yaml --env-file .env.production up -d`.
-4. Check: `docker compose ... ps` shows `preflight` and `migrate` exited 0, `api` healthy; `docker compose ... logs migrate` lists the applied migrations.
-5. Create the first administrator without putting the password in the command or shell history:
+2. Build on the host: `pt build api gateway`.
+3. Prepare the road data once (about 1–3 minutes download plus preparation):
+   ```sh
+   pt --profile routing-setup run --rm routing-download
+   pt --profile routing-setup run --rm routing-crop
+   pt --profile routing-setup run --rm routing-prepare
+   ```
+4. Start: `pt up -d`.
+5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations; the first file appears in `BACKUP_DIR` within a minute.
+6. Create the first administrator without putting the password in the command or shell history:
    ```sh
    read -rs STAFF_PASSWORD && export STAFF_PASSWORD
-   docker compose -f compose.production.yaml --env-file .env.production run --rm \n     -e STAFF_USERNAME=<username> -e STAFF_NAME='<display name>' -e STAFF_ROLE=admin -e STAFF_PASSWORD \n     migrate node scripts/database/create-staff.mjs
+   pt run --rm -e STAFF_USERNAME=<username> -e STAFF_NAME='<display name>' -e STAFF_ROLE=admin -e STAFF_PASSWORD \
+     migrate node scripts/database/create-staff.mjs
    unset STAFF_PASSWORD
    ```
-   Then create staff, drivers, vehicles and working windows through the admin screens. Load only approved master data; never run the seed import.
-6. Smoke checks over HTTPS: `/api/health`, `/api/config` (LIFF ID present, LINE enabled), `/booking`, `/staff/login`, sign-in for each staff role, and a LINE sign-in on Android and iPhone through `https://liff.line.me/<LIFF_ID>`.
-7. Take and verify a backup (`pg_dump -Fc`) before accepting real requests, and record it in the cutover record.
-8. Update **Live access by role** in the root `README.md` with the permanent links.
+7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot, service hours, hospitals, villages and closures; then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
+8. Smoke checks over HTTPS: `/api/health`, `/api/config` (LIFF ID present, LINE enabled, correct municipality and hours), `/booking`, `/staff/login`, sign-in for each staff role, a schedule proposal for a test request (proves routing), and a LINE sign-in on Android and iPhone through `https://liff.line.me/<LIFF_ID>`.
+9. Run a restore test ([OPERATIONS.md](OPERATIONS.md) section 3) and record it in the cutover record.
+10. Update **Live access by role** in the root `README.md` with the permanent links.
 
-Keep `ALLOW_LINE_DELIVERY=false` until the owner explicitly authorizes real LINE messages.
+Keep `ALLOW_LINE_DELIVERY=false` until the municipality explicitly authorizes real LINE messages; then follow [OPERATIONS.md](OPERATIONS.md) section 5.
 
 ## Rollback
 
-- **Application only:** set `RELEASE_TAG` back to the previous tag and run `up -d` again. Images are tagged per release, so keep the previous tag on the host.
-- **Schema:** migrations are forward-only in production. `db:rollback` refuses populated databases on purpose. Restore from the pre-cutover backup into a new database if a schema rollback is unavoidable, after checking the down-script limits in the [integration plan](../plans/INTEGRATION-PLAN.md#apply-and-verify).
+- **Application only:** set `RELEASE_TAG` back to the previous tag and run `pt up -d` again. Images are tagged per release, so keep the previous tag on the host.
+- **Schema:** migrations are forward-only in production. `db:rollback` refuses populated databases on purpose. Restore from the pre-release backup into a new database if a schema rollback is unavoidable, after checking the down-script limits in the [integration plan](../plans/INTEGRATION-PLAN.md#apply-and-verify).
 - Never delete the `production_database` volume.
 
-## Not covered yet
+## Verified rehearsal (4 December 2026)
 
-- Scheduled hourly backups with off-host storage and restore drills (see [Database](DATABASE.md), O-04/O-07).
-- Notification worker scheduling (`npm run notifications:send`) once delivery is authorized.
-- Monitoring and alert delivery, routing/LINE outage procedures, incident runbooks and Thai staff guides (SRS 6.2).
+A separate Compose project with fictional settings on Docker Desktop: preflight blocked a demo-like configuration; with valid settings the routing setup (download, crop, prepare) completed, `migrate` applied 001–023, `api`, `database`, `routing` and `backup` became healthy, the API received an OSRM route from `http://routing:5000`, hourly-style backups rotated at `BACKUP_KEEP`, `restore.sh` verified SHA-256 and restored into a new database, the first-admin command created an account that could sign in, and `reset-staff-password.mjs` refused to run without a terminal. The HTTPS gateway was not run because it needs a real hostname for its certificate.
+
+## Not covered by the stack
+
+- Uptime monitoring and alert delivery outside the server (point a monitor at `/api/health`; see [OPERATIONS.md](OPERATIONS.md)).
+- Encryption and retention of off-host backups (owner decisions O-04/O-07).
+- Automatic retention/anonymisation of personal data: needs the municipality's approved policy (SRS 5.3, O-04).
