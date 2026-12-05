@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { transitionTrip } from '../src/domain/lifecycle.ts'
 import { assignProductionTrip, modifyProductionTrip } from '../src/domain/assignment.ts'
-import { confirmReservation } from '../src/domain/scheduling.ts'
+import { confirmReservation, routeMilliseconds } from '../src/domain/scheduling.ts'
 import { DEFAULT_SERVICE_HOURS, isAppointmentClock } from '../src/domain/appointmentHours.ts'
 import { serviceHours } from './service-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
@@ -158,7 +158,7 @@ export async function saveSchedule(client,row,input,schedule,source,now,committe
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
   [row.id,input.vehicleId,input.driverId,input.origin.locationId,input.origin.kind,input.origin.previousTripId??null,row.hospital_id,row.appointment_at,
     schedule.departureAt,schedule.pickupAt,schedule.arrivalAt,schedule.readyAt,
-    Math.ceil(input.originToPickup.minutes*60000)/1000,Math.ceil(input.pickupToHospital.minutes*60000)/1000,schedule.pickupWaitingMinutes*60,source,now,committed,reason??null])
+    routeMilliseconds(input.originToPickup.minutes)/1000,routeMilliseconds(input.pickupToHospital.minutes)/1000,schedule.pickupWaitingMinutes*60,source,now,committed,reason??null])
 }
 
 export async function saveTrip(client,row,trip,user,eventId,now) {

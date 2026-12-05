@@ -104,6 +104,13 @@ function validateCalendar(calendar: ServiceCalendar) {
 /** Route durations must be obtained by the caller from a verified routing result.
  * This function never invents a travel time or treats a routing failure as zero.
  */
+/** Whole milliseconds for a route duration. Minutes are rounded to the microsecond
+ * before rounding up, so a duration stored as seconds and read back as minutes
+ * recalculates to exactly the same instant (fractional OSRM durations included). */
+export function routeMilliseconds(minutes: number) {
+  return Math.ceil(Math.round(minutes * MINUTE * 1000) / 1000)
+}
+
 export function calculateSchedule(input: ScheduleInput, calendar: ServiceCalendar): ScheduledReservation {
   validateCalendar(calendar)
   const { request, origin, originToPickup, pickupToHospital } = input
@@ -119,8 +126,8 @@ export function calculateSchedule(input: ScheduleInput, calendar: ServiceCalenda
   const appointment = time(request.appointmentAt)
   requireSchedule(appointment - submitted >= 2 * DAY, 'LEAD_TIME', 'At least 48 hours advance notice required')
   const arrival = appointment - 20 * MINUTE
-  const pickup = arrival - Math.ceil(pickupToHospital.minutes * MINUTE) - waiting * MINUTE
-  const departure = pickup - Math.ceil(originToPickup.minutes * MINUTE)
+  const pickup = arrival - routeMilliseconds(pickupToHospital.minutes) - waiting * MINUTE
+  const departure = pickup - routeMilliseconds(originToPickup.minutes)
   const ready = arrival + (input.historicalTurnaroundMinutes ?? HOSPITAL_TURNAROUND_MINUTES) * MINUTE
   const departureAt = iso(departure)
   const readyAt = iso(ready)

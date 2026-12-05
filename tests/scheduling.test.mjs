@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calculateSchedule, confirmReservation, proposeReservation, validateReservations, reviewCalendarChange } from '../src/domain/scheduling.ts'
+import { calculateSchedule, confirmReservation, proposeReservation, validateReservations, reviewCalendarChange, routeMilliseconds } from '../src/domain/scheduling.ts'
 import { isAppointmentClock } from '../src/domain/appointmentHours.ts'
 import { checkCitizenSlotCapacity, computeBackwardBlockedWindow } from '../src/domain/capacity.ts'
 import { assignProductionTrip } from '../src/domain/assignment.ts'
@@ -41,6 +41,21 @@ test('continuation retains the original schedule and checks the revised arrival 
   assert.equal(later.ok,false);assert.ok(codes(later).includes('CONFLICT'))
   ctx.reservations[0].continuation.readyAt=stamp('16:59')
   assert.ok(validateReservations(ctx).some(issue=>issue.code==='INVALID'))
+})
+
+test('fractional OSRM durations read back from stored seconds are not stale', () => {
+  // OSRM returned 192.5 s and 392.6 s; the server stores seconds and the scheduler
+  // later rebuilds minutes from them. The recalculation must match to the millisecond.
+  const fromRouting = input('first', '13:00', { originToPickup: { fromId: 'depot', toId: 'pickup', minutes: 192500 / 60000 },
+    pickupToHospital: { fromId: 'pickup', toId: 'hospital', minutes: 392600 / 60000 }, pickupWaitingMinutes: 10 })
+  const ctx = reserve(context(), fromRouting)
+  const stored = { origin: routeMilliseconds(fromRouting.originToPickup.minutes) / 1000, hospital: routeMilliseconds(fromRouting.pickupToHospital.minutes) / 1000 }
+  assert.deepEqual(stored, { origin: 192.5, hospital: 392.6 })
+  ctx.reservations[0].input = { ...fromRouting, originToPickup: { ...fromRouting.originToPickup, minutes: stored.origin / 60 },
+    pickupToHospital: { ...fromRouting.pickupToHospital, minutes: stored.hospital / 60 } }
+  assert.deepEqual(validateReservations(ctx), [])
+  assert.equal(confirmReservation(ctx, chained('15:00'), now).ok, true)
+  for (let ms = 0; ms < 3_600_000; ms += 7) assert.equal(routeMilliseconds((routeMilliseconds(ms / 60000) / 1000) / 60), routeMilliseconds(ms / 60000))
 })
 
 test('reverse scheduling adds 30 minutes after the buffered hospital arrival', () => {
