@@ -3,7 +3,7 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026; FR-010 village eligibility without area geometry 5 December 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026; FR-010 village eligibility without area geometry 5 December 2026; FR-020 overnight depot return 6 December 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
 **Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
@@ -150,7 +150,7 @@ Changing a saved profile shall affect future form auto-fill only. Submitted book
 | FR-017 | Must | Pickup shall equal target arrival minus pickup-to-hospital travel and explicit pickup waiting. Waiting shall not falsify the route estimate or target. | TC-D02, TC-D03 |
 | FR-018 | Must | Departure shall equal pickup minus origin-to-pickup travel. Chained departures shall respect preceding readiness and both resources' location continuity. | TC-D02, TC-D03 |
 | FR-019 | Must | Planned readiness shall equal target hospital arrival plus 30 minutes at that hospital. Actual delays, active work and unresolved holds shall prevent premature reuse. | TC-R01, TC-R04 |
-| FR-020 | Must | The complete interval shall fit the availability, capability, service and readiness constraints of both vehicle and driver. | TC-D02, TC-D04 |
+| FR-020 | Must | The complete interval shall fit the availability, capability, service and readiness constraints of both vehicle and driver. Each vehicle and driver is assumed back at the depot at the end of a service day, so the first trip of a later day may start from the depot without a confirmed return; a position confirmation recorded after the previous trip takes precedence. Within the same day, a depot start after a hospital trip still requires a confirmed return. | TC-D02, TC-D04 |
 | FR-021 | Must | The system shall prevent overlapping committed reservations for either vehicle or driver, including concurrent assignment requests. | TC-D04 |
 | FR-022 | Must | Resource unavailability shall retain REQUESTED for dispatcher review and notify the dispatcher rather than automatically reject or reserve resources. | TC-D01, TC-F01 |
 

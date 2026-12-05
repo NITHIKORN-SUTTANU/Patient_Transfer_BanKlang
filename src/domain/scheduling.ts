@@ -223,7 +223,11 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
           const updates = (resource.positionUpdates ?? []).map(update => ({ ...update, timestamp: time(update.at) }))
             .filter(update => update.timestamp <= start && update.timestamp >= (previous ? time(previous.readyAt) : initialReady))
             .sort((a, b) => b.timestamp - a.timestamp)
-          const expectedLocation = updates[0]?.locationId ?? previous?.hospitalId ?? resource.locationId
+          // FR-020: a resource ends each service day back at its home depot, so the first trip
+          // of a later day needs no confirmed return; a confirmation recorded after the
+          // previous trip (for example, parked elsewhere overnight) still takes precedence.
+          const overnight = !!previous && localDay(time(previous.readyAt)) !== localDay(start)
+          const expectedLocation = updates[0]?.locationId ?? (previous && !overnight ? previous.hospitalId : resource.locationId)
           const ready = previous ? time(previous.readyAt) : initialReady
           if (start < ready) add('CONFLICT', schedule.tripId, 'Resource not ready at origin departure', id, previous?.tripId)
           if (schedule.origin.locationId !== expectedLocation) add('LOCATION', schedule.tripId, 'Resource cannot reach origin without a validated repositioning leg', id, previous?.tripId)

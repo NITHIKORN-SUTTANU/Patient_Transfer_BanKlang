@@ -134,6 +134,21 @@ test('hospital departure can equal planned readiness; an earlier or depot depart
   assert.ok(codes(early).includes('CONFLICT'))
 })
 
+test('resources are assumed back at their home depot overnight unless a confirmation says otherwise', () => {
+  const ctx = context()
+  for (const resource of [...ctx.vehicles, ...ctx.drivers]) resource.windows.push({ from: '2026-11-13T06:00:00+07:00', until: '2026-11-13T16:00:00+07:00' })
+  const first = reserve(ctx, input())
+  const nextDay = input('next-day', '09:00'); nextDay.request.appointmentAt = '2026-11-13T09:00:00+07:00'
+  const planned = confirmReservation(first, nextDay, now)
+  assert.equal(planned.ok, true, JSON.stringify(planned.issues))
+  // A same-day depot departure after a hospital trip still needs a confirmed return.
+  assert.ok(codes(confirmReservation(first, input('same-day', '13:00'), now)).includes('LOCATION'))
+  // An overnight confirmation elsewhere overrides the assumption.
+  const elsewhere = structuredClone(first)
+  for (const resource of [...elsewhere.vehicles, ...elsewhere.drivers]) resource.positionUpdates = [{ at: '2026-11-12T17:00:00+07:00', locationId: 'hospital' }]
+  assert.ok(codes(confirmReservation(elsewhere, nextDay, now)).includes('LOCATION'))
+})
+
 test('both resources must have the selected preceding hospital trip', () => {
   const ctx = reserve(context(), input())
   ctx.drivers.push(resource('replacement'))
