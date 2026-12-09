@@ -3,7 +3,7 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026; FR-010 village eligibility without area geometry 5 December 2026; FR-020 overnight depot return 6 December 2026; administrator-set municipal contact phone (FR-054) 10 December 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026; FR-010 village eligibility without area geometry 5 December 2026; FR-020 overnight depot return 6 December 2026; administrator-set municipal contact phone (FR-054) and participant user testing/UAT replaced by the project owner's own testing 10 December 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
 **Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
@@ -81,7 +81,7 @@ Fixed business decisions in this SRS shall not be reopened merely because earlie
 | O-05 | LINE provider/channels/LIFF settings, approved routing/maps, hosting/domain/TLS and secret ownership | Service owner and technical team | Live integration and deployment acceptance |
 | O-06 | Municipal confirmation of daily/monthly report fields within section 2.7 | Municipality | Report sign-off |
 | O-07 | Hosting feasibility and measured evidence for the adopted targets in section 3.3; approved load-test workload and backup/recovery procedure | Service owner and technical team | Operational performance/recovery acceptance |
-| O-08 | Named reviewers/owners, recruitment for the adopted ten-user/seven-senior cohort, team capacity and exact tested device/browser versions | Project owner and municipality | Test scheduling and milestone commitment |
+| O-08 | Named owners, team capacity and the exact device/browser versions the project owner tests. The participant cohort was dropped by the project owner on 10 December 2026 | Project owner | Test scheduling and milestone commitment |
 
 These open service inputs do not authorize omission of required product features. Where an input is missing, development shall use explicit synthetic configuration and mark corresponding live acceptance as pending. November delivery shall not be represented as authorization for real-patient operation without the acceptance gates.
 
@@ -323,7 +323,7 @@ This rate measures completed versus the specified ended service attempts; reject
 
 | ID | Requirement | Verification/acceptance basis |
 |---|---|---|
-| NFR-01 | At least 90% of participants and 85% of seniors shall complete a normal booking within 120 seconds. | Baseline cohort of ten including seven seniors: at least nine overall and six seniors; apply the documented task/timing rules in section 7.3 |
+| NFR-01 | A normal booking shall be completable within 120 seconds. | Project owner decision (10 December 2026): no participant usability test for this release; the owner's own timed walkthrough on their devices is recorded instead. The cohort method in section 7.3 applies only if a participant test is run later |
 | NFR-02 | Defined scheduling simulations shall produce zero vehicle or driver reservation collisions. | Deterministic scenarios, boundaries and concurrent transaction tests |
 | NFR-03 | Citizen UI shall target WCAG 2.1 AA practices, at least 16px primary text, high contrast and at least 48px touch targets. | Automated checks plus manual keyboard/focus, screen-reader, contrast, text-size and touch inspection |
 | NFR-04 | The system shall enforce transport-data minimization, explicit consent and verified purpose/role/ownership controls. | Privacy review, negative authorization tests, field inspection and consent/audit evidence |
@@ -382,7 +382,7 @@ Before release, verify the probes, downtime accounting and alerts with controlle
 
 The code shall separate presentation, authenticated interfaces, domain rules and persistence. Schema changes shall use versioned migrations; applied migration history shall not be edited. Tests and requirement IDs shall remain traceable. Errors, audit and notification outcomes shall be observable to authorized operators without leaking secrets or clinical content. Logs shall support incident investigation under the approved retention/access policy.
 
-The citizen interface shall be tested inside LINE on at least one Android device and one iPhone. Staff web acceptance shall include desktop Chrome and Edge, Android Chrome and iPhone Safari, with exact OS/browser/LINE versions recorded for the tested release. Automated desktop emulation shall supplement, not replace, the real-device LIFF checks. Critical operations shall remain understandable on small screens and when external services are unavailable.
+The citizen interface shall be tested inside LINE by the project owner on their own devices (an iPhone was tested on 4 December 2026; an Android device is tested if one is available). Staff web checks shall cover the browsers available to the owner, with exact OS/browser/LINE versions recorded for the tested release. Automated desktop emulation supplements, but does not replace, real-device LIFF validation. Critical tasks shall remain understandable on small screens and when external services are unavailable.
 
 ## 4. System Architecture
 
@@ -716,7 +716,7 @@ Test evidence shall identify the requirement/test ID, build/version, date, envir
 | TC-X01 | FR-047 | Daily `.xlsx`/PDF and monthly three-sheet `.xlsx`, correct scope/fields/totals, separate ABORTED and audited export |
 | TC-X02 | FR-047; section 2.7.1 | Bangkok day/month boundaries, consistent as-of cohort, exactly one outcome bucket per reference, cancelled subcategory exclusion, separate approval activity, rate denominator/one-decimal rounding and zero-denominator N/A |
 | TC-F01 | FR-013, FR-015, FR-022, FR-040; reliability | Routing/LINE/network/database interruption, stale revisions and uncertain writes preserve valid state/input without false success |
-| TC-U01 | FR-007; NFR-01, NFR-03 | Ten-person cohort including seven seniors: at least nine overall and six seniors complete within 120 seconds; inspect readable text, contrast, touch, keyboard/focus and the specified real-device/browser matrix |
+| TC-U01 | FR-007; NFR-01, NFR-03 | Project owner's timed walkthrough of a normal booking inside LINE (target 120 seconds) and inspection of readable text, contrast, touch, keyboard/focus on the owner's devices and browsers, with versions recorded. No participant cohort (owner decision, 10 December 2026) |
 | TC-O01 | NFR-04; section 5.3 | Approved retention/legal-hold behavior, backup restore, permissions and pending-outbox recovery |
 | TC-O02 | NFR-P01–NFR-P06 | Documented realistic 50-user workload, 95th-percentile 2-second normal/10-second routing results, 99.5% service-hour availability method/evidence, hourly protected recovery points, RPO ≤1 hour and verified RTO ≤4 hours; record actual feasibility/result rather than assuming success |
 | TC-N02 | FR-040; section 2.5.1 | Event/recipient/content matrix, staff queue versus verified LINE binding, initial attempt plus 1/5/30/120-minute retries, later provider retry instruction, permanent failure/exhaustion queue and stable deduplication |
@@ -728,14 +728,14 @@ Test evidence shall identify the requirement/test ID, build/version, date, envir
 - API tests shall verify real authentication/authorization, persisted commands, version conflicts, idempotency, admin safeguards, limited history and outbox behavior.
 - Browser tests shall exercise the existing UI across separate identities/sessions and mobile/desktop layouts. Full journeys shall include a real test API and PostgreSQL, not only intercepted responses.
 - External integration tests shall use synthetic providers for reproducible failures and separately record live LINE/routing/map checks after approved configuration exists. Real outbound messages require the authorized test procedure.
-- Usability tests shall use an agreed cohort including seniors. Record participant counts, task definitions, success rules and elapsed time; report SUS results if collected, without inventing an unapproved SUS pass threshold.
+- No participant usability test is run for this release (project owner decision, 10 December 2026); the owner tests on their own devices. If a participant test is run later, use an agreed cohort including seniors. Record participant counts, task definitions, success rules and elapsed time; report SUS results if collected, without inventing an unapproved SUS pass threshold.
 - Security/privacy tests shall include horizontal and vertical privilege attempts, expired/revoked sessions, driver reassignment, profile isolation and absence of prohibited fields/secrets in responses, exports, logs and messages.
 
-The baseline usability cohort shall contain ten distinct participants, seven classified as seniors under the municipality-agreed recruitment criteria and three other representative users. At least nine of ten overall and six of seven seniors shall complete the normal task in no more than 120 seconds. For any separately approved expanded cohort, compute required successes by rounding `0.90 * total participants` and `0.85 * senior participants` upward; do not redefine the cohort after seeing results.
+If a participant usability test is run later, the baseline cohort shall contain ten distinct participants, seven classified as seniors under the municipality-agreed recruitment criteria and three other representative users. At least nine of ten overall and six of seven seniors shall complete the normal task in no more than 120 seconds. If a separately approved larger cohort is used, round `0.90 * total participants` and `0.85 * senior participants` up to obtain the required success counts. The cohort shall not be redefined after results are seen.
 
 The timed task starts when the participant selects booking entry within a verified LINE session and ends when a valid submitted reference is displayed. It includes the notice/consent, form, pickup choice, review and submission, but not dispatcher approval. Use equivalent fictional eligible appointments/patient data; record assistance, errors, abandonment, provider/environment failures and timing. Unassisted success is required for the timed completion measure. A blocked/failed attempt shall remain recorded even if an environment-corrected repeat is performed; do not silently discard unfavorable results. Document recruitment criteria and test conditions before testing. This is the project's acceptance cohort, not a claim about population-wide usability.
 
-Record Android/iPhone LINE tests and staff desktop/mobile browser/OS versions. Automated accessibility passes shall be accompanied by manual inspection; neither synthetic-provider tests nor developer screenshots constitute municipal acceptance.
+Record the project owner's LINE tests and staff browser/OS versions. Automated accessibility passes shall be accompanied by manual inspection; synthetic-provider tests do not replace the owner's real-device checks.
 
 ### 7.4 Defects and regression control
 
@@ -753,7 +753,7 @@ Defects shall record severity, impacted requirement, reproduction, expected/actu
 | AC-04 Authorization/privacy | Passing permission-matrix tests, field/profile/notice rules, verified identities, ownership/revocation, minimized history and approved data-handling/retention procedures | Technical lead and municipal/privacy reviewer |
 | AC-05 Operations/exceptions | Correct failed pickup, post-pickup incidents and same-booking destination revision, ABORTED, corrections, late work and independently confirmed resource readiness with preserved history | Dispatcher/driver reviewers |
 | AC-06 Reporting/delivery | Accepted daily/monthly formats and deterministic cohort/bucket/rate definitions; permitted exports; notification event/recipient matrix and exact retry/permanent-failure rules verified | Municipality and test lead |
-| AC-07 Usability/accessibility | NFR-01 measured thresholds met and NFR-03 inspection accepted on the agreed device/cohort matrix | User-test lead and municipal representative |
+| AC-07 Usability/accessibility | Owner's timed walkthrough recorded (NFR-01, no participant cohort) and NFR-03 inspection accepted on the owner's devices | Project owner |
 | AC-08 Operability | Demonstrated load/latency/recovery targets; availability probes, outage accounting and actual pilot-window evidence as specified in 3.3, followed by monthly service monitoring; approved hosting/secrets/TLS, actual service data, support/incident/rollback procedures and staff training. Any changed target requires an explicitly approved baseline revision | Service owner and technical lead |
 | AC-09 Delivery | Required source/build, SRS/design diagrams, interface/data specifications, user/runbook documentation, traceability and test/approval records delivered before November closes | Project owner |
 
@@ -793,7 +793,7 @@ The team shall confirm O-08 capacity/owners and O-01–O-07 dependencies immedia
 | 28–30 Nov | Baseline the current implementation, confirm named owners and production inputs, and freeze the go-live scope | Recorded source baseline, open-item register with owners, production input checklist and agreed go-live scope | Project owner and municipal contacts available |
 | 1–4 Dec | Prepare the production environment: permanent domain/HTTPS, production PostgreSQL/PostGIS with backups, secrets, monitoring, municipal LINE Login/LIFF/Messaging channels and rich menu, live routing/maps and approved master data | Reachable production URL, verified migration ledger, real LINE sign-in on Android and iPhone, live road estimates and a restore-tested backup | Hosting/domain access, municipal LINE channels, approved notice/contact, routing provider and service data |
 | 5–8 Dec | Close remaining Must gaps and run full multi-actor integration, negative security/privacy, concurrency, routing/notification failures and recovery rehearsal | Reproducible cross-layer test results, collision simulation, restore evidence and defect register | All required modules integrated in a production-equivalent environment |
-| 9–11 Dec | User testing, accessibility inspection, municipal UAT, Thai documentation and staff training | Measured usability results, manual/automated accessibility evidence, UAT decisions and training materials | Agreed senior/user cohort, reviewers, staff and realistic synthetic scenarios |
+| 9–11 Dec | Project owner's own testing on their devices, accessibility inspection, Thai documentation and staff training. Municipal user testing/UAT dropped (owner decision, 10 December 2026) | Owner test notes with devices/versions, manual/automated accessibility evidence and training materials | Owner availability and realistic synthetic scenarios |
 | 12–13 Dec | Resolve/retest acceptance-blocking defects, freeze the release candidate and review go/no-go | Accepted candidate, requirement/evidence coverage, cutover and rollback plan, and explicit remaining issues | Test and stakeholder gates satisfied |
 | 14 Dec | Production cutover: deploy the frozen candidate, load approved data without demo records, enable authorized notification delivery and run live smoke checks | Cutover record, artifact digest, smoke results for every role and confirmed backup | Go decision and production access |
 | 15 Dec | Go-live in the real environment and handover | Deliverable package, recorded product acceptance and municipal release decision for real-patient operation | All applicable acceptance gates and accountable sign-off |
@@ -809,10 +809,10 @@ The project owner shall assign a named person to each responsibility below by 30
 | Requirements owner | Baseline, FR/test/design traceability, open-item decisions and controlled requirement changes |
 | Backend/data owner | API/domain/database, authorization, atomic changes, route revisions, reports/outbox and recovery feasibility |
 | Frontend/integration owner | Final UI preservation, LIFF/staff interfaces, validation, role scope, errors and real-device integration |
-| Test/documentation owner | Reproducible evidence, permission/report/retry tests, ten-user/seven-senior recruitment, accessibility, guides and defect retesting |
-| Municipal acceptance owner | Service/privacy/report input coordination, operational reviewers, UAT/training and recorded release decision |
+| Test/documentation owner | Reproducible evidence, permission/report/retry tests, the owner's device checks, accessibility, guides and defect retesting |
+| Municipal acceptance owner | Service/privacy/report input coordination, staff training and recorded release decision |
 
-Book the 9–11 December user/UAT and staff-training sessions and named reviewers during baseline planning. Reserve 12–13 December for acceptance-blocking fixes and retests, 14 December for production cutover and 15 December for go-live and handover. Escalate missing municipal inputs, unavailable devices/participants or unstaffed critical work immediately; do not silently defer a Must requirement or fabricate acceptance evidence to meet the date.
+Schedule staff training for 9–11 December; the project owner tests the system on their own devices in the same window (no municipal user testing/UAT, owner decision 10 December 2026). Reserve 12–13 December for acceptance-blocking fixes and retests, 14 December for production cutover and 15 December for go-live and handover. Escalate missing municipal inputs or unstaffed critical work immediately; do not silently defer a Must requirement or fabricate acceptance evidence to meet the date.
 
 ### 9.3 Change control and delivery contents
 
