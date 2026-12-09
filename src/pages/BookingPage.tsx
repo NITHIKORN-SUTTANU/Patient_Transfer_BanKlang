@@ -1,3 +1,4 @@
+import { formatMunicipalPhone } from '../utils/municipalPhone'
 import { PickupMap } from '../components/LocationMap'
 import { BookingSummaryCard } from '../components/BookingSummaryCard'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -309,7 +310,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     finally { setCancelling(false) }
   }
   let content: ReactNode
-  const municipalContact = session.config?.contactPhone && <a className="booking-home-link" href={`tel:${session.config.contactPhone}`}>ติดต่อเทศบาล {session.config.contactPhone}</a>
+  const municipalContact = session.config?.contactPhone && <a className="booking-home-link" href={`tel:${session.config.contactPhone}`}>ติดต่อเทศบาล {formatMunicipalPhone(session.config.contactPhone)}</a>
   const contactFooter = <footer className="booking-contact-footer"><EmergencyLink />{municipalContact}</footer>
   if (!session.user || session.busy) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="จองรถไปโรงพยาบาล" /><p role="status">{session.busy ? 'กำลังยืนยันตัวตนผ่าน LINE…' : session.error}</p>{!session.busy && <BookingButton onClick={() => void initializeCitizen(true)}>ลองเชื่อมต่อ LINE อีกครั้ง</BookingButton>}{contactFooter}</main></div>
   if (['patient', 'assistance', 'pickup', 'review'].includes(screen) && !currentConsent) return <Navigate to="/booking/privacy" replace />
@@ -465,7 +466,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     </BookingModal>}
     {picker && <AppointmentPicker kind={picker} date={draft.date} time={draft.time} onClose={() => setPicker(null)} onConfirm={value => { update(picker, value); setPicker(null) }} />}
     {consentDeclined && <BookingModal title="ติดต่อเทศบาลเพื่อจองทางโทรศัพท์" onClose={() => setConsentDeclined(false)} footer={<>
-      {session.config?.contactPhone ? <a className="booking-button booking-link-button" href={`tel:${session.config.contactPhone}`}>โทรติดต่อเทศบาล {session.config.contactPhone}</a> : <p>ยังไม่ได้ตั้งค่าหมายเลขเทศบาล กรุณาติดต่อผ่าน LINE OA</p>}
+      {session.config?.contactPhone ? <a className="booking-button booking-link-button" href={`tel:${session.config.contactPhone}`}>โทรติดต่อเทศบาล {formatMunicipalPhone(session.config.contactPhone)}</a> : <p>ยังไม่ได้ตั้งค่าหมายเลขเทศบาล กรุณาติดต่อผ่าน LINE OA</p>}
       <Link className="booking-button booking-secondary booking-link-button" to="/booking" onClick={() => { setConsentDeclined(false); setErrors({}) }}>← กลับหน้าหลัก</Link>
     </>}>
       <p>คุณยังไม่ได้ยินยอมใช้ข้อมูล จึงยังไม่สามารถกรอกแบบฟอร์มจองรถได้</p>

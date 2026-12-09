@@ -54,7 +54,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await pool.query(`INSERT INTO patient_transfer.auth_sessions(user_id,token_hash,access_version,created_at,expires_at)
         SELECT id,$1,access_version,'2029-01-01T00:00:00Z','2031-01-01T00:00:00Z' FROM patient_transfer.users WHERE id=$2`,[tokenHash(token),ids[role]])
     }
-    server=createApi({pool,clock:()=>new Date(now).toISOString(),liffId:'synthetic-liff',verifyLine:async token=>{
+    server=createApi({pool,clock:()=>new Date(now).toISOString(),liffId:'synthetic-liff',contactPhone:'0800000001',verifyLine:async token=>{
       if(token==='synthetic-verified-token') return {subject:`U${'a'.repeat(32)}`,name:'Synthetic verified citizen'}
       if(token==='synthetic-staff-token') return {subject:`U${'c'.repeat(32)}`,name:'Must not replace staff'}
       throw new ApiError(401,'Invalid LINE token')
@@ -530,6 +530,27 @@ test('authenticated API persists complete synthetic journeys',async t=>{
         await request('/admin/service-hours','admin',body('06:00','16:00',settings.revision))
       }
       assert.equal((await request('/bookings/'+trip.id,'officer')).scheduleReviewRequired,true)
+    })
+    await t.test('FR-054 administrators set the municipal contact phone; the deployment value applies until then',async()=>{
+      const body=(contactPhone,revision)=>({contactPhone,reason:'Approved municipal contact number',expectedRevision:revision})
+      const config=async()=>(await (await globalThis.fetch(`${base}/api/config`)).json()).contactPhone
+      let settings=(await request('/admin/service-data','admin')).settings
+      assert.deepEqual([settings.contactPhone,settings.contactPhoneSource],['0800000001','deployment'])
+      assert.equal(await config(),'0800000001')
+      await request('/admin/contact-phone','officer',body('053000000',settings.revision),403)
+      for(const phone of ['12345','080000000a','1800000000','+6612','']) await request('/admin/contact-phone','admin',body(phone,settings.revision),400)
+      await request('/admin/contact-phone','admin',{contactPhone:'053000000',expectedRevision:settings.revision},400)
+      await request('/admin/contact-phone','admin',body('053000000',settings.revision-1),409)
+      try {
+        assert.equal((await request('/admin/contact-phone','admin',body('053-000-000',settings.revision))).contactPhone,'053000000')
+        assert.equal(await config(),'053000000')
+        settings=(await request('/admin/service-data','admin')).settings
+        assert.deepEqual([settings.contactPhone,settings.contactPhoneSource],['053000000','settings'])
+        assert.equal((await request('/admin/contact-phone','admin',body('+66 81 234 5678',settings.revision))).contactPhone,'0812345678')
+        const audit=(await request('/admin/audit','admin')).events.find(event=>event.action==='UPDATE_CONTACT_PHONE'&&event.after.contactPhone==='0812345678')
+        assert.deepEqual([audit.before.contactPhone,audit.after.contactPhone],['053000000','0812345678'])
+      } finally {await pool.query('UPDATE patient_transfer.service_settings SET contact_phone=NULL')}
+      assert.equal(await config(),'0800000001')
     })
     await t.test('master edits preserve snapshots and require explicit verified configuration acceptance',async()=>{
       await request('/admin/service-data','citizen',undefined,403)

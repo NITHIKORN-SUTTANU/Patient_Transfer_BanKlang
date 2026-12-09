@@ -97,6 +97,7 @@ interface DemoDatabase {
     longitude: number
     opensAt: string
     closesAt: string
+    contactPhone?: string
     revision: number
   }
   hospitals: DemoHospital[]
@@ -727,7 +728,7 @@ export async function handleDemoApiRequest<T>(
       noticeVersion: 'demo-v2.1',
       noticeText:
         'ประกาศความเป็นส่วนตัว (โหมดสาธิตเทศบาลตำบลบ้านกลาง): ข้อมูลชื่อผู้ป่วย เบอร์ติดต่อ จุดรับ และวันเวลานัดหมาย ใช้เพื่อการจัดรถรับ–ส่งผู้ป่วยตามนัดหมายเท่านั้น โดยไม่จัดเก็บประวัติการรักษา',
-      contactPhone: '053-555-000',
+      contactPhone: db.settings.contactPhone ?? '053555000',
     } as T
   }
 
@@ -1437,10 +1438,20 @@ export async function handleDemoApiRequest<T>(
     return {
       hospitals: db.hospitals,
       villages: db.villages,
-      settings: db.settings,
+      settings: { ...db.settings, contactPhone: db.settings.contactPhone ?? '053555000', contactPhoneSource: db.settings.contactPhone ? 'settings' : 'deployment' },
       closures: db.closures,
       pendingReviewCount: 0,
     } as T
+  }
+
+  if (pathname === '/admin/contact-phone' && isPost) {
+    const digits = String(body?.contactPhone ?? '').replace(/[\s-]/g, '').replace(/^\+66/, '0')
+    if (!/^0[0-9]{8,9}$/.test(digits)) throw new ApiError(400, 'contactPhone', 'INVALID_CONTACT_PHONE', 'Contact phone must be a Thai mobile (10 digits) or landline (9 digits) number')
+    db.settings.contactPhone = digits
+    db.settings.revision += 1
+    recordAudit(db, { action: 'UPDATE_CONTACT_PHONE', entityType: 'contact_phone', actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? '') })
+    saveDb(db)
+    return { contactPhone: digits, affectedCount: 0 } as T
   }
 
   if (pathname.startsWith('/admin/service-data') && isPost) {

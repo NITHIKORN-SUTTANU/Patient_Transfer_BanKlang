@@ -11,7 +11,7 @@ import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminSummary, saveAccount } from './admin.mjs'
 import { listWindows, saveResource, saveWindow } from './admin-resources.mjs'
-import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours } from './service-admin.mjs'
+import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
 import { notificationFailures,reviewNotification } from './notification-review.mjs'
 import {dispatcherAlerts,acknowledgeAlert} from './dispatcher-alerts.mjs'
@@ -19,7 +19,7 @@ import {approvedAppOrigin} from './notification-messages.mjs'
 import {dailyManifest,manifestRequest,auditManifest} from './daily-manifest.mjs'
 import {manifestFile} from './manifest-files.mjs'
 import {municipalityProfile} from './municipality.mjs'
-import {serviceHours} from './service-hours.mjs'
+import {publicServiceSettings} from './service-hours.mjs'
 import {monthlyRequest,monthlyReport,monthlyFile,auditMonthlyReport} from './monthly-report.mjs'
 import {dispatchReview,saveVerification} from './dispatch-review.mjs'
 import { checkCapacity } from './capacity-evidence.mjs'
@@ -86,7 +86,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
       const path=new URL(request.url,'http://localhost').pathname
       if(request.method==='OPTIONS') {send(204,null);return}
       if(request.method==='GET'&&path==='/api/health') {await pool.query('SELECT 1');send(200,{status:'ok'});return}
-      if(request.method==='GET'&&path==='/api/config') {send(200,{liffId,lineEnabled:!!liffId,noticeVersion,noticeText,contactPhone,...await serviceHours(pool),municipality});return}
+      if(request.method==='GET'&&path==='/api/config') {send(200,{liffId,lineEnabled:!!liffId,noticeVersion,noticeText,...await publicServiceSettings(pool,contactPhone),municipality});return}
       if(request.method==='POST'&&path==='/api/auth/line') {
         const body=fields(await jsonBody(request),['idToken'],['idToken'])
         check(typeof body.idToken==='string'&&body.idToken.length>0&&body.idToken.length<16000,400,'Valid LINE ID token required')
@@ -193,6 +193,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(path==='/api/admin/closures') return saveClosure(client,user,body,now)
           if(path==='/api/admin/depot') return saveDepot(client,user,body,now)
           if(path==='/api/admin/service-hours') return saveServiceHours(client,user,body,now)
+          if(path==='/api/admin/contact-phone') return saveContactPhone(client,user,body,now)
           const hospitalMatch=path.match(/^\/api\/admin\/hospitals(?:\/([^/]+))?$/)
           if(hospitalMatch) return saveHospital(client,user,body,now,hospitalMatch[1])
           const villageMatch=path.match(/^\/api\/admin\/villages(?:\/([^/]+))?$/)
@@ -275,7 +276,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/admin/summary') {send(200,await adminSummary(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/analytics') {send(200,await adminAnalytics(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/availability') {send(200,await listWindows(client,user));return}
-        if(request.method==='GET'&&path==='/api/admin/service-data') {send(200,await serviceData(client,user));return}
+        if(request.method==='GET'&&path==='/api/admin/service-data') {send(200,await serviceData(client,user,contactPhone));return}
         if(request.method==='GET'&&path==='/api/profiles') {send(200,await listProfiles(client,user));return}
         if(request.method==='GET'&&(path==='/api/driver/history'||path==='/api/driver/future')) {
           send(200,await bookingList(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor'),publicBooking,path.endsWith('/history')?'history':'future'));return
@@ -284,10 +285,10 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           check(user.role==='admin',403,'Administrator authority required')
           const {rows}=await client.query(`SELECT a.id,a.action,a.entity_type AS "entityType",a.recorded_at AS "recordedAt",
             CASE WHEN u.role='citizen' THEN 'citizen' ELSE u.display_name END AS actor,
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours') AND a.after_data IS NOT NULL THEN a.entity_id END AS "entityId",
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours') AND a.after_data IS NOT NULL THEN a.reason END AS reason,
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours') THEN a.before_data END AS before,
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours') THEN a.after_data END AS after
+            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') AND a.after_data IS NOT NULL THEN a.entity_id END AS "entityId",
+            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') AND a.after_data IS NOT NULL THEN a.reason END AS reason,
+            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') THEN a.before_data END AS before,
+            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') THEN a.after_data END AS after
             FROM patient_transfer.audit_logs a LEFT JOIN patient_transfer.users u ON u.id=a.actor_id ORDER BY a.recorded_at DESC LIMIT 100`)
           send(200,{events:rows});return
         }

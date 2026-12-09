@@ -1,5 +1,6 @@
 import { check, fields, text, uuid } from './errors.mjs'
 import { validServiceHours } from '../src/domain/appointmentHours.ts'
+import { normalizeMunicipalPhone } from './service-hours.mjs'
 
 const hospitalSql=`SELECT h.id,h.name,h.active,h.location_id AS "locationId",h.revision,
   ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude FROM patient_transfer.hospitals h JOIN patient_transfer.locations l ON l.id=h.location_id`
@@ -8,14 +9,15 @@ const version=row=>({...row,revision:Number(row.revision)})
 function coordinates(body) {
   check(Number.isFinite(body.latitude)&&Math.abs(body.latitude)<=90&&Number.isFinite(body.longitude)&&Math.abs(body.longitude)<=180,400,'Valid numeric coordinates required')
 }
-export async function serviceData(client,user) {
+export async function serviceData(client,user,fallbackPhone='') {
   check(user.role==='admin',403,'Administrator authority required')
   const {rows:hospitals}=await client.query(`${hospitalSql} ORDER BY h.name,h.id`)
   const {rows:villages}=await client.query(`${villageSql} ORDER BY village_number`)
   const {rows:[settings]}=await client.query(`SELECT s.revision,s.depot_name AS name,s.depot_location_id AS "locationId",
     ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude,
-    to_char(s.opens_at,'HH24:MI') AS "opensAt",to_char(s.closes_at,'HH24:MI') AS "closesAt"
+    to_char(s.opens_at,'HH24:MI') AS "opensAt",to_char(s.closes_at,'HH24:MI') AS "closesAt",s.contact_phone AS "contactPhone"
     FROM patient_transfer.service_settings s JOIN patient_transfer.locations l ON l.id=s.depot_location_id`)
+  if(settings) Object.assign(settings,{contactPhoneSource:settings.contactPhone?'settings':fallbackPhone?'deployment':'none',contactPhone:settings.contactPhone??(fallbackPhone||null)})
   const {rows:closures}=await client.query(`SELECT to_char(closed_on,'YYYY-MM-DD') AS date,active,revision,reason FROM patient_transfer.service_closures ORDER BY closed_on DESC`)
   const {rows:[pending]}=await client.query(`SELECT count(*)::int AS count FROM patient_transfer.configuration_reviews r JOIN patient_transfer.bookings b ON b.id=r.booking_id
     WHERE r.accepted_at IS NULL AND b.started_at IS NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')`)
@@ -123,6 +125,21 @@ export async function saveServiceHours(client,user,body,now) {
   const affected=await configurationChange(client,user,'hours',`${after.opensAt}-${after.closesAt}`,after,now)
   await audit(client,user,'UPDATE_SERVICE_HOURS','hours',null,before,after,reason,now)
   return {...after,affectedCount:affected}
+}
+// FR-054: the municipal contact phone citizens see (consent refusal and booking
+// screens). No booking is affected, so no configuration review is created.
+export async function saveContactPhone(client,user,body,now) {
+  check(user.role==='admin',403,'Administrator authority required')
+  fields(body,['contactPhone','reason','expectedRevision'],['contactPhone','reason','expectedRevision'])
+  const contactPhone=normalizeMunicipalPhone(body.contactPhone)
+  check(contactPhone,400,'Contact phone must be a Thai mobile (10 digits) or landline (9 digits) number',{code:'INVALID_CONTACT_PHONE',field:'contactPhone'})
+  const reason=text(body.reason,'reason',1000)
+  const {rows:[row]}=await client.query('SELECT revision,contact_phone AS "contactPhone" FROM patient_transfer.service_settings FOR UPDATE')
+  check(row,503,'Service settings missing; set the depot first');revision(body,row)
+  if(row.contactPhone===contactPhone) return {contactPhone,affectedCount:0}
+  await client.query('UPDATE patient_transfer.service_settings SET contact_phone=$1',[contactPhone])
+  await audit(client,user,'UPDATE_CONTACT_PHONE','contact_phone',null,{contactPhone:row.contactPhone},{contactPhone},reason,now)
+  return {contactPhone,affectedCount:0}
 }
 export async function saveClosure(client,user,body,now) {
   check(user.role==='admin',403,'Administrator authority required')

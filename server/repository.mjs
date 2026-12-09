@@ -5,7 +5,7 @@ import { confirmReservation, routeMilliseconds } from '../src/domain/scheduling.
 import { DEFAULT_SERVICE_HOURS, isAppointmentClock } from '../src/domain/appointmentHours.ts'
 import { serviceHours } from './service-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
-import { citizenFields, citizenText, resolvePickupVillage } from './citizen-fields.mjs'
+import { citizenFields, citizenText } from './citizen-fields.mjs'
 import { requireCurrentConsent } from './consents.mjs'
 import {messageSnapshot} from './notification-messages.mjs'
 
@@ -345,8 +345,11 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   const requesterName=citizenText(body.requesterName,'requesterName',120)
   check(['self','other'].includes(body.bookingFor),400,'Invalid booking relationship',{field:'bookingFor'})
   await requireCurrentConsent(client,user,body.consentId,now,noticeVersion)
-  const villageId=(await resolvePickupVillage(client,body))??null
-  const {rowCount:eligibleHospital}=await client.query('SELECT 1 FROM patient_transfer.hospitals WHERE id=$1 AND active',[uuid(body.hospitalId)])
+  // One round trip for the active village (FR-010) and the active hospital.
+  check(typeof body.villageId==='string',400,'Invalid villageId',{field:'villageId'})
+  const {rows:[eligible]}=await client.query(`SELECT (SELECT id FROM patient_transfer.service_villages WHERE id=$1 AND active) AS "villageId",
+    EXISTS(SELECT 1 FROM patient_transfer.hospitals WHERE id=$2 AND active) AS "hospital"`,[uuid(body.villageId),uuid(body.hospitalId)])
+  const villageId=eligible.villageId,eligibleHospital=eligible.hospital
   check(villageId,422,'Consent, hospital or service-area validation failed',{code:'PICKUP_VILLAGE_UNAVAILABLE',field:'villageId'})
   check(eligibleHospital,422,'Consent, hospital or service-area validation failed',{code:'BOOKING_HOSPITAL_UNAVAILABLE'})
   const appointment=Date.parse(body.appointmentAt)
