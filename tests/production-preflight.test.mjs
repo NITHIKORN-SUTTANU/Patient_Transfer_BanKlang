@@ -30,8 +30,17 @@ test('accepts a complete production configuration', () => {
 test('reports each missing required setting by name only', () => {
   const result = productionPreflight({})
   assert.equal(result.ok, false)
-  for (const name of ['DATABASE_URL', 'SITE_HOST', 'PUBLIC_APP_URL', 'FRONTEND_ORIGIN', 'LINE_LOGIN_CHANNEL_ID', 'LINE_LIFF_ID', 'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'MUNICIPAL_CONTACT_PHONE', 'OSRM_URL', 'MUNICIPALITY_NAME', 'MUNICIPALITY_SHORT_NAME', 'MUNICIPALITY_AREA_NAME', 'MUNICIPALITY_MAP_CENTER'])
+  for (const name of ['DATABASE_URL', 'SITE_HOST', 'PUBLIC_APP_URL', 'FRONTEND_ORIGIN', 'LINE_LOGIN_CHANNEL_ID', 'LINE_LIFF_ID', 'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'OSRM_URL', 'MUNICIPALITY_NAME', 'MUNICIPALITY_SHORT_NAME', 'MUNICIPALITY_AREA_NAME', 'MUNICIPALITY_MAP_CENTER'])
     assert.ok(result.findings.some(f => f.code === 'MISSING' && f.setting === name), name)
+})
+
+test('FR-054 contact phone is optional at installation and only warns when absent', () => {
+  const { MUNICIPAL_CONTACT_PHONE, ...withoutPhone } = valid
+  assert.ok(MUNICIPAL_CONTACT_PHONE)
+  const result = productionPreflight(withoutPhone)
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.findings.filter(f => f.setting === 'MUNICIPAL_CONTACT_PHONE'), [{ level: 'warning', setting: 'MUNICIPAL_CONTACT_PHONE', code: 'SET_IN_ADMIN' }])
+  assert.equal(productionPreflight({ ...valid, MUNICIPAL_CONTACT_PHONE: '+66 81 234 5678' }).ok, true)
 })
 
 test('never echoes setting values in findings', () => {

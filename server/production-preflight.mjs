@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { municipalityProfile } from './municipality.mjs'
 
 const REQUIRED = ['DATABASE_URL', 'SITE_HOST', 'PUBLIC_APP_URL', 'FRONTEND_ORIGIN', 'LINE_LOGIN_CHANNEL_ID', 'LINE_LIFF_ID',
-  'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'MUNICIPAL_CONTACT_PHONE', 'OSRM_URL',
+  'PRIVACY_NOTICE_VERSION', 'PRIVACY_NOTICE_TEXT', 'OSRM_URL',
   // Each deployment states its own municipality explicitly; the Ban Klang defaults are not assumed.
   'MUNICIPALITY_NAME', 'MUNICIPALITY_SHORT_NAME', 'MUNICIPALITY_AREA_NAME', 'MUNICIPALITY_MAP_CENTER']
 const UNSAFE_SWITCHES = ['ALLOW_ADMIN_SEED', 'ALLOW_SYNTHETIC_SEED', 'VITE_DEMO_MODE']
@@ -62,7 +62,9 @@ export function productionPreflight(env) {
 
   if (present('PRIVACY_NOTICE_VERSION') && /demo|development|dev\b|test|sample|draft/i.test(env.PRIVACY_NOTICE_VERSION))
     error('PRIVACY_NOTICE_VERSION', 'NON_PRODUCTION_VALUE')
-  if (present('MUNICIPAL_CONTACT_PHONE') && !/^0\d{8,9}$/.test(env.MUNICIPAL_CONTACT_PHONE.replace(/[\s-]/g, '')))
+  // FR-054: optional starting value; administrators set or change the phone in the admin settings.
+  if (!present('MUNICIPAL_CONTACT_PHONE')) warning('MUNICIPAL_CONTACT_PHONE', 'SET_IN_ADMIN')
+  else if (!/^0\d{8,9}$/.test(env.MUNICIPAL_CONTACT_PHONE.replace(/[\s-]/g, '').replace(/^\+66/, '0')))
     error('MUNICIPAL_CONTACT_PHONE', 'INVALID_FORMAT')
 
   if (present('OSRM_URL')) {

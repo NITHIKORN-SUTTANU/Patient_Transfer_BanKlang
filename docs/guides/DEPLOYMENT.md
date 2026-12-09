@@ -39,7 +39,7 @@ All values go only into the private `.env.production` on the host (template: `de
 
 1. Permanent hostname with DNS pointing at the host; ports 80 and 443 open.
 2. Municipality-owned LINE Login channel ID and LIFF ID (same provider as the Messaging API channel). Set the LIFF endpoint URL to `https://<SITE_HOST>/booking`.
-3. Approved privacy notice text and version, and the municipal contact phone.
+3. Approved privacy notice text and version. The municipal contact phone is optional here: the administrator can set it in the admin settings after start-up (FR-054).
 4. Routing: the bundled service (`OSRM_URL=http://routing:5000`, recommended) with `ROUTING_BBOX` covering the service area and every supported hospital, or another approved HTTPS OSRM-compatible provider. The public OSRM demo server only triggers a warning, but is not an approved production provider.
 5. Backup storage outside the server for `BACKUP_DIR` (network share or a folder synchronised off-host), with restricted access.
 6. Municipality profile (FR-052): full, short and area names, map starting point (`latitude,longitude`), and optionally a logo placed in `deploy/branding/` and referenced as `MUNICIPALITY_LOGO_URL=/branding/<file>`.
@@ -52,7 +52,7 @@ The preflight checks names and formats only and never prints values:
 - every required setting is present;
 - `SITE_HOST`, `PUBLIC_APP_URL` and `FRONTEND_ORIGIN` are the same HTTPS origin and not a tunnel, localhost or example host;
 - the LIFF ID belongs to the LINE Login channel;
-- the notice version is not a demo/development/test value; the contact phone is a Thai number;
+- the notice version is not a demo/development/test value; the contact phone, if given, is a Thai number (if absent, a `SET_IN_ADMIN` warning reminds you to set it in the admin settings);
 - `OSRM_URL` is HTTPS, or exactly the bundled `http://routing:<port>`;
 - `ALLOW_ADMIN_SEED`, `ALLOW_SYNTHETIC_SEED` and `VITE_DEMO_MODE` are absent or `false`;
 - `ALLOW_LINE_DELIVERY` is `true` or `false`; `true` requires a Messaging token and still prints a warning;
@@ -88,7 +88,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
      migrate node scripts/database/create-staff.mjs
    unset STAFF_PASSWORD
    ```
-7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot, service hours, hospitals, villages, closures and (if needed) **เบอร์โทรติดต่อเทศบาล**; then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
+7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot, service hours, hospitals, villages, closures and **เบอร์โทรติดต่อเทศบาล** (required before go-live if `MUNICIPAL_CONTACT_PHONE` was left empty: citizens who decline consent are shown this number, FR-003); then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
 8. Smoke checks over HTTPS: `/api/health`, `/api/config` (LIFF ID present, LINE enabled, correct municipality and hours), `/booking`, `/staff/login`, sign-in for each staff role, a schedule proposal for a test request (proves routing), and a LINE sign-in on Android and iPhone through `https://liff.line.me/<LIFF_ID>`.
 9. Run a restore test ([OPERATIONS.md](OPERATIONS.md) section 3) and record it in the cutover record.
 10. Update **Live access by role** in the root `README.md` with the permanent links.
