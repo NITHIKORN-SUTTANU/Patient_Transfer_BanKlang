@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import {messageSnapshot,renderNotification,approvedAppOrigin} from '../server/notification-messages.mjs'
 import {enqueue} from '../server/repository.mjs'
 
-const row={id:'00000000-0000-4000-8000-000000000001',reference:'BK-synthetic',requester_id:'owner',status:'ASSIGNED',pickup_at:new Date('2030-01-15T01:05:00Z'),arrival_at:new Date('2030-01-15T01:40:00Z'),ready_at:new Date('2030-01-15T02:10:00Z')}
+const row={id:'00000000-0000-4000-8000-000000000001',reference:'BK-synthetic',requester_id:'owner',status:'ASSIGNED',pickup_at:new Date('2030-01-15T01:05:00Z'),arrival_at:new Date('2030-01-15T01:40:00Z'),ready_at:new Date('2030-01-15T02:10:00Z'),appointment_at:new Date('2030-01-15T02:00:00Z'),hospital_name_snapshot:'โรงพยาบาลสังเคราะห์'}
 const now='2030-01-12T00:00:00Z',origin='https://municipality.example'
 test('notification snapshot/rendering allowlists content and requires an approved HTTPS origin',()=>{
  const data=messageSnapshot({...row,patient_name:'PRIVATE PATIENT',contact_phone:'0800000000',pickup_address:'PRIVATE ADDRESS'},'ASSIGNED','citizen',now)
  const text=renderNotification(data,origin)
- assert.match(text,/^เรียน ท่านผู้ใช้บริการ/);assert.match(text,/เวลารับ: /);assert.match(text,/หมายเลขการจอง: BK-synthetic/);assert.match(text,/https:\/\/municipality.example\/booking\/status\//)
+ assert.match(text,/^เรียน ท่านผู้ใช้บริการ/);assert.match(text,/รถจะมารับ: /);assert.match(text,/หมายเลขการจอง: BK-synthetic/);assert.match(text,/https:\/\/municipality.example\/booking\/status\//)
  // Citizens never see status codes or system terms.
  assert.doesNotMatch(text,/ASSIGNED|REQUESTED|SCHEDULED|สถานะงานเมื่อบันทึก|ทรัพยากร/)
  for(const value of ['PRIVATE PATIENT','0800000000','PRIVATE ADDRESS'])assert.ok(!text.includes(value))
@@ -27,6 +27,20 @@ test('citizen messages are plain formal Thai for every citizen event and sign wi
   assert.match(text,/หมายเลขการจอง: BK-00000000…0001/,event)
   assert.match(text,/เทศบาลสังเคราะห์$/,event)
  }
+})
+test('citizen messages greet the LINE recipient by name and name the appointment, never the patient',()=>{
+ const data=messageSnapshot({...row,patient_name:'PRIVATE PATIENT'},'ASSIGNED','citizen',now)
+ assert.equal(data.hospitalName,'โรงพยาบาลสังเคราะห์');assert.equal(data.appointmentAt,'2030-01-15T02:00:00.000Z')
+ const text=renderNotification(data,origin,{name:'เทศบาลสังเคราะห์'},'สมชาย')
+ assert.match(text,/^เรียน คุณสมชาย\n/)
+ assert.match(text,/โรงพยาบาล: โรงพยาบาลสังเคราะห์/);assert.match(text,/วันนัด: 15 มกราคม 2573 เวลา 09:00 น\./)
+ assert.match(text,/รถจะมารับ: 08:05 น\./);assert.match(text,/คาดว่าจะถึงโรงพยาบาล: 08:40 น\./)
+ assert.ok(!text.includes('PRIVATE PATIENT'))
+ assert.match(renderNotification(data,origin,null,'คุณสมหญิง'),/^เรียน คุณสมหญิง\n/)
+ assert.match(renderNotification(data,origin,null,' ​\n '),/^เรียน ท่านผู้ใช้บริการ\n/)
+ assert.match(renderNotification(data,origin,null,'ชื่อ\nปลอม‮'),/^เรียน คุณชื่อ ปลอม\n/)
+ assert.equal(messageSnapshot(row,'ASSIGNED','driver',now).hospitalName,undefined)
+ assert.equal(messageSnapshot({...row,destination_history:[{hospitalName:'โรงพยาบาลปลายทางใหม่'}]},'DESTINATION_CHANGED','citizen',now).hospitalName,'โรงพยาบาลปลายทางใหม่')
 })
 test('enqueue deduplicates resolved account identity across roster and owner roles',async()=>{
  const notifications=[],alerts=[]

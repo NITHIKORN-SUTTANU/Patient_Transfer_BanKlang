@@ -23,6 +23,12 @@ const names={
 }
 const terminal=['COMPLETED','CANCELLED','REJECTED','ABORTED']
 const stamp=value=>value instanceof Date?value.toISOString():value??null
+// The current destination: the latest revised route leg, else the booked hospital.
+function currentHospitalName(row) {
+ const legs=Array.isArray(row.destination_history)?row.destination_history:[]
+ const name=legs.at(-1)?.hospitalName??row.hospital_name_snapshot??row.hospital_name
+ return typeof name==='string'&&name.trim()?name.trim():null
+}
 export function messageSnapshot(row,event,audience,now,meaning='changed') {
  if(!Object.hasOwn(names,event)) throw new Error('Supported notification event required')
  const schedule=row.proposed_schedule&&row.status==='SCHEDULED'?row.proposed_schedule:null
@@ -37,7 +43,9 @@ export function messageSnapshot(row,event,audience,now,meaning='changed') {
  return {version:1,event,audience,reference:row.reference,status:row.status,meaning,recordedAt:now,linkPath:path,
   pickupAt:timing?stamp(schedule?.pickupAt??row.pickup_at):null,
   arrivalAt:timing?stamp(schedule?.arrivalAt??row.arrival_at):null,
-  readyAt:handoverReady}
+  readyAt:handoverReady,
+  // Citizens recognise a booking by its appointment, not its reference (migration 026).
+  ...(audience==='citizen'?{appointmentAt:stamp(row.appointment_at),hospitalName:currentHospitalName(row)}:{})}
 }
 export function eventDescription(data) {
  if(data.event==='ASSIGNMENT_CHANGED'&&data.audience==='driver') {
@@ -85,17 +93,32 @@ const thaiDateTime=value=>{
  const time=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hour12:false}).format(date)
  return `${day} เวลา ${time} น.`
 }
+const bangkokDay=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date(value))
+const thaiTime=value=>`${new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value))} น.`
+// The recipient's own LINE display name (never the patient's name), cleaned for a greeting.
+function greeting(name) {
+ // Line breaks and control characters become spaces; invisible formatting characters are dropped.
+ // eslint-disable-next-line no-control-regex -- stripping control characters is the purpose
+ const clean=typeof name==='string'?name.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,' ').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,30).trim():''
+ if(!clean) return 'เรียน ท่านผู้ใช้บริการ'
+ return `เรียน ${/^คุณ/.test(clean)?clean:`คุณ${clean}`}`
+}
 const shortReference=reference=>typeof reference==='string'&&reference.length>20?`${reference.slice(0,11)}…${reference.slice(-4)}`:reference
-function citizenMessage(data,link,profile) {
- const lines=['เรียน ท่านผู้ใช้บริการ','',citizenText[data.event]??'มีการปรับปรุงข้อมูลการจองของท่าน กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง']
- if(data.pickupAt||data.arrivalAt) lines.push('')
- if(data.pickupAt) lines.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับเบื้องต้น':'เวลารับ'}: ${thaiDateTime(data.pickupAt)}`)
- if(data.arrivalAt) lines.push(`คาดว่าจะถึงโรงพยาบาล: ${thaiDateTime(data.arrivalAt)}`)
+function citizenMessage(data,link,profile,recipientName) {
+ const lines=[greeting(recipientName),'',citizenText[data.event]??'มีการปรับปรุงข้อมูลการจองของท่าน กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง']
+ const details=[]
+ if(data.hospitalName) details.push(`โรงพยาบาล: ${data.hospitalName}`)
+ if(data.appointmentAt) details.push(`วันนัด: ${thaiDateTime(data.appointmentAt)}`)
+ // Same-day pickup/arrival show the time only, so the date is not repeated.
+ const when=value=>data.appointmentAt&&bangkokDay(value)===bangkokDay(data.appointmentAt)?thaiTime(value):thaiDateTime(value)
+ if(data.pickupAt) details.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับเบื้องต้น':'รถจะมารับ'}: ${when(data.pickupAt)}`)
+ if(data.arrivalAt) details.push(`คาดว่าจะถึงโรงพยาบาล: ${when(data.arrivalAt)}`)
+ if(details.length) lines.push('',...details)
  lines.push('',`หมายเลขการจอง: ${shortReference(data.reference)}`,`ดูรายละเอียด: ${link}`)
  if(profile?.name) lines.push('',profile.name)
  return lines.join('\n')
 }
-export function renderNotification(data,publicAppUrl,profile) {
+export function renderNotification(data,publicAppUrl,profile,recipientName) {
  const origin=approvedAppOrigin(publicAppUrl)
  if(!origin) return null
  // These paths originate from trusted server snapshots, never notification text,
@@ -104,7 +127,7 @@ export function renderNotification(data,publicAppUrl,profile) {
  if(data.audience==='citizen') {
   let municipality=profile
   if(municipality===undefined) {try {municipality=municipalityProfile()} catch {municipality=null}}
-  return citizenMessage(data,new URL(data.linkPath,origin).href,municipality)
+  return citizenMessage(data,new URL(data.linkPath,origin).href,municipality,recipientName)
  }
  const lines=[`คำขอรับส่ง ${data.reference}`,eventDescription(data),`สถานะงานเมื่อบันทึก: ${data.status}`]
  if(data.pickupAt) lines.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับตามตารางเสนอ':'เวลารับที่ยืนยัน'} ${localTime(data.pickupAt)} น.`)

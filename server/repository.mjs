@@ -301,7 +301,7 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
     await client.query('UPDATE patient_transfer.schedules SET released_at=$2 WHERE booking_id=$1 AND NOT committed AND released_at IS NULL',[row.id,now])
     await saveSchedule(client,row,input,proposal.reservation.schedule,source,now,false)
     await saveTrip(client,row,updated,user,body.eventId,now)
-    await enqueue(client,row,[{recipient:'citizen',recipientId:row.requester_id,event:'SCHEDULE_CONFIRMED'}],body.eventId,now)
+    // A proposed schedule is not a commitment; the citizen hears the pickup time once, with the final assignment.
   } else {
     const state={trips:[trip],scheduling}
     const result=mode==='modify'

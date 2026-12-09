@@ -55,7 +55,8 @@ test('request, proposed schedule and final assignment capture minimized recipien
  try {
   const booking=await f.assigned();await bindings(f)
   expect(await rows(f,booking.id,'REQUEST_RECEIVED')).toHaveLength(1)
-  expect(await rows(f,booking.id,'SCHEDULE_CONFIRMED')).toHaveLength(1)
+  // One citizen message per assignment: the proposed schedule sends none.
+  expect(await rows(f,booking.id,'SCHEDULE_CONFIRMED')).toHaveLength(0)
   const assigned=await rows(f,booking.id,'ASSIGNED')
   expect(assigned).toHaveLength(2)
   expect(assigned.every(row=>Date.parse(row.message_data.pickupAt!)===Date.parse(booking.schedule!.pickupAt))).toBe(true)
@@ -70,7 +71,7 @@ test('request, proposed schedule and final assignment capture minimized recipien
   await deliverNotifications(f.pool,async(message:Sent)=>{messages.push(message);return {ok:true}},{now:f.control.now,publicAppUrl:'https://changed-origin.example'})
   expect(messages).toHaveLength(2);expect(messages[0]).toEqual(messages[1])
   expect(messages[0].text).toContain(`${origin}/booking/status/${booking.id}`)
-  expect(messages[0].text).toContain('เวลารับ: ')
+  expect(messages[0].text).toContain('รถจะมารับ: ')
   for(const value of [booking.patientName,booking.contactPhone,booking.pickupAddress,'PRIVATE_REASON','18.59','99.05'])expect(messages[0].text).not.toContain(value)
   await expect(f.pool.query("UPDATE patient_transfer.notifications SET message_data=message_data||'{\"status\":\"FAKE\"}'::jsonb WHERE id=$1",[requester.id])).rejects.toMatchObject({code:'23514'})
   await expect(f.pool.query('UPDATE patient_transfer.notifications SET message_text=$2 WHERE id=$1',[requester.id,'Changed retry text'])).rejects.toMatchObject({code:'23514'})
@@ -166,10 +167,10 @@ test('destination, ABORTED and real handover messages preserve distinct outcomes
    const selected=await rows(f,booking.id,mode==='abort'?'TRIP_ABORT':'TRIP_CONFIRM_HANDOVER')
    const messages=await send(f,selected)
    expect(messages).toHaveLength(2)
-   expect(messages.filter(item=>item.text.startsWith('เรียน ท่านผู้ใช้บริการ'))).toHaveLength(1)
+   expect(messages.filter(item=>item.text.startsWith('เรียน '))).toHaveLength(1)
    for(const item of messages) {
     // Citizens get plain Thai outcomes; the driver message keeps the status code.
-    const citizenText=item.text.startsWith('เรียน ท่านผู้ใช้บริการ')
+    const citizenText=item.text.startsWith('เรียน ')
     const [expected,other]=citizenText?(mode==='abort'?['สิ้นสุดลงก่อนถึงโรงพยาบาล','ถึงโรงพยาบาลเรียบร้อยแล้ว']:['ถึงโรงพยาบาลเรียบร้อยแล้ว','สิ้นสุดลงก่อนถึงโรงพยาบาล'])
      :(mode==='abort'?['ABORTED','COMPLETED']:['COMPLETED','ABORTED'])
     expect(item.text).toContain(expected)

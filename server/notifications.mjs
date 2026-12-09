@@ -24,7 +24,7 @@ export async function deliverNotifications(pool,sender,{limit=20,now,clock=()=>n
     try {
       await client.query('BEGIN')
       const startedAt=timestamp()
-      const {rows:[notification]}=await client.query(`SELECT n.*,u.line_subject,u.active AS recipient_active,u.role AS recipient_role,b.reference,b.requester_id,
+      const {rows:[notification]}=await client.query(`SELECT n.*,u.line_subject,u.display_name AS recipient_name,u.active AS recipient_active,u.role AS recipient_role,b.reference,b.requester_id,
         d.user_id AS current_driver_user FROM patient_transfer.notifications n
         JOIN patient_transfer.users u ON u.id=n.recipient_id JOIN patient_transfer.bookings b ON b.id=n.booking_id
         LEFT JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
@@ -54,7 +54,7 @@ export async function deliverNotifications(pool,sender,{limit=20,now,clock=()=>n
       }
       const attempts=notification.attempts+1
       const data=notification.message_data
-      const text=notification.message_text??(data?renderNotification(data,publicAppUrl):null)
+      const text=notification.message_text??(data?renderNotification(data,publicAppUrl,undefined,notification.recipient_name):null)
       let blocked=null
       if(!notification.recipient_active) blocked='ACCOUNT_INACTIVE'
       else if(!/^U[a-f0-9]{32}$/i.test(notification.line_subject??'')) blocked='NO_VERIFIED_LINE_ACCOUNT'
