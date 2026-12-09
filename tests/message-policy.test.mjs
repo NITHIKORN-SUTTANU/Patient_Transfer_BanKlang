@@ -8,7 +8,9 @@ const now='2030-01-12T00:00:00Z',origin='https://municipality.example'
 test('notification snapshot/rendering allowlists content and requires an approved HTTPS origin',()=>{
  const data=messageSnapshot({...row,patient_name:'PRIVATE PATIENT',contact_phone:'0800000000',pickup_address:'PRIVATE ADDRESS'},'ASSIGNED','citizen',now)
  const text=renderNotification(data,origin)
- assert.match(text,/ASSIGNED/);assert.match(text,/เวลารับที่ยืนยัน/);assert.match(text,/https:\/\/municipality.example\/booking\/status\//)
+ assert.match(text,/^เรียน ท่านผู้ใช้บริการ/);assert.match(text,/เวลารับ: /);assert.match(text,/หมายเลขการจอง: BK-synthetic/);assert.match(text,/https:\/\/municipality.example\/booking\/status\//)
+ // Citizens never see status codes or system terms.
+ assert.doesNotMatch(text,/ASSIGNED|REQUESTED|SCHEDULED|สถานะงานเมื่อบันทึก|ทรัพยากร/)
  for(const value of ['PRIVATE PATIENT','0800000000','PRIVATE ADDRESS'])assert.ok(!text.includes(value))
  for(const value of [undefined,'http://municipality.example','javascript:alert(1)','https://user:pass@municipality.example','https://municipality.example/path','https://municipality.example?query=1']) {
   assert.equal(approvedAppOrigin(value),null);assert.equal(renderNotification(data,value),null)
@@ -16,6 +18,15 @@ test('notification snapshot/rendering allowlists content and requires an approve
  const removed=messageSnapshot(row,'ASSIGNMENT_CHANGED','driver',now,'removed')
  assert.equal(removed.pickupAt,null);assert.equal(new URLSearchParams(removed.linkPath.split('?')[1]).get('next'),'/driver')
  assert.match(renderNotification(removed,origin),/REMOVED/)
+})
+test('citizen messages are plain formal Thai for every citizen event and sign with the municipality',()=>{
+ const events=['REQUEST_RECEIVED','TRIP_APPROVE','SCHEDULE_CONFIRMED','ASSIGNED','ASSIGNMENT_CHANGED','DESTINATION_CHANGED','TRIP_REJECT','TRIP_CANCEL','TRIP_FAILED_PICKUP','TRIP_START_TRIP','TRIP_CONFIRM_HANDOVER','TRIP_ABORT']
+ for(const event of events) {
+  const text=renderNotification(messageSnapshot({...row,reference:'BK-00000000-0000-4000-8000-000000000001'},event,'citizen',now),origin,{name:'เทศบาลสังเคราะห์'})
+  assert.doesNotMatch(text,/REQUESTED|APPROVED|SCHEDULED|ASSIGNED|PICKED_UP|IN_TRANSIT|COMPLETED|CANCELLED|REJECTED|ABORTED|REMOVED|TRIP_/,event)
+  assert.match(text,/หมายเลขการจอง: BK-00000000…0001/,event)
+  assert.match(text,/เทศบาลสังเคราะห์$/,event)
+ }
 })
 test('enqueue deduplicates resolved account identity across roster and owner roles',async()=>{
  const notifications=[],alerts=[]

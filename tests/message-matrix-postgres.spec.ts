@@ -70,7 +70,7 @@ test('request, proposed schedule and final assignment capture minimized recipien
   await deliverNotifications(f.pool,async(message:Sent)=>{messages.push(message);return {ok:true}},{now:f.control.now,publicAppUrl:'https://changed-origin.example'})
   expect(messages).toHaveLength(2);expect(messages[0]).toEqual(messages[1])
   expect(messages[0].text).toContain(`${origin}/booking/status/${booking.id}`)
-  expect(messages[0].text).toContain('เวลารับที่ยืนยัน')
+  expect(messages[0].text).toContain('เวลารับ: ')
   for(const value of [booking.patientName,booking.contactPhone,booking.pickupAddress,'PRIVATE_REASON','18.59','99.05'])expect(messages[0].text).not.toContain(value)
   await expect(f.pool.query("UPDATE patient_transfer.notifications SET message_data=message_data||'{\"status\":\"FAKE\"}'::jsonb WHERE id=$1",[requester.id])).rejects.toMatchObject({code:'23514'})
   await expect(f.pool.query('UPDATE patient_transfer.notifications SET message_text=$2 WHERE id=$1',[requester.id,'Changed retry text'])).rejects.toMatchObject({code:'23514'})
@@ -137,7 +137,8 @@ test('failure, incident, rejection and cancellation audiences use web alerts and
    const messages=await send(f,selected)
    expect(messages).toHaveLength(selected.length)
    expect(messages.every(row=>!row.text.includes('PRIVATE_REASON')&&!row.text.includes(booking.patientName))).toBe(true)
-   if(kind==='FAILED_PICKUP')expect(messages[0].text).toContain('ยังต้องยืนยันความพร้อม')
+   // The citizen hears the outcome in plain words; internal readiness steps stay out of citizen text.
+   if(kind==='FAILED_PICKUP'){expect(messages[0].text).toContain('ไม่สามารถรับผู้ป่วยได้');expect(messages[0].text).not.toContain('ความพร้อม')}
    const alerts=await f.request('/dispatcher-alerts')
    expect(alerts.alerts.some((row:{event:string})=>row.event===`TRIP_${kind}`)).toBe(true)
    expect((await f.pool.query(`SELECT count(*)::int AS n FROM patient_transfer.notifications n JOIN patient_transfer.users u ON u.id=n.recipient_id WHERE u.role='dispatcher'`)).rows[0].n).toBe(0)
@@ -165,9 +166,14 @@ test('destination, ABORTED and real handover messages preserve distinct outcomes
    const selected=await rows(f,booking.id,mode==='abort'?'TRIP_ABORT':'TRIP_CONFIRM_HANDOVER')
    const messages=await send(f,selected)
    expect(messages).toHaveLength(2)
+   expect(messages.filter(item=>item.text.startsWith('เรียน ท่านผู้ใช้บริการ'))).toHaveLength(1)
    for(const item of messages) {
-    expect(item.text).toContain(mode==='abort'?'ABORTED':'COMPLETED')
-    expect(item.text).not.toContain(mode==='abort'?'COMPLETED':'ABORTED')
+    // Citizens get plain Thai outcomes; the driver message keeps the status code.
+    const citizenText=item.text.startsWith('เรียน ท่านผู้ใช้บริการ')
+    const [expected,other]=citizenText?(mode==='abort'?['สิ้นสุดลงก่อนถึงโรงพยาบาล','ถึงโรงพยาบาลเรียบร้อยแล้ว']:['ถึงโรงพยาบาลเรียบร้อยแล้ว','สิ้นสุดลงก่อนถึงโรงพยาบาล'])
+     :(mode==='abort'?['ABORTED','COMPLETED']:['COMPLETED','ABORTED'])
+    expect(item.text).toContain(expected)
+    expect(item.text).not.toContain(other)
     for(const secret of ['PRIVATE_REASON','PRIVATE_LOCATION','PRIVATE_DISPOSITION',booking.patientName])expect(item.text).not.toContain(secret)
    }
    if(mode==='handover') {
