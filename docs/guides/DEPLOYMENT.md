@@ -1,6 +1,6 @@
 # Production deployment
 
-Version 0.3, 4 December 2026 (routing, backups and LINE sender added to the stack).
+Version 0.4, 10 December 2026 (migrations to 025; administrator-set contact phone, FR-054).
 One code base serves every municipality; each gets its own deployment. The Thai checklist for a new municipality is [NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md); day-to-day operation is in [OPERATIONS.md](OPERATIONS.md) (Thai). Covers the deployment/configuration and release/rollback items of SRS section 6.2.
 
 ## What the production stack is
@@ -19,7 +19,7 @@ One code base serves every municipality; each gets its own deployment. The Thai 
 | `notifier` | LINE message sender; only with `--profile delivery` once delivery is authorized |
 | `routing-download`, `routing-crop`, `routing-prepare` | One-off road-data preparation (`--profile routing-setup`) |
 
-The web image is the live build (`npm run build`): no demo mode. LIFF ID, notice, contact phone, service hours and the municipality profile reach the browser at runtime through `/api/config`, so one image works for any municipality.
+The web image is the live build (`npm run build`): no demo mode. LIFF ID, notice, contact phone, service hours and the municipality profile reach the browser at runtime through `/api/config`, so one image works for any municipality. `MUNICIPAL_CONTACT_PHONE` is the starting value; once an administrator sets the phone in **การตั้งค่าระบบ** (FR-054), the saved number is used instead.
 
 ## Server size
 
@@ -43,7 +43,7 @@ All values go only into the private `.env.production` on the host (template: `de
 4. Routing: the bundled service (`OSRM_URL=http://routing:5000`, recommended) with `ROUTING_BBOX` covering the service area and every supported hospital, or another approved HTTPS OSRM-compatible provider. The public OSRM demo server only triggers a warning, but is not an approved production provider.
 5. Backup storage outside the server for `BACKUP_DIR` (network share or a folder synchronised off-host), with restricted access.
 6. Municipality profile (FR-052): full, short and area names, map starting point (`latitude,longitude`), and optionally a logo placed in `deploy/branding/` and referenced as `MUNICIPALITY_LOGO_URL=/branding/<file>`.
-7. Approved master data (depot, service hours, hospitals, service villages, closures) and real staff/driver accounts, entered through the admin screens after start-up.
+7. Approved master data (depot, service hours, hospitals, service villages, closures, and the contact phone if it differs from the deployment value) and real staff/driver accounts, entered through the admin screens after start-up.
 
 ## Preflight
 
@@ -80,7 +80,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
    pt --profile routing-setup run --rm routing-prepare
    ```
 4. Start: `pt up -d`.
-5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations; the first file appears in `BACKUP_DIR` within a minute.
+5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–025 on a new database); the first file appears in `BACKUP_DIR` within a minute.
 6. Create the first administrator without putting the password in the command or shell history:
    ```sh
    read -rs STAFF_PASSWORD && export STAFF_PASSWORD
@@ -88,7 +88,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
      migrate node scripts/database/create-staff.mjs
    unset STAFF_PASSWORD
    ```
-7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot, service hours, hospitals, villages and closures; then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
+7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot, service hours, hospitals, villages, closures and (if needed) **เบอร์โทรติดต่อเทศบาล**; then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
 8. Smoke checks over HTTPS: `/api/health`, `/api/config` (LIFF ID present, LINE enabled, correct municipality and hours), `/booking`, `/staff/login`, sign-in for each staff role, a schedule proposal for a test request (proves routing), and a LINE sign-in on Android and iPhone through `https://liff.line.me/<LIFF_ID>`.
 9. Run a restore test ([OPERATIONS.md](OPERATIONS.md) section 3) and record it in the cutover record.
 10. Update **Live access by role** in the root `README.md` with the permanent links.
@@ -103,7 +103,7 @@ Keep `ALLOW_LINE_DELIVERY=false` until the municipality explicitly authorizes re
 
 ## Verified rehearsal (4 December 2026)
 
-A separate Compose project with fictional settings on Docker Desktop: preflight blocked a demo-like configuration; with valid settings the routing setup (download, crop, prepare) completed, `migrate` applied 001–023, `api`, `database`, `routing` and `backup` became healthy, the API received an OSRM route from `http://routing:5000`, hourly-style backups rotated at `BACKUP_KEEP`, `restore.sh` verified SHA-256 and restored into a new database, the first-admin command created an account that could sign in, and `reset-staff-password.mjs` refused to run without a terminal. The HTTPS gateway was not run because it needs a real hostname for its certificate.
+A separate Compose project with fictional settings on Docker Desktop: preflight blocked a demo-like configuration; with valid settings the routing setup (download, crop, prepare) completed, `migrate` applied 001–023 (024 and 025 were added later and are covered by the migration tests, not by this rehearsal), `api`, `database`, `routing` and `backup` became healthy, the API received an OSRM route from `http://routing:5000`, hourly-style backups rotated at `BACKUP_KEEP`, `restore.sh` verified SHA-256 and restored into a new database, the first-admin command created an account that could sign in, and `reset-staff-password.mjs` refused to run without a terminal. The HTTPS gateway was not run because it needs a real hostname for its certificate.
 
 ## Not covered by the stack
 
