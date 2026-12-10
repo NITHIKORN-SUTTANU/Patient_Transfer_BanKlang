@@ -1,6 +1,6 @@
 # Production deployment
 
-Version 0.4, 10 December 2026 (migrations to 025; administrator-set contact phone, FR-054).
+Version 0.5, 11 December 2026 (migrations to 026; release candidate rehearsed end to end; cutover record form in NEW-MUNICIPALITY.md section 7).
 One code base serves every municipality; each gets its own deployment. The Thai checklist for a new municipality is [NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md); day-to-day operation is in [OPERATIONS.md](OPERATIONS.md) (Thai). Covers the deployment/configuration and release/rollback items of SRS section 6.2.
 
 ## What the production stack is
@@ -80,7 +80,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
    pt --profile routing-setup run --rm routing-prepare
    ```
 4. Start: `pt up -d`.
-5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–025 on a new database); the first file appears in `BACKUP_DIR` within a minute.
+5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–026 on a new database); the first file appears in `BACKUP_DIR` within a minute.
 6. Create the first administrator without putting the password in the command or shell history:
    ```sh
    read -rs STAFF_PASSWORD && export STAFF_PASSWORD
@@ -90,7 +90,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
    ```
 7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot, service hours, hospitals, villages, closures and **เบอร์โทรติดต่อเทศบาล** (required before go-live if `MUNICIPAL_CONTACT_PHONE` was left empty: citizens who decline consent are shown this number, FR-003); then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
 8. Smoke checks over HTTPS: `/api/health`, `/api/config` (LIFF ID present, LINE enabled, correct municipality and hours), `/booking`, `/staff/login`, sign-in for each staff role, a schedule proposal for a test request (proves routing), and a LINE sign-in on Android and iPhone through `https://liff.line.me/<LIFF_ID>`.
-9. Run a restore test ([OPERATIONS.md](OPERATIONS.md) section 3) and record it in the cutover record.
+9. Run a restore test ([OPERATIONS.md](OPERATIONS.md) section 3) and record it in the cutover record ([NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md) section 7).
 10. Update **Live access by role** in the root `README.md` with the permanent links.
 
 Keep `ALLOW_LINE_DELIVERY=false` until the municipality explicitly authorizes real LINE messages; then follow [OPERATIONS.md](OPERATIONS.md) section 5.
@@ -101,9 +101,11 @@ Keep `ALLOW_LINE_DELIVERY=false` until the municipality explicitly authorizes re
 - **Schema:** migrations are forward-only in production. `db:rollback` refuses populated databases on purpose. Restore from the pre-release backup into a new database if a schema rollback is unavoidable, after checking the down-script limits in the [integration plan](../plans/INTEGRATION-PLAN.md#apply-and-verify).
 - Never delete the `production_database` volume.
 
-## Verified rehearsal (4 December 2026)
+## Verified rehearsals
 
-A separate Compose project with fictional settings on Docker Desktop: preflight blocked a demo-like configuration; with valid settings the routing setup (download, crop, prepare) completed, `migrate` applied 001–023 (024 and 025 were added later and are covered by the migration tests, not by this rehearsal), `api`, `database`, `routing` and `backup` became healthy, the API received an OSRM route from `http://routing:5000`, hourly-style backups rotated at `BACKUP_KEEP`, `restore.sh` verified SHA-256 and restored into a new database, the first-admin command created an account that could sign in, and `reset-staff-password.mjs` refused to run without a terminal. The HTTPS gateway was not run because it needs a real hostname for its certificate.
+**11 December 2026, release candidate `aae77e1`:** a separate Compose project (`-p pt-rehearsal`) with fictional settings on Docker Desktop, removed afterwards. The preflight passed with only the `SET_IN_ADMIN` contact-phone warning; `api` and `gateway` images built; routing setup with `ROUTING_BBOX=98.8,18.4,99.2,18.7` took 2 min 43 s (download, crop, prepare); `migrate` applied **001–026**; `api`, `database`, `backup` healthy and `routing` running; OSRM returned a route from inside the API container (15.6 min, 14.5 km); the documented first-admin command created an account that signed in (`/api/auth/me` role `admin`) and read `/api/admin/service-data` on an empty database (no demo records); `/api/config` showed the municipality profile, LIFF ID and LINE enabled; backups were written every interval; `restore.sh` verified SHA-256 and restored all tables and 26 migrations into a new database. Still not run: the HTTPS gateway (needs a real hostname) and a LINE sign-in through LIFF on the production host. On Windows Git Bash, prefix the restore command with `MSYS_NO_PATHCONV=1` (otherwise `/scripts/restore.sh` is rewritten and nothing runs); a Linux server needs nothing extra.
+
+**4 December 2026:** a separate Compose project with fictional settings on Docker Desktop: preflight blocked a demo-like configuration; with valid settings the routing setup (download, crop, prepare) completed, `migrate` applied 001–023 (024 and 025 were added later and are covered by the migration tests, not by this rehearsal), `api`, `database`, `routing` and `backup` became healthy, the API received an OSRM route from `http://routing:5000`, hourly-style backups rotated at `BACKUP_KEEP`, `restore.sh` verified SHA-256 and restored into a new database, the first-admin command created an account that could sign in, and `reset-staff-password.mjs` refused to run without a terminal. The HTTPS gateway was not run because it needs a real hostname for its certificate.
 
 ## Not covered by the stack
 
