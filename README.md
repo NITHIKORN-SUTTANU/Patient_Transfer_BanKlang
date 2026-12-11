@@ -8,16 +8,18 @@ Start with the [documentation index](docs/README.md). Use the [integration plan]
 
 ## Live access by role
 
+Trial deployment (fictional data only, not for real patients): web on Vercel, API on Render, PostgreSQL on Supabase. Production runs on one server installed by the company ([Deployment](docs/guides/DEPLOYMENT.md)).
+
 | Role | Entry point |
 | --- | --- |
-| Citizen or caregiver | [Open booking in LINE](https://liff.line.me/2012622841-ICLJ2q8K), also available from the LINE OA rich menu |
-| Dispatcher | [Dispatcher dashboard](https://seems-strengthening-roommates-lcd.trycloudflare.com/dispatcher) |
-| Driver | [Driver dashboard](https://seems-strengthening-roommates-lcd.trycloudflare.com/driver) |
-| Administrator | [Admin dashboard](https://seems-strengthening-roommates-lcd.trycloudflare.com/admin) |
+| Citizen or caregiver | [Open booking in LINE](https://liff.line.me/2012622841-ICLJ2q8K), also available from the LINE OA rich menu; browser entry [booking](https://patienttransferbanklang.vercel.app/booking) |
+| Dispatcher | [Dispatcher dashboard](https://patienttransferbanklang.vercel.app/dispatcher) |
+| Driver | [Driver dashboard](https://patienttransferbanklang.vercel.app/driver) |
+| Administrator | [Admin dashboard](https://patienttransferbanklang.vercel.app/admin) |
 
-Staff use the [shared staff sign-in](https://seems-strengthening-roommates-lcd.trycloudflare.com/staff/login). The demo uses a temporary public hostname that may change when the tunnel restarts. **Unavailable on 11 December 2026:** the tunnel container is stopped, so the dispatcher, driver, admin, staff sign-in and booking-endpoint links above do not respond (the citizen LINE link opens LIFF but cannot reach the booking screens). Restarting the tunnel gives a new hostname; update these links, `.env.demo` and the LIFF Endpoint URL then.
+Staff use the [shared staff sign-in](https://patienttransferbanklang.vercel.app/staff/login). Vercel forwards `/api/*` to `https://patient-transfer-banklang-api.onrender.com`. Checked on 12 December 2026: `/`, `/booking`, `/liff`, `/staff/login`, `/dispatcher`, `/driver`, `/admin`, `/admin/settings`, `/api/health` (queries the database) and `/api/config` return 200; `/api/config` returns LIFF `2012622841-ICLJ2q8K` with LINE login enabled; a wrong staff password returns 401 from the database. The free Render service sleeps when idle, so the first request can take 30–60 seconds unless an uptime check calls `/api/health` regularly.
 
-The citizen LINE link opens LIFF app `2012622841-ICLJ2q8K`. Its Endpoint URL in LINE Developers must be the [current booking endpoint](https://seems-strengthening-roommates-lcd.trycloudflare.com/booking); update it whenever the tunnel hostname changes. Checked on 10 December 2026 after the tunnel restart: `/`, `/booking`, `/liff`, `/dispatcher`, `/driver`, `/admin`, `/admin/settings`, `/staff/login` and `/api/health` return 200 through the tunnel, and `/api/config` returns the LIFF ID with LINE login enabled. Production setup: [Deployment](docs/guides/DEPLOYMENT.md). The demo was rebuilt from commit `b270aba` on 10 December 2026 (migration `025` applied: administrators set the municipal contact phone in การตั้งค่าระบบ); LINE message delivery stays disabled. The owner reported setting the LIFF Endpoint URL to this booking endpoint on 10 December 2026.
+The citizen LINE link opens LIFF app `2012622841-ICLJ2q8K` (the owner's channel, used for now; see [NEW-MUNICIPALITY](docs/guides/NEW-MUNICIPALITY.md) 6.1.1). Its Endpoint URL in LINE Developers must be the [trial booking endpoint](https://patienttransferbanklang.vercel.app/booking); **not yet confirmed on 12 December 2026** (it was last set to the stopped tunnel `seems-strengthening-roommates-lcd.trycloudflare.com`, which no longer responds). The former local demo and its tunnel are retired.
 
 For local setup, follow [Local development](docs/guides/LOCAL-DEVELOPMENT.md), then consult [development](docs/guides/DEVELOPMENT.md), [API](docs/guides/API.md), [database](docs/guides/DATABASE.md) and [LINE](docs/guides/LINE-SETUP.md). Staff enter through `/staff/login`; driver accounts require a linked roster and shifts. Citizen core screens use verified LIFF/API sessions; admin accounts/resources/working windows use protected API management. Hospital/village/depot/closure settings now use protected revisioned APIs with dispatcher configuration review. Post-pickup destination changes now use a separate dispatcher preview/commit action with versioned route history. New event messages now use minimized snapshots/authenticated links and a dispatcher web-alert queue. Live LINE validation and other SRS refinements remain pending as recorded in the plan.
 
