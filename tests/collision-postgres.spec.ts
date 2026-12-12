@@ -490,7 +490,7 @@ for (const mobility of ['wheelchair', 'stretcher'] as const) test(`original scre
   }
 })
 
-for (const boundary of ['opening', 'closing'] as const) test(`original screen enforces the ${boundary} appointment boundary using the actual route`, async ({ page }) => {
+for (const boundary of ['opening', 'closing'] as const) test(`original screen schedules the ${boundary} appointment boundary using the actual route`, async ({ page }) => {
   test.setTimeout(60000)
   const f = await startOperationalTestApi()
   try {
@@ -527,16 +527,19 @@ for (const boundary of ['opening', 'closing'] as const) test(`original screen en
     await page.getByRole('option', { name: /Synthetic driver/ }).click()
     const response = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
-    const rejectedSchedule = await response
-    expect(rejectedSchedule.status()).toBe(409)
-    expect((await rejectedSchedule.json()).details).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'HOURS' })]))
-    await expect(page.getByRole('alert')).toBeVisible()
-    expect(await f.get(exact.id)).toEqual(exact)
-    expect((await f.pool.query('SELECT 1 FROM patient_transfer.schedules')).rowCount).toBe(0)
+    // FR-053 (13 Dec 2026): hours bound the appointment only, so a boundary
+    // appointment is schedulable even though the trip departs before opening
+    // or is ready after closing.
+    const acceptedSchedule = await response
+    expect(acceptedSchedule.status()).toBe(200)
+    const planned = (await acceptedSchedule.json()).proposedSchedule
+    if (boundary === 'opening') expect(Date.parse(planned.departureAt)).toBeLessThan(Date.parse('2030-01-15T06:00:00+07:00'))
+    else expect(Date.parse(planned.readyAt)).toBeGreaterThan(Date.parse('2030-01-15T16:00:00+07:00'))
+    await expect(page.getByRole('alert')).toHaveCount(0)
     const messages = (await f.pool.query('SELECT status,attempts FROM patient_transfer.notifications')).rows
     expect(messages.every(r => r.status === 'PENDING' && r.attempts === 0)).toBe(true)
   } finally {
-    await page.unrouteAll({ behavior: 'wait' }); await page.close(); await f.close()
+    await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.close(); await f.close()
   }
 })
 

@@ -38,9 +38,7 @@ export async function configurationChange(client,user,kind,id,data,now) {
       AND (s.committed OR b.status='SCHEDULED') AND $1::date BETWEEN (s.departure_at AT TIME ZONE 'Asia/Bangkok')::date
       AND (s.appointment_at AT TIME ZONE 'Asia/Bangkok')::date
     ))`:kind==='hours'?`
-    (NOT ((b.appointment_at AT TIME ZONE 'Asia/Bangkok')::time BETWEEN split_part($1,'-',1)::time AND split_part($1,'-',2)::time)
-    OR EXISTS(SELECT 1 FROM patient_transfer.schedules s WHERE s.booking_id=b.id AND s.released_at IS NULL AND (s.committed OR b.status='SCHEDULED')
-      AND ((s.departure_at AT TIME ZONE 'Asia/Bangkok')::time<split_part($1,'-',1)::time OR (s.ready_at AT TIME ZONE 'Asia/Bangkok')::time>split_part($1,'-',2)::time)))`
+    NOT ((b.appointment_at AT TIME ZONE 'Asia/Bangkok')::time BETWEEN split_part($1,'-',1)::time AND split_part($1,'-',2)::time)`
     :'b.depot_location_snapshot=$1::uuid'
   const {rows}=await client.query(`SELECT b.id FROM patient_transfer.bookings b WHERE ${condition} AND b.started_at IS NULL
     AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED') ORDER BY b.id FOR UPDATE`,[id])

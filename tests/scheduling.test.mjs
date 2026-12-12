@@ -76,14 +76,17 @@ test('48-hour boundary is inclusive and no maximum advance booking applies', () 
   assert.doesNotThrow(() => calculateSchedule(exact, calendar))
 })
 
-test('appointment selection stays inclusive and the full scheduled trip fits service hours', () => {
+test('service hours bound the appointment; the trip may depart before opening and finish after closing', () => {
   assert.equal(isAppointmentClock('06:00:00.000'), true)
   assert.equal(isAppointmentClock('16:00:00.000'), true)
   assert.equal(isAppointmentClock('05:59:59.999'), false)
   assert.equal(isAppointmentClock('16:00:00.001'), false)
-  const early = input('early', '06:00')
-  assert.throws(() => calculateSchedule(early, calendar), { code: 'HOURS' })
-  assert.throws(() => calculateSchedule(input('late', '16:00'), calendar), { code: 'HOURS' })
+  // A 06:00 appointment departs before 06:00 and can still be scheduled.
+  const early = calculateSchedule(input('early', '06:00'), calendar)
+  assert.ok(Date.parse(early.departureAt) < Date.parse(stamp('06:00')))
+  // A 16:00 appointment is ready after 16:00 and can still be scheduled.
+  assert.ok(Date.parse(calculateSchedule(input('late', '16:00'), calendar).readyAt) > Date.parse(stamp('16:00')))
+  assert.throws(() => calculateSchedule(input('after', '16:01'), calendar), { code: 'HOURS' })
   assert.equal(calculateSchedule(input('last', '15:50'), calendar).readyAt, new Date(stamp('16:00')).toISOString())
   const utc = input(); utc.request.appointmentAt = '2026-11-12T02:00:00Z'
   assert.deepEqual(calculateSchedule(utc, calendar), calculateSchedule(input(), calendar))
@@ -286,9 +289,10 @@ test('FR-053: administrator-set service hours replace the 06:00-16:00 default', 
   // Appointment 17:00: ready 17:10 fits 07:00-18:00 but not the default 16:00 close.
   assert.throws(() => calculateSchedule(input('late', '17:00'), calendar), { code: 'HOURS' })
   assert.equal(calculateSchedule(input('late', '17:00'), extended).readyAt, '2026-11-12T10:10:00.000Z')
-  // Appointment 07:30: departure 06:20 fits the default but not a 07:00 opening.
-  assert.ok(calculateSchedule(input('early', '07:30'), calendar))
-  assert.throws(() => calculateSchedule(input('early', '07:30'), extended), { code: 'HOURS' })
+  // Appointment 07:30 departs before a 07:00 opening and is allowed; 06:30 is before opening.
+  assert.ok(calculateSchedule(input('early', '07:30'), extended))
+  assert.ok(calculateSchedule(input('early', '06:30'), calendar))
+  assert.throws(() => calculateSchedule(input('early', '06:30'), extended), { code: 'HOURS' })
   assert.equal(isAppointmentClock('17:30', { opensAt: '07:00', closesAt: '18:00' }), true)
   assert.equal(isAppointmentClock('06:30', { opensAt: '07:00', closesAt: '18:00' }), false)
   assert.equal(isAppointmentClock('17:30'), false)

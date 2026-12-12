@@ -497,27 +497,27 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await request('/admin/service-hours','officer',body('09:00','18:00',settings.revision),403)
       for(const [opensAt,closesAt] of [['10:00','11:00'],['7:00','18:00'],['18:00','08:00']]) await request('/admin/service-hours','admin',body(opensAt,closesAt,settings.revision),400)
       await request('/admin/service-hours','admin',body('09:00','18:00',settings.revision-1),409)
-      // A new assigned trip on the second vehicle/driver; departure is before 09:00.
+      // A new assigned trip on the second vehicle/driver; its 09:00 appointment is before the new 09:30 opening.
       const second=booking=>({...scheduleBody(booking),vehicleId:ids.vehicle2,driverId:ids.roster2})
       let trip=await command(await intake('24'),'APPROVE')
       trip=await request(`/bookings/${trip.id}/schedule`,'officer',second(trip))
       trip=await request(`/bookings/${trip.id}/assignment`,'officer',second(trip))
       const {rows:[planned]}=await pool.query(`SELECT to_char(departure_at AT TIME ZONE 'Asia/Bangkok','HH24:MI') AS departure
         FROM patient_transfer.schedules WHERE booking_id=$1 AND committed AND released_at IS NULL`,[trip.id])
-      assert.ok(planned.departure<'09:00',planned.departure)
+      assert.ok(planned.departure<'09:00',planned.departure) // departing before opening alone is allowed
       try {
-      const saved=await request('/admin/service-hours','admin',body('09:00','18:00',settings.revision))
+      const saved=await request('/admin/service-hours','admin',body('09:30','18:00',settings.revision))
       assert.ok(saved.affectedCount>=1)
       const flagged=await request('/bookings/'+trip.id,'officer')
       assert.equal(flagged.status,'ASSIGNED');assert.equal(flagged.scheduleReviewRequired,true)
       const config=await (await globalThis.fetch(`${base}/api/config`)).json()
-      assert.deepEqual([config.opensAt,config.closesAt],['09:00','18:00'])
+      assert.deepEqual([config.opensAt,config.closesAt],['09:30','18:00'])
       const audit=(await request('/admin/audit','admin')).events.find(event=>event.action==='UPDATE_SERVICE_HOURS')
-      assert.deepEqual([audit.before.opensAt,audit.after.opensAt],['06:00','09:00'])
+      assert.deepEqual([audit.before.opensAt,audit.after.opensAt],['06:00','09:30'])
       // Booking intake follows the configured hours: 17:00 is now allowed, 08:00 is not.
       await intake('23',{appointmentAt:stamp('23','17:00')})
       const early=await intake('23',{appointmentAt:stamp('23','08:00')},422)
-      assert.deepEqual([early.details.code,early.details.opensAt],['BOOKING_OUTSIDE_HOURS','09:00'])
+      assert.deepEqual([early.details.code,early.details.opensAt],['BOOKING_OUTSIDE_HOURS','09:30'])
       // The database refuses to (re)commit a schedule outside the configured hours.
       const client=await pool.connect()
       try {
