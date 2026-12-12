@@ -19,8 +19,14 @@ const verifiedLineEndings = new Map([
   ['020_appointment_selection_hours', ['378f98403779f5ab141c580454eee2e814a569ca5aac86cca2fb2075e80419f0', 'b677cce61b7dbee482fd53f0b97743bd631fc8a3e78681fe66de9e6e5a413245']],
 ])
 
+const crlf = sql => lf(sql).replace(/\n/g, '\r\n')
+
+// The same SQL checked out with Unix (LF) or Windows (CRLF) line endings is the
+// same migration: a ledger written from either checkout matches either source.
+// Any other change to an applied migration is still refused.
 function checksumMatches(file, appliedChecksum) {
   if (file.checksum === appliedChecksum) return true
+  if (checksum(lf(file.up), lf(file.down)) === appliedChecksum || checksum(crlf(file.up), crlf(file.down)) === appliedChecksum) return true
   const verified = verifiedLineEndings.get(file.id)
   return verified?.[1] === appliedChecksum && verified[0] === checksum(lf(file.up), lf(file.down))
 }

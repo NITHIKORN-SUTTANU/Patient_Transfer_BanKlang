@@ -118,6 +118,25 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
         await client.query('ROLLBACK')
       }
     })
+    await t.test('migration history accepts the same SQL with LF or CRLF line endings and rejects changed SQL', async () => {
+      const { createHash } = await import('node:crypto')
+      const id = '021_srs_turnaround'
+      const read = suffix => readFile(new URL(`../database/migrations/${id}.${suffix}.sql`, import.meta.url), 'utf8')
+      const lf = sql => sql.replace(/\r\n/g, '\n'), crlf = sql => lf(sql).replace(/\n/g, '\r\n')
+      const digest = (up, down) => createHash('sha256').update(`${up}\0${down}`).digest('hex')
+      const [up, down] = [await read('up'), await read('down')]
+      await client.query('BEGIN')
+      try {
+        for (const applied of [digest(lf(up), lf(down)), digest(crlf(up), crlf(down))]) {
+          await client.query('UPDATE public.patient_transfer_migrations SET checksum=$2 WHERE id=$1', [id, applied])
+          assert.deepEqual((await migrate(client, 'status')).find(row => row.id === id), { id, applied: true })
+        }
+        await client.query('UPDATE public.patient_transfer_migrations SET checksum=$2 WHERE id=$1', [id, digest(`${lf(up)}\n-- edited`, lf(down))])
+        await assert.rejects(migrate(client, 'status'), /Migration history\/source mismatch: 021/)
+      } finally {
+        await client.query('ROLLBACK')
+      }
+    })
     const seed = await readFile(new URL('../database/seeds/development.sql', import.meta.url), 'utf8')
     for (let i = 0; i < 2; i++) {
       await client.query('BEGIN'); await client.query(seed); await client.query('COMMIT')
