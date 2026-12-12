@@ -6,7 +6,8 @@ import { authorizeBooking, bookingRow, createBooking, previewConfiguration, sche
 import { applyCommand } from './commands.mjs'
 import { requireHandoverTurnaround } from './readiness.mjs'
 import { osrmRouting } from './routing.mjs'
-import { lineIdentityVerifier } from './line.mjs'
+import { lineIdentityVerifier, linePushSender } from './line.mjs'
+import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminSummary, saveAccount } from './admin.mjs'
@@ -57,7 +58,7 @@ function publicBooking(row,user) {
   const result={id:row.id,reference:row.reference,status:row.status,revision:Number(row.revision),executionVersion:row.execution_version,
     patientName:row.patient_name,hospitalId:leg?.hospital_id??row.hospital_id,appointmentAt:row.appointment_at,startedAt:row.started_at,originName:row.origin_name,vehicleName:row.vehicle_name,
     hospitalName:leg?.hospital_name??row.hospital_name_snapshot,hospitalLocationId:leg?.hospital_location_id??row.hospital_location_snapshot,depotLocationId:row.depot_location_snapshot,
-    destinationRevision:leg?{version:leg.version,arrivalAt:leg.arrival_at,readyAt:leg.ready_at,latenessSeconds:leg.lateness_seconds,appointmentLatenessSeconds:leg.appointment_lateness_seconds,originalHospitalName:row.hospital_name_snapshot,originalArrivalAt:row.original_arrival_at,recordedAt:leg.recorded_at}:null,
+    destinationRevision:leg?{version:leg.version,arrivalAt:leg.arrival_at,readyAt:leg.ready_at,latenessSeconds:leg.lateness_seconds,appointmentLatenessSeconds:leg.appointment_lateness_seconds,originalHospitalName:row.hospital_name_snapshot,originalArrivalAt:leg.original_arrival_at,recordedAt:leg.recorded_at}:null,
     vehicleId:row.vehicle_id,driverId:row.driver_id,incidentOpen:row.incident_open,resourceHold:user.role==='driver'?row.current_resource_hold:row.resource_hold,cancellationLocked:row.cancellation_locked,scheduleReviewRequired:row.schedule_review_required,
     schedule:row.schedule_id?{departureAt:row.departure_at,pickupAt:row.pickup_at,arrivalAt:row.arrival_at,readyAt:row.ready_at,pickupWaitingMinutes:row.pickup_waiting_seconds/60,originLocationId:row.origin_location_id,originKind:row.origin_kind,...(user.role==='dispatcher'?{previousBookingId:row.previous_booking_id}:{})}:null}
   if(['citizen','driver','dispatcher'].includes(user.role)) Object.assign(result,{contactPhone:row.contact_phone,pickupAddress:row.pickup_address,
@@ -70,6 +71,10 @@ function publicBooking(row,user) {
 export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRouting(process.env.OSRM_URL),noticeVersion=process.env.PRIVACY_NOTICE_VERSION??'development-v1',allowedOrigin=process.env.FRONTEND_ORIGIN,onError=()=>{},
   verifyLine=lineIdentityVerifier(process.env.LINE_LOGIN_CHANNEL_ID),liffId=process.env.LINE_LIFF_ID??'',noticeText=process.env.PRIVACY_NOTICE_TEXT??'',contactPhone=process.env.MUNICIPAL_CONTACT_PHONE??'',municipality=municipalityProfile()}={}) {
   const attempts=new Map()
+  const lineSender=process.env.ALLOW_LINE_DELIVERY==='true'&&process.env.LINE_CHANNEL_ACCESS_TOKEN?linePushSender(process.env.LINE_CHANNEL_ACCESS_TOKEN):null
+  const triggerDelivery=()=>{
+    if(lineSender) deliverNotifications(pool,lineSender,{clock}).catch(onError)
+  }
   const server=http.createServer(async(request,response)=>{
     const now=clock()
     response.setHeader('Content-Type','application/json; charset=utf-8')
@@ -255,6 +260,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
             match[2]==='modification'?'modify':match[2]==='assignment'?'assign':'schedule',route,now)
           return publicBooking(updated,user)
         })
+        triggerDelivery()
         send(['/api/bookings','/api/consents','/api/profiles','/api/admin/accounts'].includes(path)||/^\/api\/admin\/resources\/(vehicles|drivers)(?:\/[^/]+\/windows)?$/.test(path)?201:200,result);return
       }
       const reviewMatch=path.match(/^\/api\/bookings\/([^/]+)\/review$/)
