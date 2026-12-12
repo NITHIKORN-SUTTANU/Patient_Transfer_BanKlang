@@ -11,7 +11,7 @@ function estimateDrivingMinutes(from, to) {
   const straightKm = 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
   const roadKm = straightKm * 1.35
   const minutes = Math.max(3, Math.ceil((roadKm / 40) * 60))
-  return { minutes, source: 'OSRM' }
+  return { minutes, source: 'ESTIMATE' }
 }
 
 export function osrmRouting(baseUrl,{minimumIntervalMs=Number(process.env.OSRM_MIN_INTERVAL_MS??0),fetcher=globalThis.fetch,userAgent=process.env.OSRM_USER_AGENT??'PatientTransfer/0.1'}={}) {
@@ -31,11 +31,11 @@ export function osrmRouting(baseUrl,{minimumIntervalMs=Number(process.env.OSRM_M
       const result = await response.json()
       const duration = result.routes?.[0]?.duration
       if (!response.ok || result.code !== 'Ok' || !Number.isFinite(duration) || duration < 0) {
-        throw new Error(`No verified route (HTTP ${response.status}): ${JSON.stringify(result)}`)
+        throw new Error(`No verified route (HTTP ${response.status}, code ${String(result?.code).slice(0, 40)})`)
       }
       return { minutes: Math.ceil(duration * 1000) / 60000, source: 'OSRM' }
     } catch (error) {
-      console.error('[OSRM ERROR]', url.href, error)
+      console.error('[OSRM ERROR]', error?.name ?? 'Error', error?.message?.slice(0, 200) ?? '')
       if (
         allowFallback &&
         Number.isFinite(from?.latitude) &&
