@@ -15,9 +15,14 @@ export function osrmRouting(baseUrl,{minimumIntervalMs=Number(process.env.OSRM_M
       const response = await fetcher(url, { headers:{'User-Agent':userAgent},signal: AbortSignal.timeout(8000) })
       const result = await response.json()
       const duration = result.routes?.[0]?.duration
-      if (!response.ok || result.code !== 'Ok' || !Number.isFinite(duration) || duration < 0) throw new Error('No verified route')
+      if (!response.ok || result.code !== 'Ok' || !Number.isFinite(duration) || duration < 0) {
+        throw new Error(`No verified route (HTTP ${response.status}): ${JSON.stringify(result)}`)
+      }
       return { minutes: Math.ceil(duration * 1000) / 60000, source: 'OSRM' }
-    } catch { throw new ApiError(503, 'Routing unavailable; existing request and assignment retained') }
+    } catch (error) {
+      console.error('[OSRM ERROR]', url.href, error)
+      throw new ApiError(503, 'Routing unavailable; existing request and assignment retained')
+    }
   }
   return async(from,to)=>{
     if(!minimumIntervalMs)return request(from,to)
