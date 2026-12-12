@@ -136,7 +136,7 @@ export function calculateSchedule(input: ScheduleInput, calendar: ServiceCalenda
   requireSchedule(!calendar.closureDates.some(day => day >= departureDay && day <= appointmentDay), 'CLOSED', 'Trip falls on a configured closure date')
   if (input.historicalTurnaroundMinutes === undefined) {
     const clock = (value: number) => iso(value + 7 * 60 * MINUTE).slice(11, 23)
-    requireSchedule(departureDay === localDay(ready) && clock(departure) >= `${calendar.opensAt}:00.000` && clock(ready) <= `${calendar.closesAt}:00.000`, 'HOURS', `The full trip including turnaround must fit ${calendar.opensAt}–${calendar.closesAt}`)
+    requireSchedule(departureDay === localDay(ready) && clock(appointment) >= `${calendar.opensAt}:00.000` && clock(ready) <= `${calendar.closesAt}:00.000`, 'HOURS', `The full trip including turnaround must fit ${calendar.opensAt}–${calendar.closesAt}`)
   }
   return { tripId: request.tripId, hospitalId: request.hospitalId, vehicleId: input.vehicleId, driverId: input.driverId,
     origin: { ...origin }, departureAt, pickupAt: iso(pickup), arrivalAt: iso(arrival), readyAt, pickupWaitingMinutes: waiting }
