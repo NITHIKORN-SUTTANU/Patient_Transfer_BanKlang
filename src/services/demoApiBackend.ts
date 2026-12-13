@@ -1338,6 +1338,26 @@ export async function handleDemoApiRequest<T>(
     const resourceId = parts[4] ? decodeURIComponent(parts[4]) : null
     const sub = parts[5]
 
+    if (sub === 'windows' && parts[6] === 'daily' && resourceId) {
+      const fromDate = String(body?.fromDate ?? ''), toDate = String(body?.toDate ?? '')
+      const startTime = String(body?.startTime ?? ''), endTime = String(body?.endTime ?? '')
+      const days = (Date.parse(toDate) - Date.parse(fromDate)) / 86400000 + 1
+      if (!(days >= 1 && days <= 366) || !(endTime > startTime)) throw new ApiError(400)
+      let created = 0
+      for (let index = 0; index < days; index++) {
+        const day = new Date(Date.parse(fromDate) + index * 86400000).toISOString().slice(0, 10)
+        const startsAt = `${day}T${startTime}:00+07:00`, endsAt = `${day}T${endTime}:00+07:00`
+        const covered = db.windows.some(w => (kind === 'vehicles' ? w.vehicleId : w.driverId) === resourceId && Date.parse(w.startsAt) <= Date.parse(startsAt) && Date.parse(w.endsAt) >= Date.parse(endsAt))
+        if (covered) continue
+        db.windows.push({ id: `win-demo-${db.seq++}`, vehicleId: kind === 'vehicles' ? resourceId : null, driverId: kind === 'drivers' ? resourceId : null, startsAt, endsAt, revision: 1 })
+        created++
+      }
+      const after = { fromDate, toDate, startTime, endTime, created, skipped: days - created }
+      recordAudit(db, { action: 'CREATE_DAILY_AVAILABILITY', entityType: kind, entityId: resourceId, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), after })
+      saveDb(db)
+      return after as T
+    }
+
     if (sub === 'windows' && resourceId) {
       const win: AvailabilityWindow = {
         id: `win-demo-${db.seq++}`,

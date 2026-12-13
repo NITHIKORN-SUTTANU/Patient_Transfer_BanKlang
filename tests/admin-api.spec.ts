@@ -187,6 +187,39 @@ test('availability editor uses Bangkok time and retains a required window after 
   expect(fixture.windows[0].retiredAt).toBeTruthy()
 })
 
+test('daily working hours create one window per day for a date range (FR-055)', async ({ page }) => {
+  await resources(page)
+  const daily: Record<string, unknown>[] = []
+  await page.route('**/api/admin/resources/drivers/driver/windows/daily', route => {
+    const body = route.request().postDataJSON(); daily.push(body)
+    return route.fulfill({ status: 201, json: { driverId: 'driver', ...body, created: 31, skipped: 0, resourceRevision: 5 } })
+  })
+  await enterAdmin(page, '/admin/drivers')
+  await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveValue('daily')
+  await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveCount(0)
+  await dialog.getByLabel('ตั้งแต่วันที่', { exact: true }).fill('2030-02-01')
+  await dialog.getByLabel('ถึงวันที่', { exact: true }).fill('2030-03-03')
+  await dialog.getByLabel('เวลาเริ่มงาน (เวลาไทย)', { exact: true }).fill('18:00')
+  await dialog.getByLabel('เวลาเลิกงาน (เวลาไทย)', { exact: true }).fill('04:30')
+  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เวลาทำงานประจำวัน')
+  await dialog.getByRole('button', { name: 'บันทึกช่วงเวลา', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('เวลาเลิกงานต้องหลังเวลาเริ่มงาน')
+  expect(daily).toHaveLength(0)
+  await dialog.getByLabel('เวลาเริ่มงาน (เวลาไทย)', { exact: true }).fill('04:30')
+  await dialog.getByLabel('เวลาเลิกงาน (เวลาไทย)', { exact: true }).fill('18:00')
+  await dialog.getByRole('button', { name: 'บันทึกช่วงเวลา', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(daily).toEqual([{ expectedResourceRevision: 4, fromDate: '2030-02-01', toDate: '2030-03-03', startTime: '04:30', endTime: '18:00', reason: 'เวลาทำงานประจำวัน' }])
+  // Choosing a saved window switches back to editing that single window.
+  await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
+  await dialog.getByRole('combobox', { name: 'ช่วงเวลาที่บันทึกไว้', exact: true }).selectOption('window')
+  await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveCount(0)
+  await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveValue('2030-01-15T06:00')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test('anonymous and dispatcher sessions cannot enter admin screens or fetch admin data', async ({ page }) => {
   const fixture = await setup(page)
   await mockDispatcherLogin(page, 'dispatcher')

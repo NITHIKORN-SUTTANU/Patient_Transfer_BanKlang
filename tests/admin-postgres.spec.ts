@@ -77,6 +77,7 @@ test('original admin screens manage resources, windows and driver revocation thr
     const driver = (await api.pool.query('SELECT id FROM patient_transfer.drivers WHERE user_id=$1', [account.id])).rows[0]
     await driverRow.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
     dialog = page.getByRole('dialog')
+    await dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true }).selectOption('single')
     await dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true }).fill('2030-01-15T06:00')
     await dialog.getByLabel('สิ้นสุดช่วงเวลา (เวลาไทย)', { exact: true }).fill('2030-01-15T16:00')
     await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('กำหนดช่วงเวลาทดสอบ')
@@ -98,6 +99,19 @@ test('original admin screens manage resources, windows and driver revocation thr
     await dialog.getByRole('button', { name: 'ปิดช่วงเวลานี้', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     expect((await api.pool.query('SELECT retired_at FROM patient_transfer.availability_windows WHERE id=$1', [window.id])).rows[0].retired_at).not.toBeNull()
+    // FR-055: daily working hours through the original dialog create one Bangkok-day window per day.
+    await driverRow.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
+    dialog = page.getByRole('dialog')
+    await dialog.getByLabel('ตั้งแต่วันที่', { exact: true }).fill('2030-02-01')
+    await dialog.getByLabel('ถึงวันที่', { exact: true }).fill('2030-02-03')
+    await dialog.getByLabel('เวลาเริ่มงาน (เวลาไทย)', { exact: true }).fill('04:30')
+    await dialog.getByLabel('เวลาเลิกงาน (เวลาไทย)', { exact: true }).fill('18:00')
+    await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เวลาทำงานประจำวัน')
+    await dialog.getByRole('button', { name: 'บันทึกช่วงเวลา', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    const daily = (await api.pool.query("SELECT starts_at,ends_at FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL AND starts_at>='2030-01-31' ORDER BY starts_at", [driver.id])).rows
+    expect(daily.map(row => [row.starts_at.toISOString(), row.ends_at.toISOString()])).toEqual([
+      ['2030-01-31T21:30:00.000Z', '2030-02-01T11:00:00.000Z'], ['2030-02-01T21:30:00.000Z', '2030-02-02T11:00:00.000Z'], ['2030-02-02T21:30:00.000Z', '2030-02-03T11:00:00.000Z']])
     await driverRow.getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByRole('combobox', { name: 'สถานะคนขับ', exact: true }).selectOption('false')

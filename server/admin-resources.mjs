@@ -91,6 +91,40 @@ export async function listWindows(client,user) {
   const {rows}=await client.query('SELECT * FROM patient_transfer.availability_windows WHERE retired_at IS NULL ORDER BY starts_at,id')
   return {windows:rows.map(windowSnapshot)}
 }
+// FR-055: daily working hours for a date range become one ordinary window per Bangkok day,
+// so scheduling, shift access and the database guards stay unchanged. Days already fully
+// covered by an active window are skipped; single days can later be edited or closed.
+const DAY_MS=86400000,MAX_DAILY_DAYS=366
+function bangkokDate(value,label) {
+  check(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(`${value}T00:00:00Z`))&&new Date(`${value}T00:00:00Z`).toISOString().slice(0,10)===value,400,`Invalid ${label}`)
+  return value
+}
+function clockTime(value,label) {
+  check(typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value),400,`Invalid ${label}`)
+  return value
+}
+export async function saveDailyWindows(client,user,body,now,{kind,resourceId}) {
+  check(user.role==='admin',403,'Administrator authority required')
+  fields(body,['expectedResourceRevision','fromDate','toDate','startTime','endTime','reason'],['expectedResourceRevision','fromDate','toDate','startTime','endTime','reason'])
+  const reason=text(body.reason,'reason',1000)
+  const fromDate=bangkokDate(body.fromDate,'start date'),toDate=bangkokDate(body.toDate,'end date')
+  const startTime=clockTime(body.startTime,'start time'),endTime=clockTime(body.endTime,'end time')
+  check(endTime>startTime,400,'Daily end must follow start',{code:'DAILY_TIME_ORDER'})
+  const days=(Date.parse(`${toDate}T00:00:00Z`)-Date.parse(`${fromDate}T00:00:00Z`))/DAY_MS+1
+  check(days>=1&&days<=MAX_DAILY_DAYS,400,'Daily range must cover 1 to 366 days',{code:'DAILY_RANGE'})
+  const key=kindKey(kind),resource=await resourceRow(client,kind,resourceId,true)
+  check(Number.isSafeInteger(body.expectedResourceRevision)&&body.expectedResourceRevision===Number(resource.revision),409,'Resource changed; reload revision')
+  const {rows:created}=await client.query(`INSERT INTO patient_transfer.availability_windows(${key},starts_at,ends_at)
+    SELECT $1,(day::date+$4::time) AT TIME ZONE 'Asia/Bangkok',(day::date+$5::time) AT TIME ZONE 'Asia/Bangkok'
+    FROM generate_series($2::date,$3::date,interval '1 day') AS day
+    WHERE NOT EXISTS(SELECT 1 FROM patient_transfer.availability_windows w WHERE w.${key}=$1 AND w.retired_at IS NULL
+      AND w.starts_at<=(day::date+$4::time) AT TIME ZONE 'Asia/Bangkok' AND w.ends_at>=(day::date+$5::time) AT TIME ZONE 'Asia/Bangkok')
+    ORDER BY day RETURNING id`,[resourceId,fromDate,toDate,startTime,endTime])
+  const after={[kind==='vehicles'?'vehicleId':'driverId']:resourceId,fromDate,toDate,startTime,endTime,created:created.length,skipped:days-created.length}
+  await audit(client,user,'CREATE_DAILY_AVAILABILITY',kind,resourceId,null,after,reason,now)
+  const current=await resourceRow(client,kind,resourceId)
+  return {...after,resourceRevision:Number(current.revision)}
+}
 export async function saveWindow(client,user,body,now,{kind,resourceId,id,retire=false}) {
   check(user.role==='admin',403,'Administrator authority required')
   fields(body,['expectedResourceRevision','expectedRevision','startsAt','endsAt','reason'],['expectedResourceRevision','reason',...(id?['expectedRevision']:[]),...(!retire?['startsAt','endsAt']:[])])

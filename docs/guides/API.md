@@ -103,6 +103,7 @@ The original driver screens now use this API through verified roster identity. D
 | `POST /api/admin/resources/:kind/:id` | Admin | Revision-checked vehicle/driver metadata and activation changes; kind is `vehicles` or `drivers` |
 | `GET /api/admin/availability` | Admin | Active working windows, without patient/booking fields |
 | `POST /api/admin/resources/:kind/:id/windows` | Admin | Create a working window using the current resource revision |
+| `POST /api/admin/resources/:kind/:id/windows/daily` | Admin | FR-055 daily working hours: `fromDate`, `toDate` (YYYY-MM-DD, at most 366 days), `startTime`, `endTime` (HH:MM Bangkok, same day), `reason`, `expectedResourceRevision`; creates one window per day, skips covered days, returns `created`/`skipped` and the new `resourceRevision`; 400 `DAILY_RANGE`/`DAILY_TIME_ORDER` |
 | `POST /api/admin/availability/:id` | Admin | Revision-checked change preserving coverage of unfinished assignments |
 | `POST /api/admin/availability/:id/retire` | Admin | Retire a window while retaining its row/history and required assignment coverage |
 | `GET /api/driver/history` | Driver | Own terminal references/statuses/dates without patient contact/location data |

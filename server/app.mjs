@@ -11,7 +11,7 @@ import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminSummary, saveAccount } from './admin.mjs'
-import { listWindows, saveResource, saveWindow } from './admin-resources.mjs'
+import { listWindows, saveDailyWindows, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
 import { notificationFailures,reviewNotification } from './notification-review.mjs'
@@ -210,6 +210,8 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(masterMatch) return saveResource(client,user,masterMatch[1],body,now,masterMatch[2])
           const newWindow=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/windows$/)
           if(newWindow) return saveWindow(client,user,body,now,{kind:newWindow[1],resourceId:newWindow[2]})
+          const dailyWindows=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/windows\/daily$/)
+          if(dailyWindows) return saveDailyWindows(client,user,body,now,{kind:dailyWindows[1],resourceId:dailyWindows[2]})
           const windowMatch=path.match(/^\/api\/admin\/availability\/([^/]+)(\/retire)?$/)
           if(windowMatch) return saveWindow(client,user,body,now,{id:windowMatch[1],retire:!!windowMatch[2]})
           const resourceMatch=path.match(/^\/api\/resources\/(vehicles|drivers)\/([^/]+)\/readiness$/)
@@ -261,7 +263,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           return publicBooking(updated,user)
         })
         triggerDelivery()
-        send(['/api/bookings','/api/consents','/api/profiles','/api/admin/accounts'].includes(path)||/^\/api\/admin\/resources\/(vehicles|drivers)(?:\/[^/]+\/windows)?$/.test(path)?201:200,result);return
+        send(['/api/bookings','/api/consents','/api/profiles','/api/admin/accounts'].includes(path)||/^\/api\/admin\/resources\/(vehicles|drivers)(?:\/[^/]+\/windows(?:\/daily)?)?$/.test(path)?201:200,result);return
       }
       const reviewMatch=path.match(/^\/api\/bookings\/([^/]+)\/review$/)
       if(request.method==='GET'&&reviewMatch){

@@ -277,6 +277,24 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal((await request('/auth/me','relinked')).driverId,roster.id)
       const {rows:[holdCount]}=await pool.query('SELECT count(*)::int AS count FROM patient_transfer.resource_holds WHERE vehicle_id=$1',[resource.id])
       assert.equal(holdCount.count,0)
+      // FR-055: daily working hours become one Bangkok-day window each; covered days are skipped.
+      const daily={expectedResourceRevision:roster.revision,fromDate:'2031-03-01',toDate:'2031-03-05',startTime:'04:30',endTime:'18:00',reason:'Synthetic daily hours'}
+      await request(`/admin/resources/drivers/${roster.id}/windows/daily`,'officer',daily,403)
+      for(const bad of [{toDate:'2031-02-28'},{endTime:'04:30'},{toDate:'2032-03-02'},{fromDate:'2031-02-30'},{startTime:'4:30'}])
+        await request(`/admin/resources/drivers/${roster.id}/windows/daily`,'admin',{...daily,...bad},400)
+      await request(`/admin/resources/drivers/${roster.id}/windows/daily`,'admin',{...daily,extra:true},400)
+      await request(`/admin/resources/drivers/${roster.id}/windows/daily`,'admin',{...daily,expectedResourceRevision:roster.revision-1},409)
+      const single=await request(`/admin/resources/drivers/${roster.id}/windows`,'admin',{expectedResourceRevision:roster.revision,startsAt:'2031-03-03T00:00:00+07:00',endsAt:'2031-03-03T23:59:00+07:00',reason:'Synthetic covering window'},201)
+      const result=await request(`/admin/resources/drivers/${roster.id}/windows/daily`,'admin',{...daily,expectedResourceRevision:single.resourceRevision},201)
+      assert.deepEqual({created:result.created,skipped:result.skipped},{created:4,skipped:1})
+      const {rows:dailyRows}=await pool.query(`SELECT starts_at,ends_at FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL AND id<>$2 AND starts_at>='2031-01-01' ORDER BY starts_at`,[roster.id,single.id])
+      assert.deepEqual(dailyRows.map(row=>[row.starts_at.toISOString(),row.ends_at.toISOString()]),[
+        ['2031-02-28T21:30:00.000Z','2031-03-01T11:00:00.000Z'],['2031-03-01T21:30:00.000Z','2031-03-02T11:00:00.000Z'],
+        ['2031-03-03T21:30:00.000Z','2031-03-04T11:00:00.000Z'],['2031-03-04T21:30:00.000Z','2031-03-05T11:00:00.000Z']])
+      const {rows:[dailyAudit]}=await pool.query(`SELECT entity_id,reason,after_data FROM patient_transfer.audit_logs WHERE action='CREATE_DAILY_AVAILABILITY'`)
+      assert.equal(dailyAudit.entity_id,roster.id);assert.equal(dailyAudit.reason,'Synthetic daily hours');assert.equal(dailyAudit.after_data.created,4)
+      const again=await request(`/admin/resources/drivers/${roster.id}/windows/daily`,'admin',{...daily,expectedResourceRevision:result.resourceRevision},201)
+      assert.deepEqual({created:again.created,skipped:again.skipped},{created:0,skipped:5})
     })
     await t.test('staff login, hashed sessions, scoped access, unknown-field rejection',async()=>{
       await request('/auth/me',null,undefined,401)
