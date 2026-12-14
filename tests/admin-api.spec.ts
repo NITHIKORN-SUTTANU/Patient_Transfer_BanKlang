@@ -172,7 +172,7 @@ test('availability editor uses Bangkok time and retains a required window after 
   await enterAdmin(page, '/admin/drivers')
   await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox', { name: 'ช่วงเวลาที่บันทึกไว้', exact: true }).selectOption('window')
+  await dialog.getByRole('combobox', { name: 'แก้ไขหรือปิดรายวัน (เช่น วันลา)', exact: true }).selectOption('window')
   await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveValue('2030-01-15T06:00')
   await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ขอปรับช่วงเวลา')
   fixture.controls.failWrite = true
@@ -199,7 +199,7 @@ test('standing daily working hours are set and cleared without dates (FR-055)', 
   await enterAdmin(page, '/admin/drivers')
   await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveValue('daily')
+  await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveCount(0)
   await expect(dialog.getByText('ยังไม่ได้กำหนดเวลาทำงานประจำวัน', { exact: true })).toBeVisible()
   await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveCount(0)
   await expect(dialog.getByLabel('ตั้งแต่วันที่', { exact: true })).toHaveCount(0)
@@ -225,7 +225,7 @@ test('standing daily working hours are set and cleared without dates (FR-055)', 
   expect(daily[1]).toEqual({ expectedResourceRevision: 5, clear: true, reason: 'ยกเลิกเวลาประจำ' })
   // Choosing a saved window switches back to editing that single window.
   await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
-  await dialog.getByRole('combobox', { name: 'ช่วงเวลาที่บันทึกไว้', exact: true }).selectOption('window')
+  await dialog.getByRole('combobox', { name: 'แก้ไขหรือปิดรายวัน (เช่น วันลา)', exact: true }).selectOption('window')
   await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveCount(0)
   await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveValue('2030-01-15T06:00')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

@@ -14,7 +14,6 @@ export function AdminAvailability({ kind, resource, windows, onClose, onSaved }:
   const [startsAt, setStartsAt] = useState('')
   const [endsAt, setEndsAt] = useState('')
   const [openedAt] = useState(() => Date.now())
-  const [daily, setDaily] = useState(kind === 'drivers')
   const [startTime, setStartTime] = useState(resource.dailyStartTime ?? '')
   const [endTime, setEndTime] = useState(resource.dailyEndTime ?? '')
   const [reason, setReason] = useState('')
@@ -23,7 +22,8 @@ export function AdminAvailability({ kind, resource, windows, onClose, onSaved }:
   const pending = useRef(false)
   // Past windows stay on record but are not offered for editing, so daily windows do not flood the list.
   const own = windows.filter(window => (kind === 'vehicles' ? window.vehicleId === resource.id : window.driverId === resource.id) && Date.parse(window.endsAt) > openedAt)
-  const dailyMode = daily && !selected && kind === 'drivers'
+  // FR-055: drivers only have standing daily hours; a saved day can still be edited or closed (leave).
+  const dailyMode = !selected
   const standing = resource.dailyStartTime && resource.dailyEndTime ? `${resource.dailyStartTime}–${resource.dailyEndTime} น.` : ''
   // retire: close the selected window; in daily mode it clears the standing daily hours.
   async function write(retire = false) {
@@ -48,8 +48,7 @@ export function AdminAvailability({ kind, resource, windows, onClose, onSaved }:
     <p>{resource.name}</p><p className="admin-muted">เวลาไทย ช่วงเวลาต้องครอบคลุมการเดินทางจนพร้อมใช้งานครั้งถัดไป การปิดช่วงเวลาจะเก็บประวัติไว้</p>
     <form className="admin-form" onSubmit={submit} aria-busy={busy}>
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <AdminField label="ช่วงเวลาที่บันทึกไว้"><select value={selected?.id ?? ''} onChange={event => { const window = own.find(window => window.id === event.target.value) ?? null; setSelected(window); setStartsAt(window ? thaiInput(window.startsAt) : ''); setEndsAt(window ? thaiInput(window.endsAt) : ''); setError('') }}><option value="">เพิ่มช่วงเวลาใหม่</option>{own.map(window => <option key={window.id} value={window.id}>{thaiInput(window.startsAt).replace('T', ' ')} – {thaiInput(window.endsAt).replace('T', ' ')}</option>)}</select></AdminField>
-        {!selected && kind === 'drivers' && <AdminField label="รูปแบบช่วงเวลา"><select value={daily ? 'daily' : 'single'} onChange={event => { setDaily(event.target.value === 'daily'); setError('') }}><option value="daily">เวลาทำงานประจำวัน (ทุกวัน)</option><option value="single">ช่วงเวลาเดียว</option></select></AdminField>}
+        <AdminField label="แก้ไขหรือปิดรายวัน (เช่น วันลา)"><select value={selected?.id ?? ''} onChange={event => { const window = own.find(window => window.id === event.target.value) ?? null; setSelected(window); setStartsAt(window ? thaiInput(window.startsAt) : ''); setEndsAt(window ? thaiInput(window.endsAt) : ''); setError('') }}><option value="">เวลาทำงานประจำวัน (ทุกวัน)</option>{own.map(window => <option key={window.id} value={window.id}>{thaiInput(window.startsAt).replace('T', ' ')} – {thaiInput(window.endsAt).replace('T', ' ')}</option>)}</select></AdminField>
         {dailyMode ? <>
           <p className="admin-muted">{standing ? `เวลาทำงานประจำวันปัจจุบัน ${standing}` : 'ยังไม่ได้กำหนดเวลาทำงานประจำวัน'}</p>
           <AdminField label="เวลาเริ่มงาน (เวลาไทย)"><input type="time" required value={startTime} onChange={event => setStartTime(event.target.value)} /></AdminField>
