@@ -6,63 +6,88 @@ import { staffRequest } from '../services/staffSession'
 import { AdminButton, AdminField } from './AdminForms'
 import { BookingModal } from './BookingUI'
 
-const thaiInput = (value: string) => new Date(Date.parse(value) + 7 * 3600000).toISOString().slice(0, 16)
+const thai = (value: string) => new Date(Date.parse(value) + 7 * 3600000).toISOString()
+const thaiDay = (value: string) => thai(value).slice(0, 10)
+const thaiTime = (value: string) => thai(value).slice(11, 16)
+const section = { border: 0, padding: 0, margin: 0, minWidth: 0 }
+const heading = { fontWeight: 700, padding: 0, marginBottom: 8 }
+
+// FR-055: drivers have standing daily hours (top part). A single day can be adjusted,
+// closed for leave or opened again by date (bottom part); there is no free date range.
 export function AdminAvailability({ kind, resource, windows, onClose, onSaved }: {
   kind: 'vehicles' | 'drivers'; resource: AdminResource; windows: AvailabilityWindow[]; onClose: () => void; onSaved: () => void;
 }) {
-  const [selected, setSelected] = useState<AvailabilityWindow | null>(null)
-  const [startsAt, setStartsAt] = useState('')
-  const [endsAt, setEndsAt] = useState('')
   const [openedAt] = useState(() => Date.now())
   const [startTime, setStartTime] = useState(resource.dailyStartTime ?? '')
   const [endTime, setEndTime] = useState(resource.dailyEndTime ?? '')
   const [reason, setReason] = useState('')
-  const [error, setError] = useState('')
+  const [day, setDay] = useState('')
+  const [dayStart, setDayStart] = useState('')
+  const [dayEnd, setDayEnd] = useState('')
+  const [dayReason, setDayReason] = useState('')
+  const [error, setError] = useState<{ part: 'daily' | 'day'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
-  // Past windows stay on record but are not offered for editing, so daily windows do not flood the list.
   const own = windows.filter(window => (kind === 'vehicles' ? window.vehicleId === resource.id : window.driverId === resource.id) && Date.parse(window.endsAt) > openedAt)
-  // FR-055: drivers only have standing daily hours; a saved day can still be edited or closed (leave).
-  const dailyMode = !selected
   const standing = resource.dailyStartTime && resource.dailyEndTime ? `${resource.dailyStartTime}–${resource.dailyEndTime} น.` : ''
-  // retire: close the selected window; in daily mode it clears the standing daily hours.
-  async function write(retire = false) {
+  const today = thaiDay(new Date(openedAt).toISOString())
+  const dayWindow = day ? own.find(window => (window.dailyOn ?? thaiDay(window.startsAt)) === day) ?? null : null
+  function chooseDay(value: string) {
+    setDay(value); setError(null)
+    const window = own.find(window => (window.dailyOn ?? thaiDay(window.startsAt)) === value)
+    setDayStart(window ? thaiTime(window.startsAt) : resource.dailyStartTime ?? '')
+    setDayEnd(window ? thaiTime(window.endsAt) : resource.dailyEndTime ?? '')
+  }
+  async function send(part: 'daily' | 'day', path: string, body: Record<string, unknown>) {
     if (pending.current) return
-    if (!reason.trim()) { setError('กรุณาระบุเหตุผลในการเปลี่ยนแปลง'); return }
-    if (dailyMode && !retire && !(endTime > startTime)) { setError('เวลาเลิกงานต้องหลังเวลาเริ่มงานในวันเดียวกัน'); return }
-    pending.current = true; setBusy(true); setError('')
-    try {
-      if (dailyMode) await staffRequest(`/admin/resources/${kind}/${resource.id}/daily-hours`, {
-        expectedResourceRevision: resource.revision, reason, ...(retire ? { clear: true } : { startTime, endTime }),
-      })
-      else await staffRequest(selected ? `/admin/availability/${selected.id}${retire ? '/retire' : ''}` : `/admin/resources/${kind}/${resource.id}/windows`, {
-        expectedResourceRevision: resource.revision, ...(selected ? { expectedRevision: selected.revision } : {}), reason,
-        ...(!retire ? { startsAt: `${startsAt}:00+07:00`, endsAt: `${endsAt}:00+07:00` } : {}),
-      })
-      onSaved()
-    } catch (error) { setError(adminError(error)) }
+    pending.current = true; setBusy(true); setError(null)
+    try { await staffRequest(path, { expectedResourceRevision: resource.revision, ...body }); onSaved() }
+    catch (error) { setError({ part, text: adminError(error) }) }
     finally { pending.current = false; setBusy(false) }
   }
-  function submit(event: FormEvent) { event.preventDefault(); void write() }
+  function saveDaily(clear = false) {
+    if (!reason.trim()) { setError({ part: 'daily', text: 'กรุณาระบุเหตุผลในการเปลี่ยนแปลง' }); return }
+    if (!clear && !(endTime > startTime)) { setError({ part: 'daily', text: 'เวลาเลิกงานต้องหลังเวลาเริ่มงานในวันเดียวกัน' }); return }
+    void send('daily', `/admin/resources/${kind}/${resource.id}/daily-hours`, { reason, ...(clear ? { clear: true } : { startTime, endTime }) })
+  }
+  function saveDay(close = false) {
+    if (!dayReason.trim()) { setError({ part: 'day', text: 'กรุณาระบุเหตุผลของวันนี้' }); return }
+    if (!close && !(dayEnd > dayStart)) { setError({ part: 'day', text: 'เวลาเลิกงานต้องหลังเวลาเริ่มงานในวันเดียวกัน' }); return }
+    const times = { startsAt: `${day}T${dayStart}:00+07:00`, endsAt: `${day}T${dayEnd}:00+07:00` }
+    if (dayWindow) void send('day', `/admin/availability/${dayWindow.id}${close ? '/retire' : ''}`, { expectedRevision: dayWindow.revision, reason: dayReason, ...(close ? {} : times) })
+    else void send('day', `/admin/resources/${kind}/${resource.id}/windows`, { reason: dayReason, ...times })
+  }
+  const message = (part: 'daily' | 'day') => error?.part === part && <p role="alert" className="admin-error">{error.text}</p>
   return <BookingModal title="ช่วงเวลาปฏิบัติงาน" className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
     <p>{resource.name}</p><p className="admin-muted">เวลาไทย ช่วงเวลาต้องครอบคลุมการเดินทางจนพร้อมใช้งานครั้งถัดไป การปิดช่วงเวลาจะเก็บประวัติไว้</p>
-    <form className="admin-form" onSubmit={submit} aria-busy={busy}>
-      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <AdminField label="แก้ไขหรือปิดรายวัน (เช่น วันลา)"><select value={selected?.id ?? ''} onChange={event => { const window = own.find(window => window.id === event.target.value) ?? null; setSelected(window); setStartsAt(window ? thaiInput(window.startsAt) : ''); setEndsAt(window ? thaiInput(window.endsAt) : ''); setError('') }}><option value="">เวลาทำงานประจำวัน (ทุกวัน)</option>{own.map(window => <option key={window.id} value={window.id}>{thaiInput(window.startsAt).replace('T', ' ')} – {thaiInput(window.endsAt).replace('T', ' ')}</option>)}</select></AdminField>
-        {dailyMode ? <>
-          <p className="admin-muted">{standing ? `เวลาทำงานประจำวันปัจจุบัน ${standing}` : 'ยังไม่ได้กำหนดเวลาทำงานประจำวัน'}</p>
-          <AdminField label="เวลาเริ่มงาน (เวลาไทย)"><input type="time" required value={startTime} onChange={event => setStartTime(event.target.value)} /></AdminField>
-          <AdminField label="เวลาเลิกงาน (เวลาไทย)"><input type="time" required value={endTime} onChange={event => setEndTime(event.target.value)} /></AdminField>
-          <p className="admin-muted">ใช้ทุกวันโดยไม่มีวันสิ้นสุด ระบบสร้างช่วงเวลาของแต่ละวันล่วงหน้าให้เอง การเปลี่ยนเวลามีผลกับวันที่ยังไม่เริ่มงาน หากคนขับหยุดงานวันใด ให้เลือกช่วงเวลาของวันนั้นแล้วกดปิดช่วงเวลานี้</p>
-        </> : <>
-          <AdminField label="เริ่มช่วงเวลา (เวลาไทย)"><input type="datetime-local" required value={startsAt} onChange={event => setStartsAt(event.target.value)} /></AdminField>
-          <AdminField label="สิ้นสุดช่วงเวลา (เวลาไทย)"><input type="datetime-local" required value={endsAt} onChange={event => setEndsAt(event.target.value)} /></AdminField>
+    <form className="admin-form" aria-busy={busy} onSubmit={(event: FormEvent) => { event.preventDefault(); saveDaily() }}>
+      <fieldset disabled={busy} style={section}>
+        <legend style={heading}>เวลาทำงานประจำวัน (ทุกวัน)</legend>
+        <p className="admin-muted">{standing ? `เวลาทำงานประจำวันปัจจุบัน ${standing}` : 'ยังไม่ได้กำหนดเวลาทำงานประจำวัน'}</p>
+        <AdminField label="เวลาเริ่มงาน (เวลาไทย)"><input type="time" required value={startTime} onChange={event => setStartTime(event.target.value)} /></AdminField>
+        <AdminField label="เวลาเลิกงาน (เวลาไทย)"><input type="time" required value={endTime} onChange={event => setEndTime(event.target.value)} /></AdminField>
+        <p className="admin-muted">ใช้ทุกวันโดยไม่มีวันสิ้นสุด ระบบสร้างเวลาของแต่ละวันล่วงหน้าให้เอง การเปลี่ยนเวลามีผลกับวันที่ยังไม่เริ่มงาน</p>
+        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+        {message('daily')}
+        <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึกเวลาประจำวัน'}</AdminButton></div>
+        {standing && <AdminButton secondary danger onClick={() => saveDaily(true)}>ยกเลิกเวลาทำงานประจำวัน</AdminButton>}
+      </fieldset>
+    </form>
+    <form className="admin-form" aria-busy={busy} onSubmit={(event: FormEvent) => { event.preventDefault(); saveDay() }} style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #e5e7eb' }}>
+      <fieldset disabled={busy} style={section}>
+        <legend style={heading}>วันลา / ปรับเวลารายวัน</legend>
+        <AdminField label="วันที่"><input type="date" min={today} value={day} onChange={event => chooseDay(event.target.value)} /></AdminField>
+        {day && <>
+          <p className="admin-muted">{dayWindow ? `วันนั้นทำงาน ${thaiTime(dayWindow.startsAt)}–${thaiTime(dayWindow.endsAt)} น.` : 'วันนั้นไม่มีเวลาทำงาน (ปิดหรือลาแล้ว หรือยังไม่ได้กำหนด)'}</p>
+          <AdminField label="เวลาเริ่มงานของวันนี้"><input type="time" required value={dayStart} onChange={event => setDayStart(event.target.value)} /></AdminField>
+          <AdminField label="เวลาเลิกงานของวันนี้"><input type="time" required value={dayEnd} onChange={event => setDayEnd(event.target.value)} /></AdminField>
+          <AdminField label="เหตุผลของวันนี้"><input maxLength={1000} value={dayReason} onChange={event => setDayReason(event.target.value)} /></AdminField>
+          {message('day')}
+          <div className="admin-form-actions">
+            {dayWindow && <AdminButton secondary danger onClick={() => saveDay(true)}>ปิดวันนี้ (ลา)</AdminButton>}
+            <AdminButton type="submit">{dayWindow ? 'บันทึกเวลาวันนี้' : 'เปิดวันนี้ให้ทำงาน'}</AdminButton>
+          </div>
         </>}
-        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
-        {error && <p role="alert" className="admin-error">{error}</p>}
-        <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึกช่วงเวลา'}</AdminButton></div>
-        {selected && <AdminButton secondary danger onClick={() => void write(true)}>ปิดช่วงเวลานี้</AdminButton>}
-        {dailyMode && standing && <AdminButton secondary danger onClick={() => void write(true)}>ยกเลิกเวลาทำงานประจำวัน</AdminButton>}
       </fieldset>
     </form>
   </BookingModal>
