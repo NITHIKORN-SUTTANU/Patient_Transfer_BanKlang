@@ -4,6 +4,7 @@ import { assignProductionTrip, modifyProductionTrip } from '../src/domain/assign
 import { confirmReservation, routeMilliseconds } from '../src/domain/scheduling.ts'
 import { DEFAULT_SERVICE_HOURS, isAppointmentClock } from '../src/domain/appointmentHours.ts'
 import { serviceHours } from './service-hours.mjs'
+import { ensureDailyWindows } from './daily-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { citizenFields, citizenText } from './citizen-fields.mjs'
 import { requireCurrentConsent } from './consents.mjs'
@@ -97,6 +98,10 @@ export async function loadScheduling(client, now) {
   const { rows: [settings] } = await client.query('SELECT * FROM patient_transfer.service_settings')
   check(settings,503,'Service settings missing')
   const { rows: closures } = await client.query('SELECT to_char(closed_on,\'YYYY-MM-DD\') AS day FROM patient_transfer.service_closures WHERE active')
+  // FR-055: standing daily hours must have produced windows for every day still to be scheduled.
+  const { rows: [{ last_day: lastDay }] } = await client.query(`SELECT to_char(max(appointment_at AT TIME ZONE 'Asia/Bangkok'),'YYYY-MM-DD') AS last_day
+    FROM patient_transfer.bookings WHERE status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')`)
+  await ensureDailyWindows(client, now, { untilDate: lastDay })
   const { rows: windows } = await client.query('SELECT * FROM patient_transfer.availability_windows WHERE retired_at IS NULL')
   const { rows: holds } = await client.query('SELECT * FROM patient_transfer.resource_holds')
   const { rows: positions } = await client.query('SELECT * FROM patient_transfer.resource_position_updates ORDER BY confirmed_at')

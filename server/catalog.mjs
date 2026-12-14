@@ -15,10 +15,10 @@ export async function catalog(client,user) {
     Object.assign(result,{vehicles,drivers,locations,depotLocationId:settings?.depot_location_id??null,configurationRevision:Number(settings?.revision??0),closures})
     if(user.role==='admin') {
       result.locations=locations.filter(location=>['depot','hospital'].includes(location.kind))
-      const {rows:links}=await client.query('SELECT id,user_id,active,phone,revision,location_id,available_at FROM patient_transfer.drivers')
+      const {rows:links}=await client.query(`SELECT id,user_id,active,phone,revision,location_id,available_at,to_char(daily_starts,'HH24:MI') AS daily_start,to_char(daily_ends,'HH24:MI') AS daily_end FROM patient_transfer.drivers`)
       result.drivers=drivers.map(driver=>{
         const row=links.find(link=>link.id===driver.id)
-        return {...driver,accountId:row.user_id,rosterActive:row.active,phone:row.phone,revision:Number(row.revision),locationId:row.location_id,availableAt:row.available_at}
+        return {...driver,accountId:row.user_id,rosterActive:row.active,phone:row.phone,revision:Number(row.revision),locationId:row.location_id,availableAt:row.available_at,dailyStartTime:row.daily_start,dailyEndTime:row.daily_end}
       })
       const {rows:vehicleRows}=await client.query('SELECT id,revision,vehicle_type,location_id,available_at FROM patient_transfer.vehicles')
       result.vehicles=vehicles.map(vehicle=>{

@@ -1338,24 +1338,30 @@ export async function handleDemoApiRequest<T>(
     const resourceId = parts[4] ? decodeURIComponent(parts[4]) : null
     const sub = parts[5]
 
-    if (sub === 'windows' && parts[6] === 'daily' && resourceId) {
-      const fromDate = String(body?.fromDate ?? ''), toDate = String(body?.toDate ?? '')
-      const startTime = String(body?.startTime ?? ''), endTime = String(body?.endTime ?? '')
-      const days = (Date.parse(toDate) - Date.parse(fromDate)) / 86400000 + 1
-      if (!(days >= 1 && days <= 366) || !(endTime > startTime)) throw new ApiError(400)
+    if (sub === 'daily-hours' && kind === 'drivers' && resourceId) {
+      const driver = db.drivers.find(r => r.id === resourceId)
+      if (!driver) throw new ApiError(404)
+      const clear = body?.clear === true
+      const startTime = clear ? null : String(body?.startTime ?? ''), endTime = clear ? null : String(body?.endTime ?? '')
+      if (!clear && !(endTime! > startTime!)) throw new ApiError(400)
+      const before = { startTime: driver.dailyStartTime ?? null, endTime: driver.dailyEndTime ?? null }
+      const now = Date.now(), today = new Date(now + 7 * 3600000).toISOString().slice(0, 10)
+      const upcoming = db.windows.filter(w => w.driverId === resourceId && w.dailyOn && Date.parse(w.startsAt) > now)
+      if (clear) db.windows = db.windows.filter(w => !upcoming.includes(w))
+      else for (const w of upcoming) { w.startsAt = `${w.dailyOn}T${startTime}:00+07:00`; w.endsAt = `${w.dailyOn}T${endTime}:00+07:00` }
       let created = 0
-      for (let index = 0; index < days; index++) {
-        const day = new Date(Date.parse(fromDate) + index * 86400000).toISOString().slice(0, 10)
+      if (!clear) for (let index = 0; index < 60; index++) {
+        const day = new Date(Date.parse(today) + index * 86400000).toISOString().slice(0, 10)
         const startsAt = `${day}T${startTime}:00+07:00`, endsAt = `${day}T${endTime}:00+07:00`
-        const covered = db.windows.some(w => (kind === 'vehicles' ? w.vehicleId : w.driverId) === resourceId && Date.parse(w.startsAt) <= Date.parse(startsAt) && Date.parse(w.endsAt) >= Date.parse(endsAt))
-        if (covered) continue
-        db.windows.push({ id: `win-demo-${db.seq++}`, vehicleId: kind === 'vehicles' ? resourceId : null, driverId: kind === 'drivers' ? resourceId : null, startsAt, endsAt, revision: 1 })
+        if (Date.parse(endsAt) <= now || db.windows.some(w => w.driverId === resourceId && (w.dailyOn === day || (Date.parse(w.startsAt) <= Date.parse(startsAt) && Date.parse(w.endsAt) >= Date.parse(endsAt))))) continue
+        db.windows.push({ id: `win-demo-${db.seq++}`, vehicleId: null, driverId: resourceId, startsAt, endsAt, revision: 1, dailyOn: day })
         created++
       }
-      const after = { fromDate, toDate, startTime, endTime, created, skipped: days - created }
-      recordAudit(db, { action: 'CREATE_DAILY_AVAILABILITY', entityType: kind, entityId: resourceId, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), after })
+      driver.dailyStartTime = startTime; driver.dailyEndTime = endTime; driver.revision = (driver.revision ?? 1) + 1
+      const after = { startTime, endTime, changed: upcoming.length, created, kept: 0 }
+      recordAudit(db, { action: 'SET_DAILY_HOURS', entityType: kind, entityId: resourceId, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), before, after })
       saveDb(db)
-      return after as T
+      return { driverId: resourceId, ...after, resourceRevision: driver.revision } as T
     }
 
     if (sub === 'windows' && resourceId) {

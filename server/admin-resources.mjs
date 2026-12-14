@@ -1,11 +1,12 @@
 import { check, fields, text, uuid } from './errors.mjs'
+import { ensureDailyWindows } from './daily-hours.mjs'
 
 const kinds=['vehicles','drivers']
 const iso=value=>value?.toISOString()
 function kindKey(kind) { check(kinds.includes(kind),404,'Resource type not found');return kind==='vehicles'?'vehicle_id':'driver_id' }
 function snapshot(row,kind) {
   return {id:row.id,name:row.name,active:row.active,capabilities:row.capabilities,revision:Number(row.revision),locationId:row.location_id,availableAt:iso(row.available_at),
-    ...(kind==='vehicles'?{plate:row.plate,vehicleType:row.vehicle_type}:{userId:row.user_id,phone:row.phone})}
+    ...(kind==='vehicles'?{plate:row.plate,vehicleType:row.vehicle_type}:{userId:row.user_id,phone:row.phone,dailyStartTime:row.daily_starts?String(row.daily_starts).slice(0,5):null,dailyEndTime:row.daily_ends?String(row.daily_ends).slice(0,5):null})}
 }
 export async function resourceRow(client,kind,id,lock=false) {
   kindKey(kind)
@@ -85,45 +86,57 @@ export async function saveResource(client,user,kind,body,now,id) {
   return after
 }
 
-function windowSnapshot(row) {return {id:row.id,vehicleId:row.vehicle_id,driverId:row.driver_id,startsAt:iso(row.starts_at),endsAt:iso(row.ends_at),retiredAt:iso(row.retired_at)??null,revision:Number(row.revision)}}
+// pg reads a date column as local midnight; keep the calendar day as written.
+const localDate=value=>value?`${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`:null
+function windowSnapshot(row) {return {id:row.id,vehicleId:row.vehicle_id,driverId:row.driver_id,startsAt:iso(row.starts_at),endsAt:iso(row.ends_at),retiredAt:iso(row.retired_at)??null,revision:Number(row.revision),dailyOn:localDate(row.daily_on)}}
 export async function listWindows(client,user) {
   check(user.role==='admin',403,'Administrator authority required')
   const {rows}=await client.query('SELECT * FROM patient_transfer.availability_windows WHERE retired_at IS NULL ORDER BY starts_at,id')
   return {windows:rows.map(windowSnapshot)}
 }
-// FR-055: daily working hours for a date range become one ordinary window per Bangkok day,
-// so scheduling, shift access and the database guards stay unchanged. Days already fully
-// covered by an active window are skipped; single days can later be edited or closed.
-const DAY_MS=86400000,MAX_DAILY_DAYS=366
-function bangkokDate(value,label) {
-  check(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(`${value}T00:00:00Z`))&&new Date(`${value}T00:00:00Z`).toISOString().slice(0,10)===value,400,`Invalid ${label}`)
-  return value
-}
+// FR-055: standing daily working hours (Bangkok time, no end date). Saving them reshapes
+// the driver's generated windows that have not started yet, keeps closed days closed and
+// keeps any day an unfinished assignment still needs, then creates the days ahead.
 function clockTime(value,label) {
   check(typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value),400,`Invalid ${label}`)
   return value
 }
-export async function saveDailyWindows(client,user,body,now,{kind,resourceId}) {
+export async function saveDailyHours(client,user,body,now,{kind,resourceId}) {
   check(user.role==='admin',403,'Administrator authority required')
-  fields(body,['expectedResourceRevision','fromDate','toDate','startTime','endTime','reason'],['expectedResourceRevision','fromDate','toDate','startTime','endTime','reason'])
+  check(kind==='drivers',404,'Daily working hours apply to drivers only')
+  const clear=body?.clear===true
+  fields(body,['expectedResourceRevision','startTime','endTime','clear','reason'],['expectedResourceRevision','reason',...(clear?['clear']:['startTime','endTime'])])
+  check(!clear||(body.startTime===undefined&&body.endTime===undefined),400,'Clearing takes no times')
+  check(body.clear===undefined||typeof body.clear==='boolean',400,'Invalid clear flag')
   const reason=text(body.reason,'reason',1000)
-  const fromDate=bangkokDate(body.fromDate,'start date'),toDate=bangkokDate(body.toDate,'end date')
-  const startTime=clockTime(body.startTime,'start time'),endTime=clockTime(body.endTime,'end time')
-  check(endTime>startTime,400,'Daily end must follow start',{code:'DAILY_TIME_ORDER'})
-  const days=(Date.parse(`${toDate}T00:00:00Z`)-Date.parse(`${fromDate}T00:00:00Z`))/DAY_MS+1
-  check(days>=1&&days<=MAX_DAILY_DAYS,400,'Daily range must cover 1 to 366 days',{code:'DAILY_RANGE'})
-  const key=kindKey(kind),resource=await resourceRow(client,kind,resourceId,true)
+  const startTime=clear?null:clockTime(body.startTime,'start time'),endTime=clear?null:clockTime(body.endTime,'end time')
+  if(!clear) check(endTime>startTime,400,'Daily end must follow start',{code:'DAILY_TIME_ORDER'})
+  const resource=await resourceRow(client,kind,resourceId,true)
   check(Number.isSafeInteger(body.expectedResourceRevision)&&body.expectedResourceRevision===Number(resource.revision),409,'Resource changed; reload revision')
-  const {rows:created}=await client.query(`INSERT INTO patient_transfer.availability_windows(${key},starts_at,ends_at)
-    SELECT $1,(day::date+$4::time) AT TIME ZONE 'Asia/Bangkok',(day::date+$5::time) AT TIME ZONE 'Asia/Bangkok'
-    FROM generate_series($2::date,$3::date,interval '1 day') AS day
-    WHERE NOT EXISTS(SELECT 1 FROM patient_transfer.availability_windows w WHERE w.${key}=$1 AND w.retired_at IS NULL
-      AND w.starts_at<=(day::date+$4::time) AT TIME ZONE 'Asia/Bangkok' AND w.ends_at>=(day::date+$5::time) AT TIME ZONE 'Asia/Bangkok')
-    ORDER BY day RETURNING id`,[resourceId,fromDate,toDate,startTime,endTime])
-  const after={[kind==='vehicles'?'vehicleId':'driverId']:resourceId,fromDate,toDate,startTime,endTime,created:created.length,skipped:days-created.length}
-  await audit(client,user,'CREATE_DAILY_AVAILABILITY',kind,resourceId,null,after,reason,now)
+  const hhmm=value=>value?String(value).slice(0,5):null
+  const before={startTime:hhmm(resource.daily_starts),endTime:hhmm(resource.daily_ends)}
+  await client.query('UPDATE patient_transfer.drivers SET daily_starts=$2,daily_ends=$3 WHERE id=$1',[resourceId,startTime,endTime])
+  const {rows:upcoming}=await client.query(`SELECT id,daily_on FROM patient_transfer.availability_windows
+    WHERE driver_id=$1 AND daily_on IS NOT NULL AND retired_at IS NULL AND starts_at>$2 ORDER BY daily_on`,[resourceId,now])
+  let changed=0,kept=0
+  for(const row of upcoming) {
+    await client.query('SAVEPOINT daily_window')
+    try {
+      if(clear) await client.query('UPDATE patient_transfer.availability_windows SET retired_at=$2 WHERE id=$1',[row.id,now])
+      else await client.query(`UPDATE patient_transfer.availability_windows SET starts_at=($2::date+$3::time) AT TIME ZONE 'Asia/Bangkok',
+        ends_at=($2::date+$4::time) AT TIME ZONE 'Asia/Bangkok' WHERE id=$1`,[row.id,row.daily_on,startTime,endTime])
+      await client.query('RELEASE SAVEPOINT daily_window');changed++
+    } catch(error) {
+      await client.query('ROLLBACK TO SAVEPOINT daily_window')
+      if(error.code!=='23514') throw error
+      kept++
+    }
+  }
+  const created=clear?0:await ensureDailyWindows(client,now,{driverId:resourceId})
+  const after={startTime,endTime,changed,created,kept}
+  await audit(client,user,'SET_DAILY_HOURS',kind,resourceId,before,after,reason,now)
   const current=await resourceRow(client,kind,resourceId)
-  return {...after,resourceRevision:Number(current.revision)}
+  return {driverId:resourceId,...after,resourceRevision:Number(current.revision)}
 }
 export async function saveWindow(client,user,body,now,{kind,resourceId,id,retire=false}) {
   check(user.role==='admin',403,'Administrator authority required')

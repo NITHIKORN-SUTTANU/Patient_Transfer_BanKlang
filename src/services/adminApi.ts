@@ -5,8 +5,8 @@ import { ApiError } from './api'
 import { staffRequest, useStaffSession } from './staffSession'
 
 export interface StaffAccount { id: string; name: string; username: string; role: 'admin' | 'dispatcher' | 'driver'; active: boolean; revision: number }
-export interface AdminResource { id: string; name: string; active: boolean; capabilities: string[]; revision: number; locationId: string; availableAt: string; held: boolean; plate?: string; vehicleType?: string; phone?: string; accountId?: string; rosterActive?: boolean }
-export interface AvailabilityWindow { id: string; vehicleId: string | null; driverId: string | null; startsAt: string; endsAt: string; revision: number }
+export interface AdminResource { id: string; name: string; active: boolean; capabilities: string[]; revision: number; locationId: string; availableAt: string; held: boolean; plate?: string; vehicleType?: string; phone?: string; accountId?: string; rosterActive?: boolean; dailyStartTime?: string | null; dailyEndTime?: string | null }
+export interface AvailabilityWindow { id: string; vehicleId: string | null; driverId: string | null; startsAt: string; endsAt: string; revision: number; dailyOn?: string | null }
 export interface AdminCatalog {
   vehicles: AdminResource[];
   drivers: AdminResource[];
@@ -56,7 +56,7 @@ export function useAdminData() {
     Promise.all([staffRequest<{ accounts: StaffAccount[] }>('/admin/accounts'), staffRequest<AdminCatalog>('/catalog'),
       staffRequest<{ events: AdminAudit[] }>('/admin/audit'), staffRequest<AdminSummary>('/admin/summary'), staffRequest<{windows: AvailabilityWindow[]}>('/admin/availability')]).then(([accounts, catalog, audit, summary, availability]) => {
       if (!active) return
-      const events: AuditEvent[] = audit.events.map(event => ({ id: event.id, action: ({ CREATE_STAFF_ACCOUNT: 'เพิ่มบัญชี', UPDATE_STAFF_ACCOUNT: 'แก้ไขบัญชี', CREATE_RESOURCE: 'เพิ่มทรัพยากร', UPDATE_RESOURCE: 'แก้ไขทรัพยากร', CREATE_AVAILABILITY: 'เพิ่มช่วงเวลาปฏิบัติงาน', CREATE_DAILY_AVAILABILITY: 'เพิ่มเวลาทำงานประจำวัน', UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน' } as Record<string, string>)[event.action] ?? event.action, at: event.recordedAt, actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ',
+      const events: AuditEvent[] = audit.events.map(event => ({ id: event.id, action: ({ CREATE_STAFF_ACCOUNT: 'เพิ่มบัญชี', UPDATE_STAFF_ACCOUNT: 'แก้ไขบัญชี', CREATE_RESOURCE: 'เพิ่มทรัพยากร', UPDATE_RESOURCE: 'แก้ไขทรัพยากร', CREATE_AVAILABILITY: 'เพิ่มช่วงเวลาปฏิบัติงาน', CREATE_DAILY_AVAILABILITY: 'เพิ่มเวลาทำงานประจำวัน', SET_DAILY_HOURS: 'ตั้งเวลาทำงานประจำวัน', UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน' } as Record<string, string>)[event.action] ?? event.action, at: event.recordedAt, actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ',
         category: event.entityType === 'staff_account' ? 'accounts' : event.entityType === 'vehicles' ? 'vehicles' : event.entityType === 'drivers' ? 'drivers' : 'settings',
         recordId: event.entityId ?? event.entityType, reason: event.reason,
         before: event.before ? JSON.stringify(event.before, null, 2) : event.entityType === 'staff_account' ? undefined : 'รายละเอียดจำกัดตามสิทธิ์',

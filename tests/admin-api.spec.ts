@@ -187,20 +187,23 @@ test('availability editor uses Bangkok time and retains a required window after 
   expect(fixture.windows[0].retiredAt).toBeTruthy()
 })
 
-test('daily working hours create one window per day for a date range (FR-055)', async ({ page }) => {
-  await resources(page)
+test('standing daily working hours are set and cleared without dates (FR-055)', async ({ page }) => {
+  const fixture = await resources(page)
   const daily: Record<string, unknown>[] = []
-  await page.route('**/api/admin/resources/drivers/driver/windows/daily', route => {
+  await page.route('**/api/admin/resources/drivers/driver/daily-hours', route => {
     const body = route.request().postDataJSON(); daily.push(body)
-    return route.fulfill({ status: 201, json: { driverId: 'driver', ...body, created: 31, skipped: 0, resourceRevision: 5 } })
+    const driver = fixture.catalog.drivers[0] as Record<string, unknown>
+    Object.assign(driver, { dailyStartTime: body.clear ? null : body.startTime, dailyEndTime: body.clear ? null : body.endTime, revision: 5 })
+    return route.fulfill({ json: { driverId: 'driver', startTime: driver.dailyStartTime, endTime: driver.dailyEndTime, changed: 0, created: 60, kept: 0, resourceRevision: 5 } })
   })
   await enterAdmin(page, '/admin/drivers')
   await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveValue('daily')
+  await expect(dialog.getByText('ยังไม่ได้กำหนดเวลาทำงานประจำวัน', { exact: true })).toBeVisible()
   await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveCount(0)
-  await dialog.getByLabel('ตั้งแต่วันที่', { exact: true }).fill('2030-02-01')
-  await dialog.getByLabel('ถึงวันที่', { exact: true }).fill('2030-03-03')
+  await expect(dialog.getByLabel('ตั้งแต่วันที่', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'ยกเลิกเวลาทำงานประจำวัน', exact: true })).toHaveCount(0)
   await dialog.getByLabel('เวลาเริ่มงาน (เวลาไทย)', { exact: true }).fill('18:00')
   await dialog.getByLabel('เวลาเลิกงาน (เวลาไทย)', { exact: true }).fill('04:30')
   await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เวลาทำงานประจำวัน')
@@ -211,7 +214,15 @@ test('daily working hours create one window per day for a date range (FR-055)', 
   await dialog.getByLabel('เวลาเลิกงาน (เวลาไทย)', { exact: true }).fill('18:00')
   await dialog.getByRole('button', { name: 'บันทึกช่วงเวลา', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(daily).toEqual([{ expectedResourceRevision: 4, fromDate: '2030-02-01', toDate: '2030-03-03', startTime: '04:30', endTime: '18:00', reason: 'เวลาทำงานประจำวัน' }])
+  expect(daily).toEqual([{ expectedResourceRevision: 4, startTime: '04:30', endTime: '18:00', reason: 'เวลาทำงานประจำวัน' }])
+  // The saved standing hours are shown and prefilled, and can be cleared.
+  await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
+  await expect(dialog.getByText('เวลาทำงานประจำวันปัจจุบัน 04:30–18:00 น.', { exact: true })).toBeVisible()
+  await expect(dialog.getByLabel('เวลาเริ่มงาน (เวลาไทย)', { exact: true })).toHaveValue('04:30')
+  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ยกเลิกเวลาประจำ')
+  await dialog.getByRole('button', { name: 'ยกเลิกเวลาทำงานประจำวัน', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(daily[1]).toEqual({ expectedResourceRevision: 5, clear: true, reason: 'ยกเลิกเวลาประจำ' })
   // Choosing a saved window switches back to editing that single window.
   await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
   await dialog.getByRole('combobox', { name: 'ช่วงเวลาที่บันทึกไว้', exact: true }).selectOption('window')

@@ -99,19 +99,24 @@ test('original admin screens manage resources, windows and driver revocation thr
     await dialog.getByRole('button', { name: 'ปิดช่วงเวลานี้', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     expect((await api.pool.query('SELECT retired_at FROM patient_transfer.availability_windows WHERE id=$1', [window.id])).rows[0].retired_at).not.toBeNull()
-    // FR-055: daily working hours through the original dialog create one Bangkok-day window per day.
+    // FR-055: standing daily hours through the original dialog create the days ahead (Bangkok time).
     await driverRow.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
     dialog = page.getByRole('dialog')
-    await dialog.getByLabel('ตั้งแต่วันที่', { exact: true }).fill('2030-02-01')
-    await dialog.getByLabel('ถึงวันที่', { exact: true }).fill('2030-02-03')
     await dialog.getByLabel('เวลาเริ่มงาน (เวลาไทย)', { exact: true }).fill('04:30')
     await dialog.getByLabel('เวลาเลิกงาน (เวลาไทย)', { exact: true }).fill('18:00')
     await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เวลาทำงานประจำวัน')
     await dialog.getByRole('button', { name: 'บันทึกช่วงเวลา', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    const daily = (await api.pool.query("SELECT starts_at,ends_at FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL AND starts_at>='2030-01-31' ORDER BY starts_at", [driver.id])).rows
-    expect(daily.map(row => [row.starts_at.toISOString(), row.ends_at.toISOString()])).toEqual([
-      ['2030-01-31T21:30:00.000Z', '2030-02-01T11:00:00.000Z'], ['2030-02-01T21:30:00.000Z', '2030-02-02T11:00:00.000Z'], ['2030-02-02T21:30:00.000Z', '2030-02-03T11:00:00.000Z']])
+    const tomorrow = '2030-01-13' // the test API clock is 2030-01-12 07:00 Bangkok
+    const daily = (await api.pool.query("SELECT starts_at,ends_at FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on=$2::date AND retired_at IS NULL", [driver.id, tomorrow])).rows
+    expect(daily.map(row => [row.starts_at.toISOString(), row.ends_at.toISOString()])).toEqual([[new Date(`${tomorrow}T04:30:00+07:00`).toISOString(), new Date(`${tomorrow}T18:00:00+07:00`).toISOString()]])
+    const generated = (await api.pool.query('SELECT count(*)::int AS count FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on IS NOT NULL', [driver.id])).rows[0].count
+    expect(generated).toBe(60)
+    await driverRow.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
+    dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('เวลาทำงานประจำวันปัจจุบัน 04:30–18:00 น.', { exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
     await driverRow.getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByRole('combobox', { name: 'สถานะคนขับ', exact: true }).selectOption('false')
