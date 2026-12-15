@@ -87,6 +87,28 @@ test('dispatcher loads beyond 100 with precise tied timestamps; cursors retain a
   } finally { await page.unrouteAll({ behavior: 'wait' }); await page.close(); await f.close() }
 })
 
+test('dispatcher first page shows a new request ahead of 100+ closed bookings with earlier appointments', async () => {
+  test.setTimeout(90000)
+  const f = await startOperationalTestApi()
+  try {
+    const seed = await f.requested()
+    await cloneRequests(f, seed.id, 120)
+    // History: earlier appointments, closed. Guards are off only for this fixture update in the isolated database.
+    await f.pool.query("ALTER TABLE patient_transfer.bookings DISABLE TRIGGER USER")
+    await f.pool.query("UPDATE patient_transfer.bookings SET status=(ARRAY['CANCELLED','REJECTED'])[1+(substring(reference from 6)::int%2)]::patient_transfer.trip_status, appointment_at=appointment_at-(substring(reference from 6)::int||' minutes')::interval WHERE reference LIKE 'PAGE-%'")
+    await f.pool.query("ALTER TABLE patient_transfer.bookings ENABLE TRIGGER USER")
+    const first = await f.request('/bookings')
+    expect(first.bookings[0].id).toBe(seed.id)
+    const closed = first.bookings.slice(1).map((b: { appointmentAt: string }) => Date.parse(b.appointmentAt))
+    expect(closed).toEqual([...closed].sort((a, b) => b - a))
+    const second = await f.request(`/bookings?cursor=${encodeURIComponent(first.nextCursor)}`)
+    expect(second.nextCursor).toBeNull()
+    const all = [...first.bookings, ...second.bookings].map((b: { id: string }) => b.id)
+    expect(all).toHaveLength(121)
+    expect(new Set(all).size).toBe(121)
+  } finally { await f.close() }
+})
+
 test('separate dispatcher sessions reject a stale approval beyond the first page and deny revoked next-page reads', async ({ browser }) => {
   test.setTimeout(90000)
   const f = await startOperationalTestApi()

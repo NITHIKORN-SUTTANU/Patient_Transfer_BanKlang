@@ -10,6 +10,7 @@ function readCursor(value, scope) {
   check(cursor && cursor.scope === scope && typeof cursor.at === 'string' &&
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(cursor.at) && Number.isFinite(Date.parse(cursor.at)), 400, 'Invalid list cursor')
   uuid(cursor.id)
+  if (scope.startsWith('bookings:dispatcher:')) check(typeof cursor.closed === 'boolean', 400, 'Invalid list cursor')
   return cursor
 }
 
@@ -34,15 +35,26 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
   else if (user.role === 'citizen') filter = `b.requester_id=${param(user.id)}`
   else if (user.role === 'driver') filter = `s.driver_id=${param(user.driver_id)} AND b.status NOT IN ${terminal} AND
     (b.started_at IS NOT NULL OR (${param(user.in_shift)}::boolean AND (s.departure_at AT TIME ZONE 'Asia/Bangkok')::date=${param(user.service_day)}::date))`
-  if (cursor) filter += ` AND (b.appointment_at,b.id) ${history ? '<' : '>'} (${param(cursor.at)}::timestamptz,${param(cursor.id)}::uuid)`
   const direction = history ? 'DESC' : 'ASC'
+  let order = `b.appointment_at ${direction},b.id ${direction}`
+  // The dispatcher sees open bookings first (oldest appointment first), then closed ones
+  // (newest first), so new requests are never pushed past the first page by history.
+  const grouped = mode === 'bookings' && user.role === 'dispatcher'
+  const closed = `b.status IN ${terminal}`
+  if (grouped) order = `(${closed}),CASE WHEN ${closed} THEN NULL ELSE b.appointment_at END,CASE WHEN ${closed} THEN b.appointment_at END DESC,
+    CASE WHEN ${closed} THEN NULL ELSE b.id END,CASE WHEN ${closed} THEN b.id END DESC`
+  if (cursor) {
+    const boundary = `(${param(cursor.at)}::timestamptz,${param(cursor.id)}::uuid)`
+    if (!grouped) filter += ` AND (b.appointment_at,b.id) ${history ? '<' : '>'} ${boundary}`
+    else filter += cursor.closed ? ` AND ${closed} AND (b.appointment_at,b.id) < ${boundary}` : ` AND (${closed} OR (b.appointment_at,b.id) > ${boundary})`
+  }
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   try {
     const { rows } = await client.query(`SELECT b.id,b.reference,b.status,b.appointment_at AS "appointmentAt",
       ${future ? 's.departure_at AS "departureAt",s.pickup_at AS "pickupAt",' : ''}
-      to_char(b.appointment_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
+      to_char(b.appointment_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,b.status IN ${terminal} AS cursor_closed
       FROM patient_transfer.bookings b ${join} WHERE ${filter}
-      ORDER BY b.appointment_at ${direction},b.id ${direction} LIMIT ${pageSize + 1}`, values)
+      ORDER BY ${order} LIMIT ${pageSize + 1}`, values)
     const page = rows.slice(0, pageSize)
     // Hydrate within the same snapshot in one round trip, then restore cursor order.
     const hydrated = history || future ? null : new Map((await bookingRows(client, page.map(row => row.id))).map(row => [row.id, row]))
@@ -58,7 +70,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
       }
     }
     const last = page.at(-1)
-    const nextCursor = rows.length > pageSize ? Buffer.from(JSON.stringify({ scope, at: last.cursor_at, id: last.id })).toString('base64url') : null
+    const nextCursor = rows.length > pageSize ? Buffer.from(JSON.stringify({ scope, at: last.cursor_at, id: last.id, ...(grouped ? { closed: !!last.cursor_closed } : {}) })).toString('base64url') : null
     await client.query('COMMIT')
     return { bookings, nextCursor }
   } catch (error) { await client.query('ROLLBACK'); throw error }
