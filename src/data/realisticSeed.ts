@@ -23,27 +23,27 @@ export const BAN_KLANG_DEPOT = {
   longitude: 99.0422,
 } as const
 
+// Villages and hospitals from docs/requirements/data.md (village number = list order).
+// Points are approximate placeholders for sample data only.
 export const BAN_KLANG_VILLAGES: BanKlangVillageSeed[] = [
-  { id: 'village-01', number: 1, name: 'บ้านกลาง', latitude: 18.5795, longitude: 99.0435 },
-  { id: 'village-02', number: 2, name: 'บ้านท่าล้อ', latitude: 18.5842, longitude: 99.0352 },
-  { id: 'village-03', number: 3, name: 'บ้านพญาผาบ', latitude: 18.5758, longitude: 99.0510 },
-  { id: 'village-04', number: 4, name: 'บ้านสันป่ายางหน่อม', latitude: 18.5890, longitude: 99.0468 },
+  { id: 'village-01', number: 1, name: 'บ้านพญาผาบ', latitude: 18.5795, longitude: 99.0435 },
+  { id: 'village-02', number: 2, name: 'บ้านท่าล้อ-ศรีคำ', latitude: 18.5842, longitude: 99.0352 },
+  { id: 'village-03', number: 3, name: 'บ้านขี้เหล็ก', latitude: 18.5758, longitude: 99.0510 },
+  { id: 'village-04', number: 4, name: 'บ้านสันป่าฝ้าย', latitude: 18.5890, longitude: 99.0468 },
   { id: 'village-05', number: 5, name: 'บ้านศรีชุม', latitude: 18.5934, longitude: 99.0385 },
-  { id: 'village-06', number: 6, name: 'บ้านฮ่องกอม่วง', latitude: 18.5978, longitude: 99.0492 },
-  { id: 'village-07', number: 7, name: 'บ้านแม่ตีบ', latitude: 18.5812, longitude: 99.0604 },
-  { id: 'village-08', number: 8, name: 'บ้านดอยคำ', latitude: 18.5695, longitude: 99.0568 },
-  { id: 'village-09', number: 9, name: 'บ้านสันป่าสัก', latitude: 18.5712, longitude: 99.0378 },
-  { id: 'village-10', number: 10, name: 'บ้านขี้เหล็ก', latitude: 18.5865, longitude: 99.0275 },
-  { id: 'village-11', number: 11, name: 'บ้านแม่สารป่าขาม', latitude: 18.6015, longitude: 99.0342 },
-  { id: 'village-12', number: 12, name: 'บ้านใหม่สันป่ายาง', latitude: 18.5920, longitude: 99.0562 },
+  { id: 'village-06', number: 6, name: 'บ้านสิงห์เคิ่ง', latitude: 18.5978, longitude: 99.0492 },
+  { id: 'village-07', number: 7, name: 'บ้านร่องส้าว', latitude: 18.5812, longitude: 99.0604 },
+  { id: 'village-08', number: 8, name: 'บ้านแม่ยาก', latitude: 18.5695, longitude: 99.0568 },
+  { id: 'village-09', number: 9, name: 'บ้านกลาง', latitude: 18.5712, longitude: 99.0378 },
+  { id: 'village-10', number: 10, name: 'บ้านประตูโขง', latitude: 18.5865, longitude: 99.0275 },
+  { id: 'village-11', number: 11, name: 'บ้านหอชัย', latitude: 18.6015, longitude: 99.0342 },
+  { id: 'village-12', number: 12, name: 'บ้านแจ่มพัฒนา', latitude: 18.5920, longitude: 99.0562 },
 ]
 
 export const SUPPORTED_HOSPITALS: HospitalSeed[] = [
-  { id: 'hospital-lamphun', name: 'โรงพยาบาลลำพูน', latitude: 18.5778, longitude: 99.0086, travelMinutes: 25 },
-  { id: 'hospital-hariphunchai', name: 'โรงพยาบาลหริภุญชัย เมโมเรียล', latitude: 18.5904, longitude: 99.0290, travelMinutes: 15 },
-  { id: 'hospital-pasang', name: 'โรงพยาบาลป่าซาง', latitude: 18.5284, longitude: 98.9403, travelMinutes: 30 },
-  { id: 'hospital-saraphi', name: 'โรงพยาบาลสารภี', latitude: 18.7126, longitude: 99.0365, travelMinutes: 35 },
-  { id: 'hospital-suandok', name: 'โรงพยาบาลมหาราชนครเชียงใหม่', latitude: 18.7897, longitude: 98.9742, travelMinutes: 50 },
+  { id: 'hospital-lamphun', name: 'โรงพยาบาลลำพูน', latitude: 18.582642, longitude: 98.994694, travelMinutes: 25 },
+  { id: 'hospital-hariphunchai', name: 'โรงพยาบาลหริภุญชัย', latitude: 18.586873, longitude: 99.046708, travelMinutes: 15 },
+  { id: 'hospital-prince-lamphun', name: 'โรงพยาบาลพริ้นซ์ลำพูน', latitude: 18.5630301, longitude: 99.035929, travelMinutes: 15 },
 ]
 
 export const SEED_VEHICLES: Vehicle[] = [

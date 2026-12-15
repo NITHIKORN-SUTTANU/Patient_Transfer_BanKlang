@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { check, fields } from './errors.mjs'
 
+// Villages from docs/requirements/data.md (village number = list order); points approximate.
 const SEED_VILLAGES = [
-  { number: 1, name: 'บ้านกลาง', lat: 18.5795, lng: 99.0435 },
-  { number: 2, name: 'บ้านท่าล้อ', lat: 18.5842, lng: 99.0352 },
-  { number: 3, name: 'บ้านพญาผาบ', lat: 18.5758, lng: 99.0510 },
-  { number: 4, name: 'บ้านสันป่ายางหน่อม', lat: 18.5890, lng: 99.0468 },
+  { number: 1, name: 'บ้านพญาผาบ', lat: 18.5795, lng: 99.0435 },
+  { number: 2, name: 'บ้านท่าล้อ-ศรีคำ', lat: 18.5842, lng: 99.0352 },
+  { number: 3, name: 'บ้านขี้เหล็ก', lat: 18.5758, lng: 99.0510 },
+  { number: 4, name: 'บ้านสันป่าฝ้าย', lat: 18.5890, lng: 99.0468 },
   { number: 5, name: 'บ้านศรีชุม', lat: 18.5934, lng: 99.0385 },
-  { number: 6, name: 'บ้านฮ่องกอม่วง', lat: 18.5978, lng: 99.0492 },
-  { number: 7, name: 'บ้านแม่ตีบ', lat: 18.5812, lng: 99.0604 },
-  { number: 8, name: 'บ้านดอยคำ', lat: 18.5695, lng: 99.0568 },
-  { number: 9, name: 'บ้านสันป่าสัก', lat: 18.5712, lng: 99.0378 },
-  { number: 10, name: 'บ้านขี้เหล็ก', lat: 18.5865, lng: 99.0275 },
-  { number: 11, name: 'บ้านแม่สารป่าขาม', lat: 18.6015, lng: 99.0342 },
-  { number: 12, name: 'บ้านใหม่สันป่ายาง', lat: 18.5920, lng: 99.0562 },
+  { number: 6, name: 'บ้านสิงห์เคิ่ง', lat: 18.5978, lng: 99.0492 },
+  { number: 7, name: 'บ้านร่องส้าว', lat: 18.5812, lng: 99.0604 },
+  { number: 8, name: 'บ้านแม่ยาก', lat: 18.5695, lng: 99.0568 },
+  { number: 9, name: 'บ้านกลาง', lat: 18.5712, lng: 99.0378 },
+  { number: 10, name: 'บ้านประตูโขง', lat: 18.5865, lng: 99.0275 },
+  { number: 11, name: 'บ้านหอชัย', lat: 18.6015, lng: 99.0342 },
+  { number: 12, name: 'บ้านแจ่มพัฒนา', lat: 18.5920, lng: 99.0562 },
 ]
 
 const STARTED_STATUSES = ['PICKING_UP', 'PICKED_UP', 'IN_TRANSIT', 'COMPLETED', 'ABORTED']

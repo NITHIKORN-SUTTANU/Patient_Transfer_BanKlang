@@ -286,7 +286,7 @@ async function addShowcase() {
     const schedule = (when, priority, run) => { events.push({ when, priority, run, seq: events.length }) }
     const office = when => { let t = when; const clock = new Date(t + 7 * 3600000).toISOString().slice(11, 16); if (clock < '08:30') t = at(bangkokDay(t), '08:30'); else if (clock > '16:30') t = at(addDays(bangkokDay(t), 1), '08:30'); return t }
     const state = new Map()
-    const stats = { submitted: 0, completed: 0, assigned: 0, rejected: 0, cancelled: 0, failed: 0, noCapacity: 0 }
+    const stats = { pending: 0, submitted: 0, completed: 0, assigned: 0, rejected: 0, cancelled: 0, failed: 0, noCapacity: 0 }
     const command = (booking, role, type, extra = {}) => call(`/bookings/${booking.id}/commands`, role, { eventId: randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type, ...extra } })
 
     for (const [index, plan] of plans.entries()) schedule(plan.submit, 1, async () => {
@@ -297,6 +297,13 @@ async function addShowcase() {
         pickupAddress: f.address, landmark: f.landmark, ...(plan.mapPin ? { latitude: f.home.latitude, longitude: f.home.longitude } : { pickupMethod: 'address' }) }
       let booking = await call('/bookings', f.role, body)
       state.set(index, booking); stats.submitted++
+      // Requests from the last 30 hours wait for a real dispatcher; about half have had the
+      // confirmation call already, so the queue shows both "to call" and "to approve".
+      if (plan.submit >= realNow - 30 * 3600000) {
+        stats.pending++
+        if (index % 2) schedule(office(plan.submit + between(0.3, 3) * 3600000), 2, () => call(`/bookings/${booking.id}/verification`, 'dispatcher', { eventId: randomUUID(), expectedLatestId: null, outcome: 'confirmed', notes: 'โทรยืนยันวันเวลานัดและจุดรับกับผู้ขอแล้ว' }))
+        return
+      }
       schedule(office(plan.submit + between(0.3, 6) * 3600000), 2, async () => {
         if (rnd() < 0.75) await call(`/bookings/${booking.id}/verification`, 'dispatcher', { eventId: randomUUID(), expectedLatestId: null, outcome: 'confirmed', notes: 'โทรยืนยันวันเวลานัดและจุดรับกับผู้ขอแล้ว' })
         if (plan.outcome === 'reject') { booking = await command(booking, 'dispatcher', 'REJECT', { reason: 'ผู้ป่วยอาการไม่คงที่ ควรใช้บริการรถฉุกเฉิน 1669', rejectionKind: 'other' }); stats.rejected++; return }
@@ -434,7 +441,7 @@ async function addShowcase() {
     await pool.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,reason,recorded_at) VALUES($1,'SHOWCASE_GENERATED','showcase',$2,$3)`,
       [adminId, `Fictional showcase data ${firstDay}..${lastDay}; ${rowCount} historical alert receipts marked read`, iso(realNow)])
     await pool.query(`UPDATE patient_transfer.auth_sessions SET revoked_at=$2 WHERE user_id = ANY($1::uuid[]) AND revoked_at IS NULL`, [showcaseUsers, iso(realNow)])
-    log(`Done. Requests ${stats.submitted}, assigned ${stats.assigned}, completed ${stats.completed}, cancelled ${stats.cancelled}, failed pickups ${stats.failed}, rejected ${stats.rejected + stats.noCapacity} (${stats.noCapacity} for capacity).`)
+    log(`Done. Requests ${stats.submitted}, assigned ${stats.assigned}, completed ${stats.completed}, cancelled ${stats.cancelled}, failed pickups ${stats.failed}, rejected ${stats.rejected + stats.noCapacity} (${stats.noCapacity} for capacity), waiting for approval ${stats.pending}.`)
     log('Run "live" to let the fictional drivers carry out today\'s trips on the real clock.')
     log(`Driver accounts: ${drivers.map(d => d.username).join(', ')} — set a password in the admin screen (บัญชีผู้ใช้) to sign in as one.`)
   } finally {
