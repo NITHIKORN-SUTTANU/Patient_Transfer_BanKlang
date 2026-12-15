@@ -98,7 +98,19 @@ export async function saveDepot(client,user,body,now) {
   const name=text(body.name,'depot name',120),reason=text(body.reason,'reason',1000)
   const {rows:[row]}=await client.query(`SELECT s.revision,s.depot_name AS name,s.depot_location_id AS "locationId",ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude
     FROM patient_transfer.service_settings s JOIN patient_transfer.locations l ON l.id=s.depot_location_id FOR UPDATE OF s`)
-  check(row,503,'Service settings missing');revision(body,row)
+  if(!row) {
+    // A new installation has no settings row; the first depot creates it (hours start at the
+    // table defaults until the administrator sets them).
+    check(body.expectedRevision===0,409,'Master data changed; reload revision')
+    const locationId=await location(client,name,'depot',body)
+    const {rows:[created]}=await client.query(`INSERT INTO patient_transfer.service_settings(depot_location_id,depot_name) VALUES($1,$2)
+      ON CONFLICT DO NOTHING RETURNING revision`,[locationId,name])
+    check(created,409,'Master data changed; reload revision')
+    const after={name,latitude:body.latitude,longitude:body.longitude,locationId}
+    await audit(client,user,'UPDATE_DEPOT','depot',locationId,null,after,reason,now)
+    return {...after,affectedCount:0}
+  }
+  revision(body,row)
   const before=version(row),changed=before.latitude!==body.latitude||before.longitude!==body.longitude
   const locationId=changed?await location(client,name,'depot',body):before.locationId
   await client.query('UPDATE patient_transfer.service_settings SET depot_name=$1,depot_location_id=$2',[name,locationId])

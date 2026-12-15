@@ -29,7 +29,7 @@
     "test:availability": "node --experimental-strip-types --env-file-if-exists=.env --test tests/availability-accounting.test.mjs tests/availability-probe.test.mjs tests/availability-postgres.test.mjs tests/probe-journal.test.mjs tests/probe-alerts.test.mjs tests/alert-store.test.mjs",
     "dev:api": "node --experimental-strip-types --env-file-if-exists=.env server/index.mjs",
     "db:create-staff": "node --env-file-if-exists=.env scripts/database/create-staff.mjs",
-    "test:api": "node --experimental-strip-types --env-file-if-exists=.env --test tests/api.test.mjs",
+    "test:api": "node --experimental-strip-types --env-file-if-exists=.env --test tests/api.test.mjs tests/empty-installation.test.mjs",
     "test:intake": "node --experimental-strip-types --env-file-if-exists=.env --test tests/intake-publication.test.mjs tests/intake-identity.test.mjs",
     "test:line": "node --env-file-if-exists=.env --test tests/line.test.mjs",
     "test:demo": "playwright test -c playwright.demo.config.ts --workers=1",
