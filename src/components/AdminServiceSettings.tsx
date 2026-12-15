@@ -4,6 +4,7 @@ import { staffRequest } from '../services/staffSession'
 import { adminError } from '../services/adminApi'
 import { AdminButton, AdminField } from './AdminForms'
 import { BookingModal } from './BookingUI'
+import { PickupMap } from './LocationMap'
 import { ServiceTable } from './ServiceTable'
 import { formatMunicipalPhone } from '../utils/municipalPhone'
 import { clockMinutes, MIN_SERVICE_WINDOW_MINUTES, validServiceHours } from '../domain/appointmentHours'
@@ -61,9 +62,37 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const {kind} = editor
+  // Depot and hospital points: current location, map (search, tap or drag) or typed coordinates.
+  const hasPoint = kind === 'depot' || kind === 'hospital'
+  const [locating, setLocating] = useState(false)
+  const [locationError, setLocationError] = useState('')
+  const locationRequest = useRef(0)
+  useEffect(() => () => { locationRequest.current += 1 }, [])
+  const lat = Number(latitude), lng = Number(longitude)
+  const point = latitude.trim() && longitude.trim() && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+    ? { x: 50, y: 50, latitude: lat, longitude: lng, label: name } : null
+  function selectPoint(nextLatitude: number, nextLongitude: number) {
+    locationRequest.current += 1
+    setLocating(false); setLocationError('')
+    setLatitude(nextLatitude.toFixed(6)); setLongitude(nextLongitude.toFixed(6))
+  }
+  function locate() {
+    if (locating) return
+    setLocationError('')
+    if (!window.isSecureContext || !navigator.geolocation) { setLocationError('อุปกรณ์หรือการเชื่อมต่อนี้ไม่รองรับตำแหน่ง กรุณาเลือกบนแผนที่หรือกรอกพิกัด'); return }
+    const request = ++locationRequest.current
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(position => {
+      if (request === locationRequest.current) selectPoint(position.coords.latitude, position.coords.longitude)
+    }, error => {
+      if (request !== locationRequest.current) return
+      setLocating(false)
+      setLocationError(error.code === 1 ? 'กรุณาอนุญาตให้เว็บไซต์เข้าถึงตำแหน่ง หรือเลือกบนแผนที่หรือกรอกพิกัด' : error.code === 3 ? 'ค้นหาตำแหน่งนานเกินไป กรุณาลองอีกครั้ง หรือเลือกบนแผนที่' : 'ไม่สามารถค้นหาตำแหน่งได้ กรุณาลองอีกครั้ง หรือเลือกบนแผนที่')
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+  }
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || locating) return
     if (kind === 'hours' && !validServiceHours({opensAt, closesAt})) {setError(`เวลาปิดต้องหลังเวลาเปิดอย่างน้อย ${MIN_SERVICE_WINDOW_MINUTES / 60} ชั่วโมง`);return}
     if (kind === 'phone' && !/^0[0-9]{8,9}$/.test(phone.replace(/[\s-]/g, '').replace(/^\+66/, '0'))) {setError('กรุณากรอกหมายเลขโทรศัพท์ 9–10 หลักที่ขึ้นต้นด้วย 0 เช่น 053xxxxxx หรือ 08xxxxxxxx');return}
     pending.current = true;setBusy(true);setError('')
@@ -78,9 +107,15 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     finally {pending.current = false;setBusy(false)}
   }
   const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:'จัดการวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ',phone:'แก้ไขเบอร์โทรติดต่อเทศบาล'}[kind]
-  return <BookingModal title={title} className="admin-modal admin-editor-modal" onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     {kind === 'phone' ? <AdminField label="เบอร์โทรติดต่อเทศบาล"><input type="tel" inputMode="tel" autoComplete="off" required maxLength={16} placeholder={previous?.contactPhone ?? '053xxxxxx'} value={phone} onChange={event => setPhone(event.target.value)} /></AdminField> : kind === 'hours' ? <><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><AdminField label="เวลาเปิดให้บริการ"><input type="time" step={60} required value={opensAt} onChange={event => setOpensAt(event.target.value)} /></AdminField><AdminField label="เวลาปิดให้บริการ"><input type="time" step={60} required value={closesAt} onChange={event => setClosesAt(event.target.value)} /></AdminField>{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
     {kind === 'village' && <><AdminField label="หมู่ที่ (1–99)"><input type="number" min="1" max="99" step="1" required value={number} onChange={event => setNumber(event.target.value)} /></AdminField><p className="admin-muted">ผู้จองเลือกหมู่บ้านจากรายการนี้ เจ้าหน้าที่จัดรถตรวจสอบจุดรับบนแผนที่ก่อนอนุมัติ</p></>}
+    {hasPoint && <section className="admin-parking-location" aria-label={kind === 'depot' ? 'ตำแหน่งศูนย์รถ' : 'ตำแหน่งโรงพยาบาล'}>
+      <AdminButton secondary disabled={locating} onClick={locate}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
+      {locationError && <p className="admin-error" role="alert">{locationError}</p>}
+      <PickupMap locationName={kind === 'depot' ? 'ศูนย์รถ' : 'โรงพยาบาล'} value={point} onChange={selectPoint} />
+      <p className="admin-muted">หรือกรอกพิกัดเองด้านล่าง (เช่น คัดลอกจาก Google Maps)</p>
+    </section>}
     {kind !== 'closure' && kind !== 'hours' && kind !== 'village' && kind !== 'phone' && <><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" required value={latitude} onChange={event => setLatitude(event.target.value)} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" required value={longitude} onChange={event => setLongitude(event.target.value)} /></AdminField></>}
     {kind !== 'depot' && kind !== 'hours' && kind !== 'phone' && <AdminField label="สถานะ"><select value={String(active)} onChange={event => setActive(event.target.value === 'true')}><option value="true">{kind === 'closure' ? 'ปิดบริการ' : 'เปิดใช้งาน'}</option><option value="false">{kind === 'closure' ? 'เปิดบริการอีกครั้ง' : 'ปิดใช้งาน'}</option></select></AdminField>}
     <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
