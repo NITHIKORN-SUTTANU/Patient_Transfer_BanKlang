@@ -139,7 +139,7 @@ export function AdminPage() {
       </div></main>
     {editor?.category === 'accounts' && <AdminAccountForm previous={editor.previous as AdminAccount | undefined} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setNotice('บันทึกข้อมูลและกิจกรรมแล้ว'); remote.reload() }} />}
     {(editor?.category === 'vehicles' || editor?.category === 'drivers') && remote.data && <AdminResourceForm kind={editor.category} previous={editingResource} catalog={remote.data.catalog} accounts={accounts} onClose={() => setEditor(null)} onSaved={saved} />}
-    {windowEditor && windowResource && remote.data && <AdminAvailability kind="drivers" resource={windowResource} windows={remote.data.windows} onClose={() => setWindowEditor(null)} onSaved={saved} />}
+    {windowEditor && windowResource && remote.data && <AdminAvailability kind="drivers" resource={windowResource} daysOff={remote.data.daysOff} onClose={() => setWindowEditor(null)} onSaved={saved} onChanged={message => { setNotice(message); remote.reload() }} />}
     {auditId && <BookingModal title="รายละเอียดกิจกรรม" className="admin-modal" onClose={() => setAuditId(null)}>{selectedEvent ? <><p>{selectedEvent.action} · {selectedEvent.recordId}</p><p>{selectedEvent.at} · {selectedEvent.actor}</p>{selectedEvent.reason && <p>เหตุผล: {selectedEvent.reason}</p>}<h3>ก่อนเปลี่ยนแปลง</h3><pre>{selectedEvent.before || 'รายการใหม่'}</pre><h3>หลังเปลี่ยนแปลง</h3><pre>{selectedEvent.after}</pre></> : <p>ไม่พบกิจกรรมนี้</p>}<AdminButton secondary onClick={() => setAuditId(null)}>ปิดรายละเอียด</AdminButton></BookingModal>}
   </div>
 }

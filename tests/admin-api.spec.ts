@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { enterAdmin, enterDispatcher, mockDispatcherLogin } from './helpers/dispatcher'
 import { pickTime, timeButton } from './helpers/time'
@@ -114,15 +114,26 @@ async function resources(page: Page) {
     Object.assign(catalog.vehicles[0], body, { revision: 5 })
     return route.fulfill({ json: catalog.vehicles[0] })
   })
+  const daysOff: { id: string; driverId: string; date: string; reason: string | null }[] = []
+  const blockedDays: string[] = []
+  await page.route('**/api/admin/resources/drivers/driver/days-off**', route => {
+    const body = route.request().postDataJSON(); fixture.writes.push(body)
+    const remove = route.request().url().endsWith('/remove')
+    const done = body.dates.filter((date: string) => !blockedDays.includes(date))
+    if (remove) daysOff.splice(0, daysOff.length, ...daysOff.filter(day => !done.includes(day.date)))
+    else daysOff.push(...done.map((date: string) => ({ id: `off-${date}`, driverId: 'driver', date, reason: body.reason })))
+    catalog.drivers[0].revision++
+    return route.fulfill({ json: { driverId: 'driver', [remove ? 'removed' : 'added']: done, blocked: body.dates.filter((date: string) => blockedDays.includes(date)), skipped: [], resourceRevision: catalog.drivers[0].revision } })
+  })
   await page.route('**/api/admin/availability**', route => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { windows: windows.filter(window => !window.retiredAt) } })
+    if (route.request().method() === 'GET') return route.fulfill({ json: { windows: windows.filter(window => !window.retiredAt), daysOff } })
     const body = route.request().postDataJSON(); fixture.writes.push(body)
     if (fixture.controls.failWrite) return route.fulfill({ status: 409, json: { error: 'Required', details: { code: 'ASSIGNMENT_WINDOW_REQUIRED' } } })
     Object.assign(windows[0], body, { revision: windows[0].revision + 1, ...(route.request().url().endsWith('/retire') ? { retiredAt: '2030-01-12T00:00:00Z' } : {}) })
     catalog.drivers[0].revision++
     return route.fulfill({ json: { ...windows[0], resourceRevision: catalog.drivers[0].revision } })
   })
-  return { ...fixture, catalog, windows }
+  return { ...fixture, catalog, windows, daysOff, blockedDays }
 }
 
 test('resource edit preserves positions and holds and keeps failed changes for review', async ({ page }) => {
@@ -188,25 +199,53 @@ test('new vehicle requires initial physical state and does not invent working wi
   await expect(toast).toHaveCount(0, { timeout: 8000 })
 })
 
-test('availability editor uses Bangkok time and retains a required window after server rejection', async ({ page }) => {
+const bangkokDay = (offset = 0) => new Date(Date.now() + 7 * 3600000 + offset * 86400000).toISOString().slice(0, 10)
+const dayLabel = (day: string) => new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${day}T12:00:00+07:00`))
+async function calendarDay(picker: Locator, day: string) {
+  const month = new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day.slice(0, 7)}-01T12:00:00Z`))
+  if (!(await picker.getByRole('heading', { name: month }).count())) await picker.getByRole('button', { name: 'เดือนถัดไป', exact: true }).click()
+  return picker.getByRole('group', { name: 'วันหยุด' }).getByRole('button', { name: dayLabel(day) })
+}
+
+test('days off are picked on a calendar (several at once), listed, and removed (FR-055)', async ({ page }) => {
   const fixture = await resources(page)
+  const [first, second] = [bangkokDay(2), bangkokDay(3)]
+  fixture.blockedDays.push(second)
   await enterAdmin(page, '/admin/drivers')
   await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('วันที่', { exact: true }).fill('2030-01-15')
-  await expect(dialog.getByText('วันนั้นทำงาน 06:00–16:00 น.', { exact: true })).toBeVisible()
-  await expect(timeButton(dialog, 'เวลาเริ่มงานของวันนี้')).toContainText('06:00 น.')
-  await dialog.getByLabel('เหตุผลของวันนี้', { exact: true }).fill('ขอปรับช่วงเวลา')
-  fixture.controls.failWrite = true
-  await dialog.getByRole('button', { name: 'ปิดวันนี้ (ลา)', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toContainText('ยังจำเป็นสำหรับงานที่ยืนยันแล้ว')
-  await expect(dialog.getByLabel('เหตุผลของวันนี้', { exact: true })).toHaveValue('ขอปรับช่วงเวลา')
-  expect(fixture.writes[0]).toMatchObject({ expectedRevision: 1, expectedResourceRevision: 4 })
-  expect(fixture.windows[0].retiredAt).toBeNull()
-  fixture.controls.failWrite = false
-  await dialog.getByRole('button', { name: 'ปิดวันนี้ (ลา)', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  expect(fixture.windows[0].retiredAt).toBeTruthy()
+  const dialog = page.getByRole('dialog', { name: 'ช่วงเวลาปฏิบัติงาน' })
+  await expect(dialog.getByText('ยังไม่มีวันหยุดที่กำหนดไว้', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '+ เพิ่มวันหยุด', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'เลือกวันหยุด' })
+  const save = picker.getByRole('button', { name: 'บันทึกวันหยุด', exact: true })
+  await expect(save).toBeDisabled()
+  if (bangkokDay(-1).slice(0, 7) === bangkokDay().slice(0, 7)) await expect(picker.getByRole('button', { name: dayLabel(bangkokDay(-1)) })).toBeDisabled()
+  for (const day of [first, second]) await (await calendarDay(picker, day)).click()
+  await expect(picker.getByText('เลือกแล้ว 2 วัน', { exact: true })).toBeVisible()
+  await expect(save).toBeDisabled()
+  await picker.getByLabel('เหตุผล', { exact: true }).fill('ลาพักร้อน')
+  await save.click()
+  await expect(picker).toHaveCount(0)
+  expect(fixture.writes[0]).toEqual({ expectedResourceRevision: 4, dates: [first, second], reason: 'ลาพักร้อน' })
+  await expect(page.locator('.app-toast').getByRole('status')).toHaveText('เพิ่มวันหยุด 1 วันแล้ว')
+  await expect(dialog.getByRole('status')).toContainText(`${dayLabel(second)} มีงานที่ยืนยันแล้ว`)
+  const list = dialog.getByRole('list', { name: 'วันหยุดที่กำหนดไว้' })
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(list).toContainText(`${dayLabel(first)} · ลาพักร้อน`)
+  // An existing day off is marked and cannot be picked again.
+  await dialog.getByRole('button', { name: '+ เพิ่มวันหยุด', exact: true }).click()
+  await expect(await calendarDay(picker, first)).toBeDisabled()
+  await expect(await calendarDay(picker, first)).toHaveAccessibleName(`${dayLabel(first)} (เป็นวันหยุดแล้ว)`)
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  // Removing asks once more, then reopens the day.
+  await list.getByRole('button', { name: `ยกเลิกวันหยุด ${dayLabel(first)}`, exact: true }).click()
+  expect(fixture.writes).toHaveLength(1)
+  await list.getByRole('button', { name: `ยืนยันยกเลิกวันหยุด ${dayLabel(first)}`, exact: true }).click()
+  await expect(dialog.getByText('ยังไม่มีวันหยุดที่กำหนดไว้', { exact: true })).toBeVisible()
+  expect(fixture.writes[1]).toEqual({ expectedResourceRevision: 5, dates: [first], reason: 'ยกเลิกวันหยุด' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
 test('standing daily working hours are set and cleared without dates (FR-055)', async ({ page }) => {
@@ -245,16 +284,6 @@ test('standing daily working hours are set and cleared without dates (FR-055)', 
   await dialog.getByRole('button', { name: 'ยกเลิกเวลาทำงานประจำวัน', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(daily[1]).toEqual({ expectedResourceRevision: 5, clear: true, reason: 'ยกเลิกเวลาประจำ' })
-  // The separate day part shows a chosen day's hours, or offers to open a day without hours.
-  await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
-  await expect(dialog.getByRole('group', { name: 'วันลา / ปรับเวลารายวัน' })).toBeVisible()
-  await dialog.getByLabel('วันที่', { exact: true }).fill('2030-01-15')
-  await expect(timeButton(dialog, 'เวลาเลิกงานของวันนี้')).toContainText('16:00 น.')
-  await expect(dialog.getByRole('button', { name: 'บันทึกเวลาวันนี้', exact: true })).toBeVisible()
-  await dialog.getByLabel('วันที่', { exact: true }).fill('2030-01-16')
-  await expect(dialog.getByText('วันนั้นไม่มีเวลาทำงาน (ปิดหรือลาแล้ว หรือยังไม่ได้กำหนด)', { exact: true })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'ปิดวันนี้ (ลา)', exact: true })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'เปิดวันนี้ให้ทำงาน', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 

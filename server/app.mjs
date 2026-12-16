@@ -11,7 +11,7 @@ import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminSummary, saveAccount } from './admin.mjs'
-import { listWindows, saveDailyHours, saveResource, saveWindow } from './admin-resources.mjs'
+import { listWindows, saveDailyHours, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
 import { notificationFailures,reviewNotification } from './notification-review.mjs'
@@ -212,6 +212,8 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(newWindow) return saveWindow(client,user,body,now,{kind:newWindow[1],resourceId:newWindow[2]})
           const dailyHours=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/daily-hours$/)
           if(dailyHours) return saveDailyHours(client,user,body,now,{kind:dailyHours[1],resourceId:dailyHours[2]})
+          const daysOff=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/days-off(\/remove)?$/)
+          if(daysOff) return saveDaysOff(client,user,body,now,{kind:daysOff[1],resourceId:daysOff[2],remove:!!daysOff[3]})
           const windowMatch=path.match(/^\/api\/admin\/availability\/([^/]+)(\/retire)?$/)
           if(windowMatch) return saveWindow(client,user,body,now,{id:windowMatch[1],retire:!!windowMatch[2]})
           const resourceMatch=path.match(/^\/api\/resources\/(vehicles|drivers)\/([^/]+)\/readiness$/)
@@ -283,7 +285,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/admin/accounts') {send(200,await adminAccounts(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/summary') {send(200,await adminSummary(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/analytics') {send(200,await adminAnalytics(client,user));return}
-        if(request.method==='GET'&&path==='/api/admin/availability') {send(200,await listWindows(client,user));return}
+        if(request.method==='GET'&&path==='/api/admin/availability') {send(200,await listWindows(client,user,now));return}
         if(request.method==='GET'&&path==='/api/admin/service-data') {send(200,await serviceData(client,user,contactPhone));return}
         if(request.method==='GET'&&path==='/api/profiles') {send(200,await listProfiles(client,user));return}
         if(request.method==='GET'&&(path==='/api/driver/history'||path==='/api/driver/future')) {

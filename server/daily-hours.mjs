@@ -4,8 +4,8 @@
 // administrator closed (leave, day off) keeps its retired row and is never re-created.
 export const DAILY_HORIZON_DAYS=60
 
-const bangkokDay=now=>new Date(Date.parse(now)+7*3600000).toISOString().slice(0,10)
-const addDays=(day,days)=>new Date(Date.parse(`${day}T00:00:00Z`)+days*86400000).toISOString().slice(0,10)
+export const bangkokDay=now=>new Date(Date.parse(now)+7*3600000).toISOString().slice(0,10)
+export const addDays=(day,days)=>new Date(Date.parse(`${day}T00:00:00Z`)+days*86400000).toISOString().slice(0,10)
 
 // Creates missing daily windows from today until the later of the rolling horizon and
 // untilDate. Days whose hours already ended, days with any generated row (even a retired

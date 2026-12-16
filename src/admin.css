@@ -303,3 +303,13 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-time-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; border: 1px solid #c9dcd6; border-radius: 12px; background: #f5fbf9; color: #1a5252; padding: 12px 14px; font: inherit; font-size: 16px; font-weight: 400; text-align: left; cursor: pointer; }
 .admin-time-trigger > span:last-child { color: var(--color-primary); font-size: 22px; line-height: 1; }
 .admin-time-trigger:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+
+/* FR-055 days off: list below the daily hours, calendar shows existing days off. */
+.admin-day-off { display: grid; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #e5e7eb; }
+.admin-day-off h3 { margin: 0; font-size: 17px; }
+.admin-day-off > .admin-button { justify-self: start; }
+.admin-day-off .admin-day-off-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.admin-day-off-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #d8e7e2; border-radius: 12px; background: #f8fcfa; }
+.admin-day-off-list li .admin-button { min-height: 40px; padding: 6px 14px; flex: none; }
+.admin-day-off-calendar button.is-off { background: #fdecec; color: #b23b3b; text-decoration: line-through; }
+.admin-day-off-modal .admin-field { margin-top: 12px; }
