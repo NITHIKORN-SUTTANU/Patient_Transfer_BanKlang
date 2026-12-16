@@ -13,6 +13,22 @@ const thai = (value: string) => new Date(Date.parse(value) + 7 * 3600000).toISOS
 const thaiDay = (value: string) => thai(value).slice(0, 10)
 const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10)
 const HORIZON_DAYS = 60
+const dayPart = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', ...options }).format(new Date(`${day}T12:00:00+07:00`))
+const shortWeekday = (day: string) => ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'][new Date(`${day}T00:00:00Z`).getUTCDay()]
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
+type DayOffGroup = { key: string; dates: string[]; reason: string | null; label: string }
+// Consecutive days off with the same reason read as one leave (e.g. 19–21 ธ.ค., 3 วัน).
+function groupDaysOff(days: DayOff[]): DayOffGroup[] {
+  const groups: DayOffGroup[] = []
+  for (const day of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
+    const previous = groups.at(-1)
+    if (previous && previous.reason === day.reason && addDays(previous.dates.at(-1)!, 1) === day.date) previous.dates.push(day.date)
+    else groups.push({ key: day.id, dates: [day.date], reason: day.reason, label: '' })
+  }
+  return groups.map(group => ({ ...group, label: group.dates.length > 1 ? `${dayOffLabel(group.dates[0])} – ${dayOffLabel(group.dates.at(-1)!)}` : dayOffLabel(group.dates[0]) }))
+}
+const CalendarIcon = () => <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+const TrashIcon = () => <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" /></svg>
 const section = { border: 0, padding: 0, margin: 0, minWidth: 0 }
 const heading = { fontWeight: 700, padding: 0, marginBottom: 8 }
 
@@ -58,13 +74,14 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onSaved, o
     ].filter(Boolean).join(' · '))
     if (saved.added.length) onChanged(`เพิ่มวันหยุด ${saved.added.length} วันแล้ว`)
   }
-  async function removeDayOff(day: string) {
-    if (removing !== day) { setRemoving(day); return }
-    const saved = await send<{ removed: string[]; blocked: string[] }>('off', `/admin/resources/${kind}/${resource.id}/days-off/remove`, { dates: [day], reason: 'ยกเลิกวันหยุด' })
+  async function removeDayOff(group: DayOffGroup) {
+    const saved = await send<{ removed: string[]; blocked: string[] }>('off', `/admin/resources/${kind}/${resource.id}/days-off/remove`, { dates: group.dates, reason: 'ยกเลิกวันหยุด' })
     setRemoving('')
-    if (saved?.removed.length) { setResult(''); onChanged(`ยกเลิกวันหยุด ${dayOffLabel(day)} แล้ว คนขับทำงานวันนั้นตามเวลาประจำวัน`) }
-    else if (saved) setResult(`${dayOffLabel(day)} ยกเลิกวันหยุดไม่ได้ กรุณาโหลดข้อมูลล่าสุด`)
+    if (saved?.removed.length) { setResult(saved.blocked.length ? `${days(saved.blocked)} ยกเลิกวันหยุดไม่ได้` : ''); onChanged(`ยกเลิกวันหยุด ${saved.removed.length} วันแล้ว คนขับทำงานตามเวลาประจำวัน`) }
+    else if (saved) setResult(`${group.label} ยกเลิกวันหยุดไม่ได้ กรุณาโหลดข้อมูลล่าสุด`)
   }
+  const when = (day: string) => { const n = daysBetween(today, day); return n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน` }
+  const groups = groupDaysOff(own)
   const message = (part: 'daily' | 'off') => error?.part === part && <p role="alert" className="admin-error">{error.text}</p>
   return <BookingModal title="ช่วงเวลาปฏิบัติงาน" className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
     <p>{resource.name}</p><p className="admin-muted">เวลาไทย ช่วงเวลาต้องครอบคลุมการเดินทางจนพร้อมใช้งานครั้งถัดไป</p>
@@ -82,15 +99,36 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onSaved, o
       </fieldset>
     </form>
     <section className="admin-day-off" aria-labelledby="day-off-heading">
-      <h3 id="day-off-heading" style={heading}>วันหยุด / วันลา</h3>
-      <p className="admin-muted">คนขับไม่ทำงานในวันที่กำหนด ระบบจะไม่มอบหมายงานในวันนั้น กำหนดล่วงหน้าได้ไม่เกิน {HORIZON_DAYS} วัน</p>
+      <div className="admin-day-off-header">
+        <div><h3 id="day-off-heading">วันหยุด / วันลา{own.length > 0 && <span className="admin-day-off-count">{own.length} วัน</span>}</h3>
+          <p className="admin-muted">วันที่กำหนดไว้ ระบบจะไม่มอบหมายงานให้คนขับ (ล่วงหน้าไม่เกิน {HORIZON_DAYS} วัน)</p></div>
+        <button type="button" className="admin-day-off-add" disabled={busy} onClick={() => { setError(null); setResult(''); setRemoving(''); setPicking(true) }}><span aria-hidden="true">＋</span>เพิ่มวันหยุด</button>
+      </div>
       {result && <p role="status" className="admin-warning">{result}</p>}
-      {own.length ? <ul className="admin-day-off-list" aria-label="วันหยุดที่กำหนดไว้">{own.map(day => <li key={day.id}>
-        <span><strong>{dayOffLabel(day.date)}</strong>{day.reason && <span className="admin-muted"> · {day.reason}</span>}</span>
-        <AdminButton secondary danger disabled={busy} aria-label={removing === day.date ? `ยืนยันยกเลิกวันหยุด ${dayOffLabel(day.date)}` : `ยกเลิกวันหยุด ${dayOffLabel(day.date)}`} onClick={() => void removeDayOff(day.date)}>{removing === day.date ? 'ยืนยันยกเลิก' : 'ยกเลิก'}</AdminButton>
-      </li>)}</ul> : <p className="admin-muted">ยังไม่มีวันหยุดที่กำหนดไว้</p>}
+      {groups.length ? <ul className="admin-day-off-list" aria-label="วันหยุดที่กำหนดไว้">{groups.map(group => {
+        const first = group.dates[0], last = group.dates.at(-1)!, many = group.dates.length > 1
+        const sameMonth = first.slice(0, 7) === last.slice(0, 7)
+        return <li key={group.key} className={removing === group.key ? 'is-confirming' : ''}>
+          <span className="admin-day-off-date" aria-hidden="true">
+            <span className="month">{dayPart(first, { month: 'short' })}{many && !sameMonth ? `–${dayPart(last, { month: 'short' })}` : ''}</span>
+            <span className="day">{Number(first.slice(8))}{many ? `–${Number(last.slice(8))}` : ''}</span>
+            <span className="weekday">{shortWeekday(first)}{many ? `–${shortWeekday(last)}` : ''}</span>
+          </span>
+          <span className="admin-day-off-info">
+            <strong>{group.label}</strong>
+            <span className="admin-day-off-meta"><span className="admin-day-off-when">{when(first)}</span>{many && <span>{group.dates.length} วัน</span>}{group.reason && <span>{group.reason}</span>}</span>
+            {removing === group.key && <span className="admin-day-off-confirm" role="group" aria-label="ยืนยันการยกเลิกวันหยุด">
+              <span>ยกเลิกวันหยุดนี้? คนขับจะกลับมาทำงานตามเวลาประจำวัน</span>
+              <span className="admin-day-off-confirm-actions">
+                <button type="button" className="admin-day-off-keep" disabled={busy} onClick={() => setRemoving('')}>ไม่ยกเลิก</button>
+                <button type="button" className="admin-day-off-remove-confirm" disabled={busy} aria-label={`ยืนยันยกเลิกวันหยุด ${group.label}`} onClick={() => void removeDayOff(group)}>{busy ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิก'}</button>
+              </span>
+            </span>}
+          </span>
+          {removing !== group.key && <button type="button" className="admin-day-off-remove" disabled={busy} aria-label={`ยกเลิกวันหยุด ${group.label}`} title="ยกเลิกวันหยุด" onClick={() => setRemoving(group.key)}><TrashIcon /></button>}
+        </li>
+      })}</ul> : <div className="admin-day-off-empty"><CalendarIcon /><span><strong>ยังไม่มีวันหยุดที่กำหนดไว้</strong><span className="admin-muted">กด “เพิ่มวันหยุด” แล้วแตะวันที่บนปฏิทิน เลือกได้หลายวัน</span></span></div>}
       {message('off')}
-      <AdminButton disabled={busy} onClick={() => { setError(null); setResult(''); setPicking(true) }}>+ เพิ่มวันหยุด</AdminButton>
     </section>
     {picking && <DayOffPicker today={today} last={last} existing={own.map(day => day.date)} busy={busy} error={error?.part === 'picker' ? error.text : ''} onClose={() => { setPicking(false); setError(null) }} onConfirm={(dates, dayReason) => void addDaysOff(dates, dayReason)} />}
   </BookingModal>

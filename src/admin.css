@@ -304,12 +304,39 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-time-trigger > span:last-child { color: var(--color-primary); font-size: 22px; line-height: 1; }
 .admin-time-trigger:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 
-/* FR-055 days off: list below the daily hours, calendar shows existing days off. */
-.admin-day-off { display: grid; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #e5e7eb; }
-.admin-day-off h3 { margin: 0; font-size: 17px; }
-.admin-day-off > .admin-button { justify-self: start; }
+/* FR-055 days off: calendar-style date cards below the daily hours. */
+.admin-day-off { display: grid; gap: 12px; margin-top: 18px; padding-top: 18px; border-top: 1px solid #e5e7eb; }
+.admin-day-off-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.admin-day-off-header h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font-size: 17px; font-weight: 700; }
+.admin-day-off-header p { margin: 0; font-size: 14px; }
+.admin-day-off-count { padding: 2px 9px; border-radius: 999px; background: #e6f3ef; color: var(--color-primary); font-size: 13px; font-weight: 700; }
+.admin-day-off .admin-day-off-add { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 40px; padding: 6px 12px; border: 1px solid #c5ded6; border-radius: 10px; background: white; color: var(--color-primary); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.admin-day-off .admin-day-off-add span { font-size: 16px; line-height: 1; }
+.admin-day-off-add:hover:not(:disabled) { background: #f2faf7; border-color: var(--color-primary); }
+.admin-day-off-add:focus-visible, .admin-day-off-remove:focus-visible, .admin-day-off-confirm button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .admin-day-off .admin-day-off-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.admin-day-off-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #d8e7e2; border-radius: 12px; background: #f8fcfa; }
-.admin-day-off-list li .admin-button { min-height: 40px; padding: 6px 14px; flex: none; }
+.admin-day-off-list li { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid #e1ece8; border-radius: 14px; background: white; }
+.admin-day-off-list li.is-confirming { border-color: #f0c4ca; background: #fff8f8; }
+.admin-day-off-date { display: grid; flex: none; width: 62px; overflow: hidden; border: 1px solid #d5e6e0; border-radius: 10px; text-align: center; background: white; }
+.admin-day-off-date .month { padding: 2px 0; background: var(--color-primary); color: white; font-size: 12px; font-weight: 700; }
+.admin-day-off-date .day { padding-top: 2px; color: var(--color-ink); font-size: 20px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.admin-day-off-date .weekday { padding-bottom: 3px; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
+.admin-day-off-info { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.admin-day-off-info strong { color: var(--color-ink); font-size: 15px; }
+.admin-day-off-meta { display: flex; flex-wrap: wrap; gap: 4px 6px; color: var(--color-muted); font-size: 13px; }
+.admin-day-off-meta > span { padding: 1px 8px; border-radius: 999px; background: #f1f5f4; }
+.admin-day-off-meta > .admin-day-off-when { background: #e6f3ef; color: var(--color-primary); font-weight: 600; }
+.admin-day-off .admin-day-off-remove { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: #8a9b98; cursor: pointer; }
+.admin-day-off-remove:hover:not(:disabled) { background: #fdecee; color: var(--color-error); }
+.admin-day-off-confirm { display: grid; gap: 8px; margin-top: 6px; color: var(--color-error); font-size: 14px; }
+.admin-day-off-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-day-off .admin-day-off-confirm button { min-height: 38px; padding: 6px 14px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.admin-day-off-keep { border: 1px solid #c5ded6; background: white; color: var(--color-primary); }
+.admin-day-off-remove-confirm { border: 1px solid var(--color-error); background: var(--color-error); color: white; }
+.admin-day-off-empty { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1.5px dashed #cfe0da; border-radius: 14px; color: var(--color-primary); }
+.admin-day-off-empty > span { display: grid; gap: 2px; }
+.admin-day-off-empty strong { color: var(--color-ink); font-size: 15px; }
+.admin-day-off-empty .admin-muted { font-size: 13px; }
 .admin-day-off-calendar button.is-off { background: #fdecec; color: #b23b3b; text-decoration: line-through; }
 .admin-day-off-modal .admin-field { margin-top: 12px; }
+@media (pointer: coarse) { .admin-day-off-add, .admin-day-off-remove { min-height: 44px; } .admin-day-off-remove { width: 44px; height: 44px; } }
