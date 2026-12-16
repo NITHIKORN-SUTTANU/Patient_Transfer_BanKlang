@@ -14,7 +14,7 @@ import {
   parseVehicleCapabilities,
 } from '../domain/capacity'
 import { ApiError } from './apiError'
-import type { AdminResource, AvailabilityWindow, StaffAccount } from './adminApi'
+import type { AdminResource, AvailabilityWindow, DayOff, StaffAccount } from './adminApi'
 import type { CitizenBooking, PatientProfile } from './citizenApi'
 import type { ApiBooking } from './dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY as DB_KEY } from './interactiveDemo'
@@ -108,6 +108,8 @@ interface DemoDatabase {
   vehicles: AdminResource[]
   drivers: AdminResource[]
   windows: AvailabilityWindow[]
+  /** FR-055 driver days off (added later; older saved demo data has none). */
+  daysOff?: DayOff[]
   bookings: CitizenBooking[]
   dispatcherQueueSamplesAdded?: true
   profiles: PatientProfile[]
@@ -1353,7 +1355,7 @@ export async function handleDemoApiRequest<T>(
       if (!clear) for (let index = 0; index < 60; index++) {
         const day = new Date(Date.parse(today) + index * 86400000).toISOString().slice(0, 10)
         const startsAt = `${day}T${startTime}:00+07:00`, endsAt = `${day}T${endTime}:00+07:00`
-        if (Date.parse(endsAt) <= now || db.windows.some(w => w.driverId === resourceId && (w.dailyOn === day || (Date.parse(w.startsAt) <= Date.parse(startsAt) && Date.parse(w.endsAt) >= Date.parse(endsAt))))) continue
+        if (Date.parse(endsAt) <= now || db.daysOff?.some(off => off.driverId === resourceId && off.date === day) || db.windows.some(w => w.driverId === resourceId && (w.dailyOn === day || (Date.parse(w.startsAt) <= Date.parse(startsAt) && Date.parse(w.endsAt) >= Date.parse(endsAt))))) continue
         db.windows.push({ id: `win-demo-${db.seq++}`, vehicleId: null, driverId: resourceId, startsAt, endsAt, revision: 1, dailyOn: day })
         created++
       }
@@ -1362,6 +1364,38 @@ export async function handleDemoApiRequest<T>(
       recordAudit(db, { action: 'SET_DAILY_HOURS', entityType: kind, entityId: resourceId, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), before, after })
       saveDb(db)
       return { driverId: resourceId, ...after, resourceRevision: driver.revision } as T
+    }
+
+    // FR-055 days off by date, mirroring POST /api/admin/resources/drivers/:id/days-off[/remove].
+    if (sub === 'days-off' && kind === 'drivers' && resourceId) {
+      const driver = db.drivers.find(r => r.id === resourceId)
+      if (!driver) throw new ApiError(404)
+      const remove = parts[6] === 'remove'
+      const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)
+      const last = new Date(Date.parse(`${today}T00:00:00Z`) + 59 * 86400000).toISOString().slice(0, 10)
+      const dates = Array.isArray(body?.dates) ? (body.dates as unknown[]) : []
+      if (!dates.length || dates.some(day => typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day < today || day > last)) throw new ApiError(400)
+      const reason = String(body?.reason ?? '')
+      db.daysOff ??= []
+      const done: string[] = [], skipped: string[] = []
+      for (const day of [...(dates as string[])].sort()) {
+        const offList: DayOff[] = db.daysOff
+        const existing: DayOff | undefined = offList.find(off => off.driverId === resourceId && off.date === day)
+        if (remove ? !existing : existing) { skipped.push(day); continue }
+        if (remove) {
+          db.daysOff = offList.filter(off => off !== existing)
+          if (driver.dailyStartTime && driver.dailyEndTime && !db.windows.some(w => w.driverId === resourceId && w.dailyOn === day))
+            db.windows.push({ id: `win-demo-${db.seq++}`, vehicleId: null, driverId: resourceId, startsAt: `${day}T${driver.dailyStartTime}:00+07:00`, endsAt: `${day}T${driver.dailyEndTime}:00+07:00`, revision: 1, dailyOn: day })
+        } else {
+          db.windows = db.windows.filter(w => !(w.driverId === resourceId && w.dailyOn === day))
+          db.daysOff.push({ id: `off-demo-${db.seq++}`, driverId: resourceId, date: day, reason })
+        }
+        done.push(day)
+        recordAudit(db, { action: remove ? 'REMOVE_DAY_OFF' : 'SET_DAY_OFF', entityType: kind, entityId: resourceId, actor: 'ผู้ดูแลระบบ (สาธิต)', reason, after: { date: day } })
+      }
+      driver.revision = (driver.revision ?? 1) + 1
+      saveDb(db)
+      return { driverId: resourceId, [remove ? 'removed' : 'added']: done, blocked: [], skipped, resourceRevision: driver.revision } as T
     }
 
     if (sub === 'windows' && resourceId) {
@@ -1422,7 +1456,8 @@ export async function handleDemoApiRequest<T>(
   }
 
   if (pathname === '/admin/availability' && !isPost) {
-    return { windows: db.windows } as T
+    const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)
+    return { windows: db.windows, daysOff: (db.daysOff ?? []).filter(off => off.date >= today).sort((a, b) => a.date.localeCompare(b.date)) } as T
   }
 
   if (pathname.startsWith('/admin/availability/') && isPost) {

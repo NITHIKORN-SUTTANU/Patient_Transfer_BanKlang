@@ -106,14 +106,14 @@ test('original admin screens manage resources, windows and driver revocation thr
     await picker.getByLabel('เหตุผล', { exact: true }).fill('ลาพักร้อนทดสอบ')
     await picker.getByRole('button', { name: 'บันทึกวันหยุด', exact: true }).click()
     await expect(picker).toHaveCount(0)
-    const list = dialog.getByRole('list', { name: 'วันหยุดที่กำหนดไว้' })
-    await expect(list.getByRole('listitem')).toHaveCount(2)
-    await expect(list.getByRole('listitem').first()).toContainText('ลาพักร้อนทดสอบ')
+    const list = dialog.getByRole('table', { name: 'วันหยุดที่กำหนดไว้' })
+    await expect(list.locator('tbody tr')).toHaveCount(2)
+    await expect(list.locator('tbody tr').first()).toContainText('ลาพักร้อนทดสอบ')
     expect((await api.pool.query('SELECT retired_at FROM patient_transfer.availability_windows WHERE id=$1', [window.id])).rows[0].retired_at).not.toBeNull()
     // Removing a day off reopens that same generated day with the daily hours.
     await list.getByRole('button', { name: /^ยกเลิกวันหยุด .* 15 / }).click()
     await list.getByRole('button', { name: /^ยืนยันยกเลิกวันหยุด .* 15 / }).click()
-    await expect(list.getByRole('listitem')).toHaveCount(1)
+    await expect(list.locator('tbody tr')).toHaveCount(1)
     const reopened = (await api.pool.query('SELECT starts_at,ends_at,retired_at FROM patient_transfer.availability_windows WHERE id=$1', [window.id])).rows[0]
     expect([reopened.starts_at.toISOString(), reopened.ends_at.toISOString(), reopened.retired_at]).toEqual(['2030-01-14T21:30:00.000Z', '2030-01-15T11:00:00.000Z', null])
     await dialog.getByRole('button', { name: 'ปิด', exact: true }).click()

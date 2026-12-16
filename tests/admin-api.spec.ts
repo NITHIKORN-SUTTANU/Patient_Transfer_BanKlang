@@ -207,7 +207,7 @@ async function calendarDay(picker: Locator, day: string) {
   return picker.getByRole('group', { name: 'วันหยุด' }).getByRole('button', { name: dayLabel(day) })
 }
 
-test('days off are picked on a calendar (several at once), shown as date cards, and removed (FR-055)', async ({ page }) => {
+test('days off are picked on a calendar (several at once), listed in a table, and removed (FR-055)', async ({ page }) => {
   const fixture = await resources(page)
   const [first, second, third, fourth] = [bangkokDay(2), bangkokDay(3), bangkokDay(4), bangkokDay(5)]
   fixture.blockedDays.push(second)
@@ -229,13 +229,15 @@ test('days off are picked on a calendar (several at once), shown as date cards, 
   expect(fixture.writes[0]).toEqual({ expectedResourceRevision: 4, dates: [first, second, third, fourth], reason: 'ลาพักร้อน' })
   await expect(page.locator('.app-toast').getByRole('status')).toHaveText('เพิ่มวันหยุด 3 วันแล้ว')
   await expect(dialog.getByRole('status')).toContainText(`${dayLabel(second)} มีงานที่ยืนยันแล้ว`)
-  const list = dialog.getByRole('list', { name: 'วันหยุดที่กำหนดไว้' })
-  // Back-to-back days with the same reason are one card; each card says when it starts.
-  await expect(list.getByRole('listitem')).toHaveCount(2)
-  await expect(list.getByRole('listitem').first()).toContainText(dayLabel(first))
-  await expect(list.getByRole('listitem').first()).toContainText('อีก 2 วันลาพักร้อน')
-  await expect(list.getByRole('listitem').nth(1)).toContainText(`${dayLabel(third)} – ${dayLabel(fourth)}`)
-  await expect(list.getByRole('listitem').nth(1)).toContainText('2 วัน')
+  const list = dialog.getByRole('table', { name: 'วันหยุดที่กำหนดไว้' })
+  const rows = list.locator('tbody tr')
+  // Back-to-back days with the same reason are one row; each row says when it starts.
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first().getByRole('rowheader')).toContainText(dayLabel(first))
+  await expect(rows.first().getByRole('rowheader')).toContainText('อีก 2 วัน')
+  await expect(rows.first().getByRole('cell').nth(1)).toHaveText('ลาพักร้อน')
+  await expect(rows.nth(1).getByRole('rowheader')).toContainText(`${dayLabel(third)} – ${dayLabel(fourth)}`)
+  await expect(rows.nth(1).getByRole('cell').first()).toHaveText('2 วัน')
   await expect(dialog.getByText('3 วัน', { exact: true })).toBeVisible()
   // An existing day off is marked and cannot be picked again.
   await dialog.getByRole('button', { name: 'เพิ่มวันหยุด', exact: true }).click()
@@ -251,7 +253,7 @@ test('days off are picked on a calendar (several at once), shown as date cards, 
   await expect(list.getByRole('button', { name: `ยืนยันยกเลิกวันหยุด ${dayLabel(first)}`, exact: true })).toHaveCount(0)
   await list.getByRole('button', { name: `ยกเลิกวันหยุด ${dayLabel(first)}`, exact: true }).click()
   await list.getByRole('button', { name: `ยืนยันยกเลิกวันหยุด ${dayLabel(first)}`, exact: true }).click()
-  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(rows).toHaveCount(1)
   expect(fixture.writes[1]).toEqual({ expectedResourceRevision: 5, dates: [first], reason: 'ยกเลิกวันหยุด' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

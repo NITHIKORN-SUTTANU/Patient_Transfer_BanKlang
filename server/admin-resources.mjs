@@ -148,8 +148,50 @@ export async function saveDailyHours(client,user,body,now,{kind,resourceId}) {
 // FR-055 days off: the administrator picks Bangkok dates (today to the end of the 60-day horizon).
 // Adding closes each date's generated window, so it is never re-created; removing reopens it with
 // the current daily hours. A date an unfinished assignment still needs is refused and named in
-// `blocked`; a date with no generated window (no hours that day) is named in `skipped`.
+// `blocked`; a day covered by an administrator-added window is cut out of it; a day without any
+// working hours yet is recorded as a closed day, so it stays off once daily hours are set.
+// `skipped` names dates that already were (or, when removing, were not) days off.
 const realDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(`${value}T00:00:00Z`))&&new Date(`${value}T00:00:00Z`).toISOString().slice(0,10)===value
+// A day whose hours come from an administrator-added window (not the daily hours) is taken out
+// of that window: the parts before and after the Bangkok day stay as new windows, the window is
+// retired and a closed daily row for the day records the day off (so it is listed, never
+// generated and can be reopened). An unfinished assignment on that day refuses it (blocked).
+async function dayOffFromCoveringWindows(client,user,resourceId,day,reason,now) {
+  const dayStart=new Date(`${day}T00:00:00+07:00`),dayEnd=new Date(`${addDays(day,1)}T00:00:00+07:00`)
+  const {rows:covering}=await client.query(`SELECT * FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL
+    AND daily_on IS NULL AND starts_at<$3 AND ends_at>$2 ORDER BY starts_at,id FOR UPDATE`,[resourceId,dayStart,dayEnd])
+  if(!covering.length) {
+    // No working hours that day yet (e.g. daily hours not set): record the day off anyway, so it is
+    // listed now and stays off when daily hours are set later (a day with any row is never generated).
+    const {rows:[driver]}=await client.query('SELECT daily_starts,daily_ends FROM patient_transfer.drivers WHERE id=$1',[resourceId])
+    const {rows:[marker]}=await client.query(`INSERT INTO patient_transfer.availability_windows(driver_id,starts_at,ends_at,daily_on,retired_at)
+      VALUES($1,COALESCE(($2::date+$3::time) AT TIME ZONE 'Asia/Bangkok',$5),COALESCE(($2::date+$4::time) AT TIME ZONE 'Asia/Bangkok',$6),$2::date,$7) RETURNING *`,
+      [resourceId,day,driver.daily_starts,driver.daily_ends,dayStart,dayEnd,now])
+    await audit(client,user,'SET_DAY_OFF','drivers',marker.id,null,windowSnapshot(marker),reason,now)
+    return 'added'
+  }
+  await client.query('SAVEPOINT day_off_split')
+  try {
+    let from=null,until=null
+    for(const window of covering) {
+      if(window.starts_at<dayStart) await client.query('INSERT INTO patient_transfer.availability_windows(driver_id,starts_at,ends_at) VALUES($1,$2,$3)',[resourceId,window.starts_at,dayStart])
+      if(window.ends_at>dayEnd) await client.query('INSERT INTO patient_transfer.availability_windows(driver_id,starts_at,ends_at) VALUES($1,$2,$3)',[resourceId,dayEnd,window.ends_at])
+      await client.query('UPDATE patient_transfer.availability_windows SET retired_at=$2 WHERE id=$1',[window.id,now])
+      const start=window.starts_at>dayStart?window.starts_at:dayStart,end=window.ends_at<dayEnd?window.ends_at:dayEnd
+      if(!from||start<from) from=start
+      if(!until||end>until) until=end
+    }
+    const {rows:[marker]}=await client.query(`INSERT INTO patient_transfer.availability_windows(driver_id,starts_at,ends_at,daily_on,retired_at)
+      VALUES($1,$2,$3,$4::date,$5) RETURNING *`,[resourceId,from,until,day,now])
+    await client.query('RELEASE SAVEPOINT day_off_split')
+    await audit(client,user,'SET_DAY_OFF','drivers',marker.id,{windows:covering.map(windowSnapshot)},windowSnapshot(marker),reason,now)
+    return 'added'
+  } catch(error) {
+    await client.query('ROLLBACK TO SAVEPOINT day_off_split')
+    if(error.code!=='23514') throw error
+    return 'blocked'
+  }
+}
 export async function saveDaysOff(client,user,body,now,{kind,resourceId,remove=false}) {
   check(user.role==='admin',403,'Administrator authority required')
   check(kind==='drivers',404,'Days off apply to drivers only')
@@ -165,7 +207,22 @@ export async function saveDaysOff(client,user,body,now,{kind,resourceId,remove=f
   const done=[],blocked=[],skipped=[]
   for(const day of dates) {
     const {rows:[row]}=await client.query('SELECT * FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on=$2::date FOR UPDATE',[resourceId,day])
+    if(!row&&!remove) {
+      const result=await dayOffFromCoveringWindows(client,user,resourceId,day,reason,now)
+      ;(result==='added'?done:result==='blocked'?blocked:skipped).push(day);continue
+    }
     if(!row||(remove?!row.retired_at:!!row.retired_at)) {skipped.push(day);continue}
+    if(remove&&!resource.daily_starts) {
+      // No daily hours: a day off recorded before any hours existed has nothing to reopen, so it is deleted;
+      // one cut out of an administrator-added window gets that part of the window back.
+      const {rows:[origin]}=await client.query(`SELECT before_data FROM patient_transfer.audit_logs WHERE entity_id=$1 AND action IN ('SET_DAY_OFF','RETIRE_AVAILABILITY')
+        ORDER BY recorded_at DESC LIMIT 1`,[row.id])
+      if(origin&&origin.before_data===null) {
+        await client.query('DELETE FROM patient_transfer.availability_windows WHERE id=$1',[row.id])
+        await audit(client,user,'REMOVE_DAY_OFF','drivers',row.id,windowSnapshot(row),null,reason,now)
+        done.push(day);continue
+      }
+    }
     await client.query('SAVEPOINT day_off')
     try {
       const {rows:[saved]}=remove
