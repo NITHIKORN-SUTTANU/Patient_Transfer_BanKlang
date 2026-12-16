@@ -11,7 +11,7 @@ export interface AdminEditor { category: AdminCategory; previous?: AdminEntity; 
 export function AdminButton(props: Parameters<typeof BookingButton>[0]) { return <BookingButton {...props} className={`admin-button ${props.className || ''}`} /> }
 export function AdminField({ label, children }: { label: string; children: ReactNode }) { return <label className="admin-field"><span>{label}</span>{children}</label> }
 export function AdminToggle({ label, checked, onChange, on = 'เปิดใช้งาน', off = 'ปิดใช้งาน' }: { label: string; checked: boolean; onChange: (checked: boolean) => void; on?: string; off?: string }) {
-  return <label className="admin-field"><span>{label}</span><span className="admin-toggle"><input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} /><span className="admin-toggle-track" aria-hidden="true" /><span className="admin-toggle-text" aria-hidden="true">{checked ? on : off}</span></span></label>
+  return <div className="admin-field"><span>{label}</span><span className="admin-toggle"><span className="admin-toggle-switch"><input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} /><span className="admin-toggle-track" aria-hidden="true" /></span><span className="admin-toggle-text" aria-hidden="true">{checked ? on : off}</span></span></div>
 }
 export function AdminForm({ editor, state, onClose, onSaved }: { editor: AdminEditor; state: DemoState; onClose: () => void; onSaved: () => void }) {
   const { category, previous } = editor

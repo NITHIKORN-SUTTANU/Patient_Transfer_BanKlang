@@ -52,7 +52,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   return <BookingModal title={`${previous ? 'แก้ไข' : 'เพิ่ม'}${noun}`} className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
     <form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}>
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <AdminField label={kind === 'vehicles' ? 'ชื่อรถ' : 'ชื่อ–นามสกุลคนขับ'}><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>
+        {kind === 'vehicles' && <AdminField label="ชื่อรถ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
         {kind === 'vehicles' ? <>
           <AdminField label="ทะเบียนรถ"><input required maxLength={120} value={plate} onChange={event => setPlate(event.target.value)} /></AdminField>
           <AdminField label="ประเภทรถ"><select required value={vehicleType} onChange={event => { setVehicleType(event.target.value); const locked = typeCapabilities[event.target.value]; if (locked) setCapabilities(locked) }}><option value="">เลือกประเภทรถ</option>{(vehicleType && !vehicleTypes.includes(vehicleType) ? [vehicleType, ...vehicleTypes] : vehicleTypes).map(type => <option key={type} value={type}>{type}</option>)}</select></AdminField>
@@ -65,6 +65,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
               {onGoAccounts && <AdminButton secondary onClick={onGoAccounts}>ไปสร้างบัญชีพนักงานขับรถ →</AdminButton>}
             </div>
           )}
+          <AdminField label="ชื่อ–นามสกุลคนขับ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>
           <AdminField label="เบอร์ติดต่อ"><input required type="tel" value={phone} onChange={event => setPhone(event.target.value)} /></AdminField>
           {previous && userId !== previous.accountId && <label className="booking-checkbox"><input type="checkbox" required checked={sameDriverConfirmed} onChange={event => setSameDriverConfirmed(event.target.checked)} />ยืนยันว่าเป็นคนขับรายเดิม เปลี่ยนเฉพาะบัญชีเข้าสู่ระบบ</label>}
         </>}

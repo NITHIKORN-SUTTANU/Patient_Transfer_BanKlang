@@ -83,14 +83,16 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 16px; font-weight: 700; }
 .admin-field input, .admin-field select, .admin-field textarea { min-width: 0; width: 100%; min-height: 46px; border: 1px solid #c9dcd6; border-radius: 10px; background: #f5fbf9; color: #1a5252; padding: 12px 14px; font: inherit; font-size: 16px; font-weight: 400; }
 .admin-field textarea { min-height: 96px; resize: vertical; }
-.admin-toggle { position: relative; display: inline-flex; align-items: center; gap: 12px; align-self: flex-start; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--admin-ink, #1f3b38); }
-.admin-field .admin-toggle input { position: absolute; inset: 0; width: 100%; min-height: 0; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.admin-toggle { display: inline-flex; align-items: center; gap: 12px; align-self: flex-start; min-height: 44px; font-weight: 600; color: var(--admin-ink, #1f3b38); }
+.admin-toggle-switch { position: relative; display: inline-flex; flex: none; padding: 7px 0; }
+.admin-field .admin-toggle input { position: absolute; inset: 0; z-index: 1; width: 100%; min-height: 0; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .admin-toggle-track { position: relative; flex: none; width: 52px; height: 30px; border-radius: 999px; background: #c3cfcc; transition: background .15s; }
 .admin-toggle-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: white; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s; }
 .admin-toggle input:checked + .admin-toggle-track { background: var(--color-primary, #065a53); }
 .admin-toggle input:checked + .admin-toggle-track::after { transform: translateX(22px); }
 .admin-toggle input:focus-visible + .admin-toggle-track { outline: 3px solid #f2b33d; outline-offset: 2px; }
-.admin-toggle input:disabled ~ * { opacity: .55; }
+.admin-toggle input:disabled + .admin-toggle-track, .admin-toggle-switch:has(input:disabled) ~ .admin-toggle-text { opacity: .55; }
+.admin-toggle input:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) { .admin-toggle-track, .admin-toggle-track::after { transition: none; } }
 .admin-field input[readonly] { color: #66787a; }
 .admin-tabs { display: flex; gap: 8px; padding: 4px; border: 1px solid var(--admin-border); border-radius: 10px; background: #f6faf9; margin-top: 18px; }
