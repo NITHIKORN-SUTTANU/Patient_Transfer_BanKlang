@@ -22,7 +22,8 @@ function explanation(code:string) {
   if(code==='LINE_NETWORK'||code.startsWith('LINE_HTTP_5')) return 'เชื่อมต่อผู้ให้บริการไม่สำเร็จ'
   return 'ส่งข้อความไม่สำเร็จ — ตรวจสอบผู้รับและการตั้งค่ากับผู้รับผิดชอบระบบ'
 }
-export function NotificationFailures({admin=false,onPendingChange}:{admin?:boolean;onPendingChange?:(pending:number)=>void}) {
+export function NotificationFailures({admin=false,onPendingChange,id,defaultOpen=false}:{admin?:boolean;onPendingChange?:(pending:number)=>void;id?:string;defaultOpen?:boolean}) {
+  const panel=useRef<HTMLDetailsElement>(null)
   const [queue,setQueue]=useState<Queue|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[version,setVersion]=useState(0),[cursor,setCursor]=useState<string|null>(null)
   const path=admin?'/admin/notification-failures':'/notification-failures'
   const notifyRef=useRef(onPendingChange)
@@ -32,8 +33,9 @@ export function NotificationFailures({admin=false,onPendingChange}:{admin?:boole
     staffRequest<Queue>(`${path}${cursor?`?cursor=${encodeURIComponent(cursor)}`:''}`).then(data=>{if(active){setQueue(data);notifyRef.current?.(data.pending??0)}}).catch(error=>{if(active){setQueue(null);setError(dispatcherError(error))}}).finally(()=>{if(active)setLoading(false)})
     return()=>{active=false}
   },[path,cursor,version])
+  useEffect(()=>{if(defaultOpen&&!loading)panel.current?.scrollIntoView({block:'start'})},[defaultOpen,loading])
   function reload(){setError('');setLoading(true);setVersion(value=>value+1)}
-  return <details className={admin?'admin-panel':'dispatch-panel'}><summary>{admin?'ปัญหาการส่งข้อความ — ผู้รับผิดชอบระบบ':'ข้อความที่ส่งไม่สำเร็จ'}{queue?` · รอตรวจสอบ ${queue.pending} รายการ`:''}{queue?.service&&!queue.service.configured?' · ยังไม่ได้ตั้งค่า LINE':''}</summary>
+  return <details ref={panel} id={id} open={defaultOpen||undefined} className={admin?'admin-panel':'dispatch-panel'}><summary>{admin?'ปัญหาการส่งข้อความ — ผู้รับผิดชอบระบบ':'ข้อความที่ส่งไม่สำเร็จ'}{queue?` · รอตรวจสอบ ${queue.pending} รายการ`:''}{queue?.service&&!queue.service.configured?' · ยังไม่ได้ตั้งค่า LINE':''}</summary>
     <p>{admin?'แสดงเฉพาะปัญหาการเชื่อมต่อและการตั้งค่า ไม่มีข้อมูลผู้ป่วยหรือรายการจอง':'เจ้าหน้าที่จัดรถต้องรับตรวจสอบรายการที่หยุดลองใหม่ บันทึกผลและขั้นตอนถัดไป เช่น ติดต่อผู้ขอผ่านช่องทางที่ได้รับอนุญาต'}</p>
     <p>การบันทึกผลตรวจสอบไม่ใช่การยืนยันว่าผู้รับอ่านข้อความ และไม่ส่งข้อความซ้ำหรือเปลี่ยนสถานะงาน</p>
     <BookingButton secondary disabled={loading} onClick={reload}>โหลดรายการส่งข้อความล่าสุด</BookingButton>
@@ -64,4 +66,18 @@ function FailureReview({row,path,onSaved}:{row:Failure;path:string;onSaved:()=>v
       {row.isMine?<><label className="booking-field">ผลตรวจสอบและขั้นตอนถัดไป<textarea maxLength={1000} required value={note} onChange={event=>setNote(event.target.value)} /></label><BookingButton disabled={!note.trim()} onClick={()=>void send('review')}>บันทึกผลตรวจสอบ</BookingButton></>:<BookingButton disabled={!!row.reviewerName&&row.reviewerActive} onClick={()=>void send('claim')}>รับตรวจสอบรายการนี้</BookingButton>}
     </fieldset>}{error&&<p role="alert">{error}</p>}
   </section>
+}
+
+/** Admin overview: a short warning only when LINE sending needs attention; nothing when all is well. */
+export function NotificationAlert({onOpen}:{onOpen:()=>void}) {
+  const [queue,setQueue]=useState<Queue|null>(null)
+  useEffect(()=>{
+    let active=true
+    staffRequest<Queue>('/admin/notification-failures').then(data=>{if(active)setQueue(data)}).catch(()=>{if(active)setQueue(null)})
+    return()=>{active=false}
+  },[])
+  if(!queue)return null
+  const problems=[queue.pending>0&&`มีปัญหาการส่งข้อความ ${queue.pending} รายการ`,queue.service&&!queue.service.configured&&'ยังไม่ได้ตั้งค่าการส่ง LINE',queue.service?.linksConfigured===false&&'ยังไม่ได้ตั้งค่าลิงก์ HTTPS ของระบบ'].filter(Boolean)
+  if(!problems.length)return null
+  return <div className="admin-warning admin-line-alert" role="status"><p>{problems.join(' · ')}</p><BookingButton secondary className="admin-button" onClick={onOpen}>ตรวจสอบการส่งข้อความ <span aria-hidden="true">→</span></BookingButton></div>
 }

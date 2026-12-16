@@ -7,7 +7,7 @@ async function setup(page: Page) {
   const accounts = [{ id: 'managed', name: 'เจ้าหน้าที่จากระบบ', username: 'managed', role: 'dispatcher', active: true, revision: 1 }]
   const calls: string[] = []
   const writes: Record<string, unknown>[] = []
-  const controls = { failWrite: false, failRead: false, revoked: false, pending: false, release: null as (() => void) | null }
+  const controls = { failWrite: false, failRead: false, revoked: false, pending: false, release: null as (() => void) | null, line: { pending: 0, configured: false } }
   await page.route('**/api/catalog', route => route.fulfill({ json: { vehicles: [], drivers: [], villages: [], hospitals: [], locations: [],
     settings: { center: 'ศูนย์รถจากระบบ', latitude: 18.59, longitude: 99.05, opensAt: '06:00', closesAt: '16:00' } } }))
   await page.route('**/api/bookings', route => route.fulfill({ json: { bookings: [] } }))
@@ -26,7 +26,7 @@ async function setup(page: Page) {
       else Object.assign(accounts[0], result)
       return route.fulfill({ status: result.id === 'created' ? 201 : 200, json: result })
     }
-    if (path.endsWith('/notification-failures')) return route.fulfill({json:{failures:[],total:0,pending:0,nextCursor:null,service:{configured:false,deliveryEnabled:false}}})
+    if (path.endsWith('/notification-failures')) return route.fulfill({json:{failures:[],total:controls.line.pending,pending:controls.line.pending,nextCursor:null,service:{configured:controls.line.configured,deliveryEnabled:false,linksConfigured:true}}})
     if (path.endsWith('/service-data')) return route.fulfill({ json: { hospitals: [], villages: [], closures: [], pendingReviewCount: 0, settings: { name: 'ศูนย์รถจากระบบ', latitude: 18.59, longitude: 99.05, revision: 3, opensAt: '06:00', closesAt: '16:00', contactPhone: '053555000', contactPhoneSource: 'deployment' } } })
     if (path.endsWith('/accounts')) return route.fulfill({ json: { accounts } })
     if (path.endsWith('/summary')) return route.fulfill({ json: { statuses: [{ status: 'COMPLETED', count: 4 }, { status: 'ABORTED', count: 1 }] } })
@@ -434,4 +434,22 @@ test('a pop-up closes only on a click outside it, not on a drag that crosses its
   // A plain click outside closes it.
   await page.mouse.click(5, 5)
   await expect(dialog).toHaveCount(0)
+})
+
+test('LINE sending problems live in การตั้งค่าระบบ; the overview only warns when something needs attention', async ({ page }) => {
+  const fixture = await setup(page)
+  fixture.controls.line = { pending: 0, configured: true }
+  await enterAdmin(page, '/admin')
+  await expect(page.getByRole('heading', { name: 'ภาพรวมระบบ' })).toBeVisible()
+  await expect(page.locator('summary').filter({ hasText: 'ปัญหาการส่งข้อความ' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /ตรวจสอบการส่งข้อความ/ })).toHaveCount(0)
+
+  fixture.controls.line = { pending: 3, configured: true }
+  await page.getByRole('link', { name: 'บันทึกกิจกรรม', exact: true }).first().click()
+  await page.getByRole('link', { name: 'ภาพรวม', exact: true }).first().click()
+  await expect(page.getByText('มีปัญหาการส่งข้อความ 3 รายการ')).toBeVisible()
+  await page.getByRole('button', { name: /ตรวจสอบการส่งข้อความ/ }).click()
+  await expect(page).toHaveURL(/\/admin\/settings#line-delivery$/)
+  await expect(page.locator('#line-delivery')).toHaveAttribute('open', '')
+  await expect(page.locator('#line-delivery summary')).toContainText('รอตรวจสอบ 3 รายการ')
 })

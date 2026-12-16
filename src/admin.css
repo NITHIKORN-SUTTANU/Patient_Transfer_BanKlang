@@ -292,3 +292,9 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
   .admin-shortcut-detail { font-size: 13.5px; }
   .admin-shortcut .admin-button { font-size: 14px; padding-inline: 10px; }
 }
+
+/* Overview warning when LINE sending needs attention (NotificationAlert) */
+.admin-line-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.admin-line-alert p { margin: 0; font-weight: 600; }
+.admin-line-alert .admin-button { width: auto; }
+#line-delivery { margin-top: 24px; scroll-margin-top: 16px; }

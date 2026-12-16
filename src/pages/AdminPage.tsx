@@ -10,7 +10,7 @@ import { AdminAccountForm } from '../components/AdminAccountForm'
 import { AdminResourceForm } from '../components/AdminResourceForm'
 import { Toast } from '../components/Toast'
 import { AdminServiceSettings } from '../components/AdminServiceSettings'
-import { NotificationFailures } from '../components/NotificationFailures'
+import { NotificationAlert, NotificationFailures } from '../components/NotificationFailures'
 import { MonthlyReportExport } from '../components/MonthlyReportExport'
 import { AdminAvailability } from '../components/AdminAvailability'
 import { AdminSeedDataUtility } from '../components/AdminSeedDataUtility'
@@ -51,7 +51,7 @@ function Badge({ active, yes = 'ใช้งานอยู่', no = 'ระง
 export function AdminPage() {
   const remote = useAdminData()
   const state: DemoState = remote.data?.state ?? { version: 1, selectedActor: null, bookings: [], vehicles: [], drivers: [] }
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   const navigate = useNavigate()
   const screen = pathname.replace(/\/$/, '').split('/')[2] || 'dashboard'
   const [search, setSearch] = useState('')
@@ -102,12 +102,13 @@ export function AdminPage() {
       <StaffSidebarProfile />
     </aside>
     <main tabIndex={-1} id="admin-main" ref={main}><header className="admin-heading"><div className="admin-heading-copy"><h1 tabIndex={-1}>{headers[screen][0]}</h1><p>{headers[screen][1]}</p></div><div className="admin-heading-actions">{remote.updatedAt && <p className="admin-updated-at"><i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.</p>}<RefreshIconButton disabled={remote.loading} busy={remote.loading} onClick={remote.reload} /></div></header>
-      {(screen === 'dashboard' || screen === 'settings') && <NotificationFailures admin />}{screen === 'history' && <MonthlyReportExport />}
+      {screen === 'history' && <MonthlyReportExport />}
       {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p role="alert" className="admin-error">{remote.error}</p>}
       <Toast message={notice} onClose={() => setNotice('')} />
       
       <div hidden={!remote.data || remote.loading}>
       {screen === 'dashboard' && <>
+        <NotificationAlert onOpen={() => navigate('/admin/settings#line-delivery')} />
         <section className="admin-shortcuts" aria-label="งานดูแลระบบ">{([
           ['accounts', 'people', 'ผู้ใช้งานและสิทธิ์', accounts.length, 'บัญชี', accounts.some(a => !a.active) ? `ระงับ ${accounts.filter(a => !a.active).length} บัญชี` : 'ทุกบัญชีใช้งานได้', accounts.some(a => !a.active), 'จัดการผู้ใช้งาน'],
           ['vehicles', 'vehicle', 'รถรับส่ง', state.vehicles.length, 'คัน', `เปิดใช้งาน ${state.vehicles.filter(v => v.active).length} คัน`, state.vehicles.some(v => !v.active), 'จัดการรถ'],
@@ -133,7 +134,7 @@ export function AdminPage() {
         </section>
       </>}
       {screen === 'history' && <><Metrics values={[[ 'งานรับ–ส่งทั้งหมด', summaryStatuses.reduce((sum, row) => sum + row.count, 0)], ['เสร็จสิ้น', summaryStatuses.find(row => row.status === 'COMPLETED')?.count ?? 0], ['ยุติการเดินทาง', summaryStatuses.find(row => row.status === 'ABORTED')?.count ?? 0]]} /><section className="admin-panel"><h2>ประวัติการเดินรถแบบสรุป</h2><p className="admin-muted">สิทธิ์ผู้ดูแลระบบแสดงเฉพาะยอดรวม ไม่มีชื่อผู้ป่วย เบอร์ติดต่อ จุดรับ หรือรายละเอียดรายงาน</p><Table headings={['สถานะ', 'จำนวน']} empty={!summaryStatuses.length}>{summaryStatuses.map(row => <tr key={row.status}><th scope="row">{statusLabels[row.status] ?? row.status}</th><td>{row.count}</td></tr>)}</Table><div className="admin-history-link-note"><span className="admin-muted">ต้องการดูกราฟวิเคราะห์เชิงนโยบาย 12 หมู่บ้าน หรือจัดการชุดข้อมูลจำลอง?</span><AdminButton secondary onClick={() => go('')}>ไปหน้าภาพรวมระบบ →</AdminButton></div></section></>}
-      {screen === 'settings' && <><Metrics values={[[ 'จองล่วงหน้า', '48 ชั่วโมง'], ['เวลาเตรียมรถ', '20 นาที'], ['ศูนย์รถ', '1 จุด']]} /><AdminServiceSettings onChanged={remote.reload} /></>}
+      {screen === 'settings' && <><Metrics values={[[ 'จองล่วงหน้า', '48 ชั่วโมง'], ['เวลาเตรียมรถ', '20 นาที'], ['ศูนย์รถ', '1 จุด']]} /><AdminServiceSettings onChanged={remote.reload} /><NotificationFailures admin id="line-delivery" defaultOpen={hash === '#line-delivery'} /></>}
       {screen === 'audit' && <section className="admin-panel"><div className="admin-filters"><AdminField label="ค้นหากิจกรรม"><input type="search" value={search} onChange={e => setSearch(e.target.value)} /></AdminField><AdminField label="ประเภทกิจกรรม"><select value={category} onChange={e => setCategory(e.target.value)}><option value="">ทุกประเภทกิจกรรม</option>{[['accounts', 'บัญชี'], ['vehicles', 'รถ'], ['drivers', 'คนขับ'], ['settings', 'การตั้งค่า']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></AdminField></div><Table headings={['เวลา', 'ผู้ดำเนินการ', 'กิจกรรม', 'ผลลัพธ์']} empty={!auditRows.length}>{auditRows.map(e => <tr key={e.id}><td>{dispatchDate(e.at)} {dispatchTime(e.at)}</td><td>{e.actor}</td><td><button className="admin-text-button" onClick={() => setAuditId(e.id)}>{e.action} {e.recordId}</button>{e.reason && <small>{e.reason}</small>}</td><td><Badge active yes="สำเร็จ" /></td></tr>)}</Table></section>}
       </div></main>
     {editor?.category === 'accounts' && <AdminAccountForm previous={editor.previous as AdminAccount | undefined} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setNotice('บันทึกข้อมูลและกิจกรรมแล้ว'); remote.reload() }} />}
