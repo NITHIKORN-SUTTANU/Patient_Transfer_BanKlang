@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { useMunicipality } from '../services/municipality'
+import { useBackdropDismiss } from './backdropDismiss'
 
 const icons = { medical: ['f113c', 54], ambulance: ['078c5', 54], pin: ['ffb39', 54], shield: ['c0c49', 54], user: ['52219', 31], smallPin: ['35260', 31], smallMedical: ['92c41', 31], walk: ['afd5f', 36], wheel: ['02815', 36], bed: ['135fe', 36], smallWheel: ['4de73', 31], check: ['0695c', 54], smallCheck: ['b4975', 31], clock: ['96e75', 31], emergency: ['8b653', 27] } as const
 export function BookingIcon({ name }: { name: keyof typeof icons }) {
@@ -24,6 +25,7 @@ export function EmergencyLink() { return <a className="booking-emergency" href="
 export function BookingModal({ title, children, onClose, className = '', footer }: { title: string; children: ReactNode; onClose: () => void; className?: string; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const backdrop = useBackdropDismiss(onClose)
   useLayoutEffect(() => {
     const dialog = ref.current!
     const previous = document.activeElement as HTMLElement | null
@@ -31,5 +33,5 @@ export function BookingModal({ title, children, onClose, className = '', footer 
     dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
     return () => { dialog.close(); previous?.focus() }
   }, [])
-  return <dialog ref={ref} className={`booking-modal ${className}`} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => { if (e.target === e.currentTarget) onClose() }}><div className="booking-modal-inner"><header><h2 id={titleId}>{title}</h2><button type="button" aria-label="ปิด" onClick={onClose}>×</button></header>{footer ? <><div className="booking-modal-content">{children}</div><footer className="booking-modal-footer">{footer}</footer></> : <>{children}</>}</div></dialog>
+  return <dialog ref={ref} className={`booking-modal ${className}`} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); onClose() }} {...backdrop}><div className="booking-modal-inner"><header><h2 id={titleId}>{title}</h2><button type="button" aria-label="ปิด" onClick={onClose}>×</button></header>{footer ? <><div className="booking-modal-content">{children}</div><footer className="booking-modal-footer">{footer}</footer></> : <>{children}</>}</div></dialog>
 }

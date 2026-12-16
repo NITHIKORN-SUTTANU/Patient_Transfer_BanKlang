@@ -51,6 +51,10 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const [name, setName] = useState(previous?.name ?? '')
   const [latitude, setLatitude] = useState(String(previous?.latitude ?? ''))
   const [longitude, setLongitude] = useState(String(previous?.longitude ?? ''))
+  // Typed coordinates are a draft until ตรวจสอบ puts them on the map.
+  const [draftLatitude, setDraftLatitude] = useState(latitude)
+  const [draftLongitude, setDraftLongitude] = useState(longitude)
+  const [manualError, setManualError] = useState('')
   const [active, setActive] = useState(previous?.active ?? true)
   const [number, setNumber] = useState(String(previous?.number ?? ''))
   const [date, setDate] = useState(previous?.date ?? '')
@@ -74,7 +78,17 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   function selectPoint(nextLatitude: number, nextLongitude: number) {
     locationRequest.current += 1
     setLocating(false); setLocationError('')
-    setLatitude(nextLatitude.toFixed(6)); setLongitude(nextLongitude.toFixed(6))
+    const nextLat = nextLatitude.toFixed(6), nextLng = nextLongitude.toFixed(6)
+    setLatitude(nextLat); setLongitude(nextLng); setDraftLatitude(nextLat); setDraftLongitude(nextLng); setManualError('')
+  }
+  const manualPending = draftLatitude.trim() !== latitude.trim() || draftLongitude.trim() !== longitude.trim()
+  function checkManual() {
+    const typedLat = Number(draftLatitude), typedLng = Number(draftLongitude)
+    if (!draftLatitude.trim() || !draftLongitude.trim() || !Number.isFinite(typedLat) || !Number.isFinite(typedLng)) { setManualError('กรุณากรอกละติจูดและลองจิจูดเป็นตัวเลข'); return }
+    if (Math.abs(typedLat) > 90 || Math.abs(typedLng) > 180) { setManualError('ละติจูดต้องอยู่ระหว่าง -90 ถึง 90 และลองจิจูดระหว่าง -180 ถึง 180'); return }
+    locationRequest.current += 1
+    setLocating(false); setLocationError(''); setManualError('')
+    setLatitude(draftLatitude.trim()); setLongitude(draftLongitude.trim())
   }
   function locate() {
     if (locating) return
@@ -93,6 +107,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending.current || locating) return
+    if (hasPoint && manualPending) {setError('กรุณากด ตรวจสอบ เพื่อแสดงพิกัดที่กรอกบนแผนที่ก่อนบันทึก');return}
     if (hasPoint && !point) {setError(kind === 'depot' ? 'กรุณาเลือกตำแหน่งศูนย์รถบนแผนที่ หรือกรอกพิกัดเอง' : 'กรุณาเลือกตำแหน่งโรงพยาบาลบนแผนที่ หรือกรอกพิกัดเอง');return}
     if (kind === 'hours' && !validServiceHours({opensAt, closesAt})) {setError(`เวลาปิดต้องหลังเวลาเปิดอย่างน้อย ${MIN_SERVICE_WINDOW_MINUTES / 60} ชั่วโมง`);return}
     if (kind === 'phone' && !/^0[0-9]{8,9}$/.test(phone.replace(/[\s-]/g, '').replace(/^\+66/, '0'))) {setError('กรุณากรอกหมายเลขโทรศัพท์ 9–10 หลักที่ขึ้นต้นด้วย 0 เช่น 053xxxxxx หรือ 08xxxxxxxx');return}
@@ -116,7 +131,9 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
       {locationError && <p className="admin-error" role="alert">{locationError}</p>}
       <PickupMap locationName={kind === 'depot' ? 'ศูนย์รถ' : 'โรงพยาบาล'} value={point} onChange={selectPoint} />
       <p className="admin-muted">{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</p>
-      <details className="admin-related"><summary>กรอกพิกัดเอง</summary><p className="admin-muted">เช่น คัดลอกจาก Google Maps (กดค้างที่ตำแหน่ง แล้วคัดลอกตัวเลขสองค่า)</p><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" value={latitude} onChange={event => setLatitude(event.target.value)} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" value={longitude} onChange={event => setLongitude(event.target.value)} /></AdminField></details>
+      <details className="admin-related"><summary>กรอกพิกัดเอง</summary><p className="admin-muted">เช่น คัดลอกจาก Google Maps (กดค้างที่ตำแหน่ง แล้วคัดลอกตัวเลขสองค่า)</p><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" value={draftLatitude} onChange={event => {setDraftLatitude(event.target.value);setManualError('')}} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" value={draftLongitude} onChange={event => {setDraftLongitude(event.target.value);setManualError('')}} /></AdminField>
+        {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
+        <AdminButton secondary onClick={checkManual}>ตรวจสอบ</AdminButton></details>
     </section>}
     {kind !== 'depot' && kind !== 'hours' && kind !== 'phone' && <AdminField label="สถานะ"><select value={String(active)} onChange={event => setActive(event.target.value === 'true')}><option value="true">{kind === 'closure' ? 'ปิดบริการ' : 'เปิดใช้งาน'}</option><option value="false">{kind === 'closure' ? 'เปิดบริการอีกครั้ง' : 'ปิดใช้งาน'}</option></select></AdminField>}
     <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router'
+import { useBackdropDismiss } from './backdropDismiss'
 
 export function ResponsiveNavigation({
   id,
@@ -26,6 +27,7 @@ export function ResponsiveNavigation({
   const dialog = useRef<HTMLDialogElement>(null)
   const open = mobile && expandedPath === pathname
   function close() { setExpandedPath(null); trigger.current?.focus() }
+  const backdrop = useBackdropDismiss(close)
   useEffect(() => {
     const media = window.matchMedia('(max-width:767px)')
     const change = () => { setExpandedPath(null); setMobile(media.matches) }
@@ -46,7 +48,7 @@ export function ResponsiveNavigation({
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
       {statusDot && <i className={`mobile-menu-status-dot is-${statusDot}`} aria-hidden="true" />}
     </button>
-    {mobile ? createPortal(<dialog ref={dialog} className="navigation-drawer" aria-labelledby={`${id}-heading`} onCancel={event => { event.preventDefault(); close() }} onClick={event => { if (event.target === event.currentTarget) close() }} onKeyDown={event => {
+    {mobile ? createPortal(<dialog ref={dialog} className="navigation-drawer" aria-labelledby={`${id}-heading`} onCancel={event => { event.preventDefault(); close() }} {...backdrop} onKeyDown={event => {
       if (event.key !== 'Tab') return
       const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')]
       const first = controls[0], last = controls[controls.length - 1]
