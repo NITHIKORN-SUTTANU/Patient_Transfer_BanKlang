@@ -25,7 +25,7 @@ test('original admin screens manage resources, windows and driver revocation thr
     let dialog = page.getByRole('dialog')
     await dialog.getByLabel('ชื่อรถ', { exact: true }).fill('รถทดสอบจริง')
     await dialog.getByLabel('ทะเบียนรถ', { exact: true }).fill('REAL-TEST-01')
-    await dialog.getByLabel('ประเภทรถ', { exact: true }).fill('รถรับส่งทั่วไป')
+    await dialog.getByRole('combobox', { name: 'ประเภทรถ', exact: true }).selectOption('ทั่วไป')
     await dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว', exact: true }).selectOption(depot)
     await dialog.getByLabel('พร้อมตั้งแต่ (เวลาไทย)', { exact: true }).fill('2030-01-12T08:00')
     await dialog.getByRole('checkbox', { name: 'ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว', exact: true }).check()

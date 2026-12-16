@@ -36,6 +36,8 @@ export async function saveResource(client,user,kind,body,now,id) {
   check(typeof body.active==='boolean',400,'Resource status required')
   if(kind==='vehicles') check(Array.isArray(body.capabilities)&&body.capabilities.length>0&&body.capabilities.length<=3&&body.capabilities.every(value=>['standard','wheelchair','stretcher'].includes(value))&&new Set(body.capabilities).size===body.capabilities.length,400,'Invalid resource capabilities')
   const capabilities=kind==='vehicles'?[...body.capabilities].sort():null
+  const typeCapabilities={'ทั่วไป':['standard'],EMS:['standard','stretcher','wheelchair']}[vehicleType]
+  check(!typeCapabilities||JSON.stringify(typeCapabilities)===JSON.stringify(capabilities),400,'Capabilities do not match vehicle type')
   const previous=id?await resourceRow(client,kind,id,true):null
   if(previous) {
     check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(previous.revision),409,'Resource changed; reload revision')
