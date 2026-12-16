@@ -1,6 +1,7 @@
 import { selectTestDriver } from '../testing-tools'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { pickTime } from '../helpers/time'
 
 const key = 'ban-klang-transit:demo:v1'
 test('parking popup reserves space for a slow map module and waits for tiles without reopening', async ({ page }) => {
@@ -93,7 +94,7 @@ test('settings use row actions only and preserve other sections', async ({ page 
     const dialog = page.getByRole('dialog')
     await expect(dialog).toHaveAccessibleName(title)
     await expect(dialog.locator('.admin-field input')).toHaveCount(fields.length)
-    for (const label of fields) await expect(dialog.getByLabel(label, { exact: true })).toBeVisible()
+    for (const label of fields) await expect(dialog.getByText(label, { exact: true })).toBeVisible()
     if (id === 'CFG-01') await dialog.getByLabel('ตำแหน่งศูนย์รถเทศบาล', { exact: true }).fill('ศูนย์ใหม่')
     await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
     await expect(dialog).toHaveCount(0)
@@ -263,10 +264,10 @@ test('account validation, permissions, linked suspension, settings, stale edit a
   await page.getByLabel('ตำแหน่งศูนย์รถเทศบาล').fill('ศูนย์จำลองใหม่')
   await save(page); await saved(page)
   await page.getByRole('row').filter({ hasText: 'CFG-03' }).getByRole('button', { name: 'จัดการ', exact: true }).click()
-  await page.getByLabel('เวลาเปิดบริการ', { exact: true }).fill('18:00')
+  await pickTime(page.getByRole('dialog', { name: 'แก้ไขเวลาเปิดให้บริการ' }), 'เวลาเปิดบริการ', '18:00')
   await save(page)
   await expect(page.getByRole('alert')).toContainText('เวลาเปิดต้องอยู่ก่อน')
-  await page.getByLabel('เวลาเปิดบริการ', { exact: true }).fill('08:00')
+  await pickTime(page.getByRole('dialog', { name: 'แก้ไขเวลาเปิดให้บริการ' }), 'เวลาเปิดบริการ', '08:00')
   await save(page); await saved(page)
   await page.reload()
   await expect(page.getByRole('row').filter({ hasText: 'CFG-01' })).toContainText('ศูนย์จำลองใหม่')

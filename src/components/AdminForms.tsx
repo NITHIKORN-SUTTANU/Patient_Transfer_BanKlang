@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { AdminAccount, AdminSettings, DemoState, Driver, Vehicle } from '../data/seed'
 import { BookingButton, BookingModal } from './BookingUI'
+import { TimeField } from './TimeField'
 import { defaultSettings, saveAdmin, type AdminCategory } from '../services/admin'
 import { PickupMap } from './LocationMap'
 
@@ -95,7 +96,7 @@ export function AdminForm({ editor, state, onClose, onSaved }: { editor: AdminEd
             <p className="admin-muted">{settings.parking ? `พิกัดจุดจอดรถ ${settings.parking.latitude.toFixed(6)}, ${settings.parking.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกจุดจอดรถ'}</p>
           </section>}
           {(!editor.settingsSection || editor.settingsSection === 'serviceArea') && <AdminField label="พื้นที่ให้บริการ"><input required maxLength={200} value={settings.serviceArea} onChange={e => setSettings({ ...settings, serviceArea: e.target.value })} /></AdminField>}
-          {(!editor.settingsSection || editor.settingsSection === 'hours') && <div className="admin-form-grid"><AdminField label="เวลาเปิดบริการ"><input required type="time" value={settings.opensAt} onChange={e => setSettings({ ...settings, opensAt: e.target.value })} /></AdminField><AdminField label="เวลาปิดบริการ"><input required type="time" value={settings.closesAt} onChange={e => setSettings({ ...settings, closesAt: e.target.value })} /></AdminField></div>}
+          {(!editor.settingsSection || editor.settingsSection === 'hours') && <div className="admin-form-grid"><TimeField label="เวลาเปิดบริการ" required value={settings.opensAt} onChange={value => setSettings({ ...settings, opensAt: value })} /><TimeField label="เวลาปิดบริการ" required value={settings.closesAt} onChange={value => setSettings({ ...settings, closesAt: value })} /></div>}
           {!editor.settingsSection && <AdminField label="จองล่วงหน้า 48 ชม. / เตรียมรถ 20 นาที (แก้ไขไม่ได้)"><input readOnly value="48 ชั่วโมง / 20 นาที" /></AdminField>}
         </> : <>
           <AdminField label={category === 'vehicles' ? 'รหัสรถ / ทะเบียนรถ' : category === 'drivers' ? 'ชื่อ–นามสกุลคนขับ' : 'ชื่อ–นามสกุล'}><input required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></AdminField>

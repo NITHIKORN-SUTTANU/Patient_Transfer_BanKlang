@@ -33,5 +33,5 @@ export function BookingModal({ title, children, onClose, className = '', footer 
     dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
     return () => { dialog.close(); previous?.focus() }
   }, [])
-  return <dialog ref={ref} className={`booking-modal ${className}`} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); onClose() }} {...backdrop}><div className="booking-modal-inner"><header><h2 id={titleId}>{title}</h2><button type="button" aria-label="ปิด" onClick={onClose}>×</button></header>{footer ? <><div className="booking-modal-content">{children}</div><footer className="booking-modal-footer">{footer}</footer></> : <>{children}</>}</div></dialog>
+  return <dialog ref={ref} className={`booking-modal ${className}`} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); e.stopPropagation(); onClose() }} {...backdrop}><div className="booking-modal-inner"><header><h2 id={titleId}>{title}</h2><button type="button" aria-label="ปิด" onClick={onClose}>×</button></header>{footer ? <><div className="booking-modal-content">{children}</div><footer className="booking-modal-footer">{footer}</footer></> : <>{children}</>}</div></dialog>
 }

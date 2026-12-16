@@ -5,6 +5,7 @@ import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
 import { AdminButton, AdminField } from './AdminForms'
 import { BookingModal } from './BookingUI'
+import { TimeField } from './TimeField'
 
 const thai = (value: string) => new Date(Date.parse(value) + 7 * 3600000).toISOString()
 const thaiDay = (value: string) => thai(value).slice(0, 10)
@@ -64,8 +65,8 @@ export function AdminAvailability({ kind, resource, windows, onClose, onSaved }:
       <fieldset disabled={busy} style={section}>
         <legend style={heading}>เวลาทำงานประจำวัน (ทุกวัน)</legend>
         <p className="admin-muted">{standing ? `เวลาทำงานประจำวันปัจจุบัน ${standing}` : 'ยังไม่ได้กำหนดเวลาทำงานประจำวัน'}</p>
-        <AdminField label="เวลาเริ่มงาน (เวลาไทย)"><input type="time" required value={startTime} onChange={event => setStartTime(event.target.value)} /></AdminField>
-        <AdminField label="เวลาเลิกงาน (เวลาไทย)"><input type="time" required value={endTime} onChange={event => setEndTime(event.target.value)} /></AdminField>
+        <TimeField label="เวลาเริ่มงาน (เวลาไทย)" required value={startTime} onChange={setStartTime} />
+        <TimeField label="เวลาเลิกงาน (เวลาไทย)" required value={endTime} onChange={setEndTime} />
         <p className="admin-muted">ใช้ทุกวันโดยไม่มีวันสิ้นสุด ระบบสร้างเวลาของแต่ละวันล่วงหน้าให้เอง การเปลี่ยนเวลามีผลกับวันที่ยังไม่เริ่มงาน</p>
         <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
         {message('daily')}
@@ -79,8 +80,8 @@ export function AdminAvailability({ kind, resource, windows, onClose, onSaved }:
         <AdminField label="วันที่"><input type="date" min={today} value={day} onChange={event => chooseDay(event.target.value)} /></AdminField>
         {day && <>
           <p className="admin-muted">{dayWindow ? `วันนั้นทำงาน ${thaiTime(dayWindow.startsAt)}–${thaiTime(dayWindow.endsAt)} น.` : 'วันนั้นไม่มีเวลาทำงาน (ปิดหรือลาแล้ว หรือยังไม่ได้กำหนด)'}</p>
-          <AdminField label="เวลาเริ่มงานของวันนี้"><input type="time" required value={dayStart} onChange={event => setDayStart(event.target.value)} /></AdminField>
-          <AdminField label="เวลาเลิกงานของวันนี้"><input type="time" required value={dayEnd} onChange={event => setDayEnd(event.target.value)} /></AdminField>
+          <TimeField label="เวลาเริ่มงานของวันนี้" required value={dayStart} onChange={setDayStart} />
+          <TimeField label="เวลาเลิกงานของวันนี้" required value={dayEnd} onChange={setDayEnd} />
           <AdminField label="เหตุผลของวันนี้"><input maxLength={1000} value={dayReason} onChange={event => setDayReason(event.target.value)} /></AdminField>
           {message('day')}
           <div className="admin-form-actions">

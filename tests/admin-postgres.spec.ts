@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { startAdminTestApi, syntheticPassword } from './helpers/admin-postgres.mjs'
+import { pickTime, timeButton } from './helpers/time'
 
 test.use({ actionTimeout: 10000 })
 
@@ -27,7 +28,8 @@ test('original admin screens manage resources, windows and driver revocation thr
     await dialog.getByLabel('ทะเบียนรถ', { exact: true }).fill('REAL-TEST-01')
     await dialog.getByRole('combobox', { name: 'ประเภทรถ', exact: true }).selectOption('ทั่วไป')
     await dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว', exact: true }).selectOption(depot)
-    await dialog.getByLabel('พร้อมตั้งแต่ (เวลาไทย)', { exact: true }).fill('2030-01-12T08:00')
+    await dialog.getByLabel('พร้อมตั้งแต่วันที่', { exact: true }).fill('2030-01-12')
+    await pickTime(dialog, 'พร้อมตั้งแต่เวลา (เวลาไทย)', '08:00')
     await dialog.getByRole('checkbox', { name: 'ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว', exact: true }).check()
     await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เพิ่มรถสังเคราะห์สำหรับทดสอบ')
     await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
@@ -65,7 +67,8 @@ test('original admin screens manage resources, windows and driver revocation thr
     await expect(dialog.getByRole('group', { name: 'การรองรับ' })).toHaveCount(0)
     await dialog.getByLabel('เบอร์ติดต่อ', { exact: true }).fill('0800000000')
     await dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว', exact: true }).selectOption(depot)
-    await dialog.getByLabel('พร้อมตั้งแต่ (เวลาไทย)', { exact: true }).fill('2030-01-12T08:00')
+    await dialog.getByLabel('พร้อมตั้งแต่วันที่', { exact: true }).fill('2030-01-12')
+    await pickTime(dialog, 'พร้อมตั้งแต่เวลา (เวลาไทย)', '08:00')
     await dialog.getByRole('checkbox', { name: 'ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว', exact: true }).check()
     await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เพิ่มคนขับทดสอบ')
     await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
@@ -80,8 +83,8 @@ test('original admin screens manage resources, windows and driver revocation thr
     dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveCount(0)
     await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveCount(0)
-    await dialog.getByLabel('เวลาเริ่มงาน (เวลาไทย)', { exact: true }).fill('04:30')
-    await dialog.getByLabel('เวลาเลิกงาน (เวลาไทย)', { exact: true }).fill('18:00')
+    await pickTime(dialog, 'เวลาเริ่มงาน (เวลาไทย)', '04:30')
+    await pickTime(dialog, 'เวลาเลิกงาน (เวลาไทย)', '18:00')
     await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เวลาทำงานประจำวัน')
     await dialog.getByRole('button', { name: 'บันทึกเวลาประจำวัน', exact: true }).click()
     await expect(dialog).toHaveCount(0)
@@ -96,8 +99,8 @@ test('original admin screens manage resources, windows and driver revocation thr
     dialog = page.getByRole('dialog')
     await expect(dialog.getByText('เวลาทำงานประจำวันปัจจุบัน 04:30–18:00 น.', { exact: true })).toBeVisible()
     await dialog.getByLabel('วันที่', { exact: true }).fill('2030-01-15')
-    await expect(dialog.getByLabel('เวลาเริ่มงานของวันนี้', { exact: true })).toHaveValue('04:30')
-    await dialog.getByLabel('เวลาเลิกงานของวันนี้', { exact: true }).fill('15:00')
+    await expect(timeButton(dialog, 'เวลาเริ่มงานของวันนี้')).toContainText('04:30 น.')
+    await pickTime(dialog, 'เวลาเลิกงานของวันนี้', '15:00')
     await dialog.getByLabel('เหตุผลของวันนี้', { exact: true }).fill('ปรับช่วงเวลาทดสอบ')
     await dialog.getByRole('button', { name: 'บันทึกเวลาวันนี้', exact: true }).click()
     await expect(dialog).toHaveCount(0)

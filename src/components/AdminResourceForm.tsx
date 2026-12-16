@@ -6,6 +6,7 @@ import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
 import { AdminButton, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
+import { TimeField } from './TimeField'
 
 const support = { standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' }
 const typeCapabilities: Record<string, string[]> = { 'ทั่วไป': ['standard'], EMS: ['standard', 'stretcher', 'wheelchair'] }
@@ -22,7 +23,8 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   const [active, setActive] = useState(previous?.rosterActive ?? previous?.active ?? true)
   const [capabilities, setCapabilities] = useState(previous?.capabilities ?? ['standard'])
   const [locationId, setLocationId] = useState('')
-  const [availableAt, setAvailableAt] = useState('')
+  const [availableDate, setAvailableDate] = useState('')
+  const [availableTime, setAvailableTime] = useState('')
   const [initialConfirmed, setInitialConfirmed] = useState(false)
   const [reason, setReason] = useState('')
   const [confirmation, setConfirmation] = useState(false)
@@ -42,7 +44,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
       await staffRequest(previous ? `/admin/resources/${kind}/${previous.id}` : `/admin/resources/${kind}`, {
         name, active, reason,
         ...(kind === 'vehicles' ? { plate, vehicleType, capabilities } : { userId, phone }),
-        ...(previous ? { expectedRevision: previous.revision } : { locationId, availableAt: `${availableAt}:00+07:00`, initialPositionConfirmed: initialConfirmed }),
+        ...(previous ? { expectedRevision: previous.revision } : { locationId, availableAt: `${availableDate}T${availableTime}:00+07:00`, initialPositionConfirmed: initialConfirmed }),
         ...(previous && kind === 'drivers' && userId !== previous.accountId ? { sameDriverConfirmed } : {}),
       })
       onSaved()
@@ -77,7 +79,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
         <AdminToggle label={kind === 'vehicles' ? 'สถานะรถ' : 'สถานะคนขับ'} checked={active} onChange={value => { setActive(value); setConfirmation(false) }} />
         {!previous ? <>
           <AdminField label="ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว"><select required value={locationId} onChange={event => setLocationId(event.target.value)}><option value="">เลือกศูนย์รถหรือโรงพยาบาล</option>{catalog.locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select></AdminField>
-          <AdminField label="พร้อมตั้งแต่ (เวลาไทย)"><input required type="datetime-local" value={availableAt} onChange={event => setAvailableAt(event.target.value)} /></AdminField>
+          <div className="admin-form-grid"><AdminField label="พร้อมตั้งแต่วันที่"><input required type="date" value={availableDate} onChange={event => setAvailableDate(event.target.value)} /></AdminField><TimeField label="พร้อมตั้งแต่เวลา (เวลาไทย)" required value={availableTime} onChange={setAvailableTime} /></div>
           <label className="booking-checkbox"><input type="checkbox" required checked={initialConfirmed} onChange={event => setInitialConfirmed(event.target.checked)} />ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว</label>
           {kind === 'drivers' && <p className="admin-muted">เพิ่มช่วงเวลาปฏิบัติงานหลังบันทึก ก่อนนำไปมอบหมายงาน</p>}
         </> : <p className="admin-muted">ตำแหน่งและสถานะรอยืนยันความพร้อมยังคงเดิม เจ้าหน้าที่จัดรถเป็นผู้ยืนยันความพร้อมเดินรถ</p>}
