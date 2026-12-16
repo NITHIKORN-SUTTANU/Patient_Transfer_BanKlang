@@ -167,7 +167,7 @@ test('Admin resources sync to Dispatcher and Driver, suspend safely, retain hist
   const before = await page.evaluate(k => JSON.parse(localStorage.getItem(k)!).bookings, key)
   await page.getByRole('row').filter({ hasText: 'คนขับ แก้ไขจำลอง' }).getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
   await expect(page.getByRole('button', { name: 'ระงับการใช้งาน', exact: true })).toHaveCount(0)
-  await page.getByLabel('สถานะพร้อมปฏิบัติงาน').selectOption('false')
+  await page.getByLabel('สถานะพร้อมปฏิบัติงาน').uncheck()
   await save(page)
   await expect(page.getByRole('dialog')).toContainText('1 งานยังไม่เสร็จ')
   await page.getByLabel('เหตุผลในการระงับ / ปิดใช้งาน').fill('พักปฏิบัติงานจำลอง')
@@ -187,7 +187,7 @@ test('Admin resources sync to Dispatcher and Driver, suspend safely, retain hist
   // Reactivate the driver; the vehicle remains inactive, preserving its existing assignment.
   await page.goto('/admin/drivers')
   await page.getByRole('row').filter({ hasText: 'คนขับ แก้ไขจำลอง' }).getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
-  await page.getByLabel('สถานะพร้อมปฏิบัติงาน').selectOption('true')
+  await page.getByLabel('สถานะพร้อมปฏิบัติงาน').check()
   await save(page); await saved(page)
   await selectTestDriver(driverTab, { label: 'คนขับ แก้ไขจำลอง' })
   await driverTab.goto('/driver/status?booking=BK-ADMIN-1')
@@ -251,7 +251,7 @@ test('account validation, permissions, linked suspension, settings, stale edit a
   await save(page)
   await expect(page.getByRole('alert')).toContainText('บัญชีนี้เชื่อมกับคนขับ')
   await page.getByLabel('บทบาทและสิทธิ์').selectOption('Driver')
-  await page.getByLabel('สถานะบัญชี').selectOption('false')
+  await page.getByLabel('สถานะบัญชี').uncheck()
   await save(page)
   await page.getByLabel('เหตุผลในการระงับ / ปิดใช้งาน').fill('ระงับบัญชีเชื่อมจำลอง')
   await save(page); await saved(page)
@@ -295,7 +295,7 @@ for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
           await page.getByRole('row').filter({ has: page.getByRole('button', { name: route === 'accounts' ? 'จัดการบัญชี' : route === 'vehicles' ? 'จัดการรถ' : 'จัดการคนขับ', exact: true }) }).first().getByRole('button').click()
           if (route === 'vehicles') await page.getByRole('button', { name: 'ปิดใช้งานรถ', exact: true }).click()
           else {
-            await page.getByLabel(route === 'accounts' ? 'สถานะบัญชี' : 'สถานะพร้อมปฏิบัติงาน').selectOption('false')
+            await page.getByLabel(route === 'accounts' ? 'สถานะบัญชี' : 'สถานะพร้อมปฏิบัติงาน').uncheck()
             if (route === 'drivers' && !await page.getByLabel('เบอร์ติดต่อ', { exact: true }).inputValue()) await page.getByLabel('เบอร์ติดต่อ', { exact: true }).fill('0800000000')
             await save(page)
           }

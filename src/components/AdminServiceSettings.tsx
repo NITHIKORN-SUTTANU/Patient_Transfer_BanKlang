@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { staffRequest } from '../services/staffSession'
 import { adminError } from '../services/adminApi'
-import { AdminButton, AdminField } from './AdminForms'
+import { AdminButton, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
 import { PickupMap } from './LocationMap'
 import { ServiceTable } from './ServiceTable'
@@ -135,7 +135,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
         {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
         <AdminButton secondary onClick={checkManual}>ตรวจสอบ</AdminButton></details>
     </section>}
-    {kind !== 'depot' && kind !== 'hours' && kind !== 'phone' && <AdminField label="สถานะ"><select value={String(active)} onChange={event => setActive(event.target.value === 'true')}><option value="true">{kind === 'closure' ? 'ปิดบริการ' : 'เปิดใช้งาน'}</option><option value="false">{kind === 'closure' ? 'เปิดบริการอีกครั้ง' : 'ปิดใช้งาน'}</option></select></AdminField>}
+    {kind !== 'depot' && kind !== 'hours' && kind !== 'phone' && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}
     <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
     {error && <p role="alert" className="admin-error">{error}</p>}<div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
   </fieldset></form></BookingModal>

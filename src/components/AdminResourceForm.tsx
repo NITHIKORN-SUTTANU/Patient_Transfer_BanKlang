@@ -4,7 +4,7 @@ import type { AdminAccount } from '../data/seed'
 import type { AdminCatalog, AdminResource } from '../services/adminApi'
 import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
-import { AdminButton, AdminField } from './AdminForms'
+import { AdminButton, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
 
 const support = { standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' }
@@ -68,8 +68,12 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
           <AdminField label="เบอร์ติดต่อ"><input required type="tel" value={phone} onChange={event => setPhone(event.target.value)} /></AdminField>
           {previous && userId !== previous.accountId && <label className="booking-checkbox"><input type="checkbox" required checked={sameDriverConfirmed} onChange={event => setSameDriverConfirmed(event.target.checked)} />ยืนยันว่าเป็นคนขับรายเดิม เปลี่ยนเฉพาะบัญชีเข้าสู่ระบบ</label>}
         </>}
-        {kind === 'vehicles' && <div role="group" aria-labelledby="vehicle-support-label" className="admin-check-group"><span id="vehicle-support-label" className="admin-group-label">การรองรับผู้ป่วย</span>{Object.entries(support).map(([code, label]) => <label className="booking-checkbox" key={code}><input type="checkbox" disabled={!!typeCapabilities[vehicleType]} checked={capabilities.includes(code)} onChange={event => setCapabilities(current => event.target.checked ? [...current, code] : current.filter(value => value !== code))} />{label}</label>)}{typeCapabilities[vehicleType] && <p className="admin-field-hint">กำหนดตามประเภทรถ: {vehicleType === 'EMS' ? 'EMS รองรับทุกแบบ' : 'ทั่วไป รองรับผู้ป่วยที่เดินได้เท่านั้น'}</p>}</div>}
-        <AdminField label={kind === 'vehicles' ? 'สถานะรถ' : 'สถานะคนขับ'}><select value={String(active)} onChange={event => { setActive(event.target.value === 'true'); setConfirmation(false) }}><option value="true">เปิดใช้งาน</option><option value="false">ปิดใช้งาน</option></select></AdminField>
+        {kind === 'vehicles' && <div role="group" aria-labelledby="vehicle-support-label" className="admin-check-group"><span id="vehicle-support-label" className="admin-group-label">การรองรับผู้ป่วย</span>{vehicleType && !typeCapabilities[vehicleType]
+          ? Object.entries(support).map(([code, label]) => <label className="booking-checkbox" key={code}><input type="checkbox" checked={capabilities.includes(code)} onChange={event => setCapabilities(current => event.target.checked ? [...current, code] : current.filter(value => value !== code))} />{label}</label>)
+          : vehicleType
+            ? <ul className="admin-support-list">{Object.entries(support).map(([code, label]) => { const yes = typeCapabilities[vehicleType].includes(code); return <li key={code} className={yes ? 'is-supported' : 'is-unsupported'} aria-label={`${label} ${yes ? 'รองรับ' : 'ไม่รองรับ'}`}><span aria-hidden="true">{yes ? '✓' : '✕'}</span>{label}</li> })}</ul>
+            : <p className="admin-muted">เลือกประเภทรถเพื่อกำหนดการรองรับผู้ป่วย</p>}</div>}
+        <AdminToggle label={kind === 'vehicles' ? 'สถานะรถ' : 'สถานะคนขับ'} checked={active} onChange={value => { setActive(value); setConfirmation(false) }} />
         {!previous ? <>
           <AdminField label="ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว"><select required value={locationId} onChange={event => setLocationId(event.target.value)}><option value="">เลือกศูนย์รถหรือโรงพยาบาล</option>{catalog.locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select></AdminField>
           <AdminField label="พร้อมตั้งแต่ (เวลาไทย)"><input required type="datetime-local" value={availableAt} onChange={event => setAvailableAt(event.target.value)} /></AdminField>

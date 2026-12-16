@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AdminAccount } from '../data/seed'
 import { accountRoleLabels } from '../data/actors'
-import { AdminButton, AdminField } from './AdminForms'
+import { AdminButton, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
 import { adminError, type StaffAccount } from '../services/adminApi'
 import { staffRequest, staffSession, useStaffSession } from '../services/staffSession'
@@ -51,7 +51,7 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
         <AdminField label="ชื่อผู้ใช้งาน"><input required autoComplete="off" maxLength={120} value={username} onChange={event => setUsername(event.target.value)} /></AdminField>
         <AdminField label="บทบาทและสิทธิ์"><select value={role} onChange={event => { setRole(event.target.value as AdminAccount['role']); setConfirmed(false) }}>{(['Dispatcher', 'Driver', 'Admin'] as const).map(value => <option key={value} value={value}>{accountRoleLabels[value]}</option>)}</select></AdminField>
         <AdminField label={previous ? 'รหัสผ่านใหม่ (เว้นว่างเพื่อคงเดิม)' : 'รหัสผ่านเริ่มต้น'}><input type="password" autoComplete="new-password" required={!previous} minLength={12} maxLength={512} value={password} onChange={event => { setPassword(event.target.value); setConfirmed(false) }} /></AdminField>
-        <AdminField label="สถานะบัญชี"><select value={String(active)} onChange={event => { setActive(event.target.value === 'true'); setConfirmed(false) }}><option value="true">ใช้งานอยู่</option><option value="false">ระงับการใช้งาน</option></select></AdminField>
+        <AdminToggle label="สถานะบัญชี" checked={active} onChange={value => { setActive(value); setConfirmed(false) }} on="ใช้งานอยู่" off="ระงับการใช้งาน" />
         <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
         {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
         {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}

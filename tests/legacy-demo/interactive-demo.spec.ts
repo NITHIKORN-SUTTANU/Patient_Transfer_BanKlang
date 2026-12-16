@@ -104,7 +104,7 @@ test('interactive demo mode works end-to-end across all 4 roles and all 5 phases
   for (const id of ['demo-vehicle-3', 'demo-vehicle-4', 'demo-vehicle-5']) {
     const row = page.locator('tr', { hasText: id })
     await row.getByRole('button', { name: 'จัดการรถ' }).click()
-    await page.getByLabel('สถานะรถ').selectOption('false')
+    await page.getByLabel('สถานะรถ').uncheck()
     await page.getByLabel('เหตุผลในการเปลี่ยนแปลง').fill('ลดจำนวนรถเพื่อทดสอบความจุ')
     await page.getByRole('button', { name: 'บันทึก' }).click()
     await page.getByRole('button', { name: 'บันทึก' }).click()
@@ -546,7 +546,7 @@ test('Field-readiness & layout geometry audit across 1440px, 1280px, and 390px v
   const adminRow = page.locator('.admin-accounts-table tbody tr', { hasText: 'USR-ADM-1' })
   await adminRow.getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
   const accountDialog = page.getByRole('dialog')
-  await accountDialog.getByRole('combobox', { name: 'สถานะบัญชี', exact: true }).selectOption('false')
+  await accountDialog.getByRole('switch', { name: 'สถานะบัญชี', exact: true }).uncheck()
   await expect(accountDialog).toContainText('ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้')
   await expect(accountDialog.getByRole('button', { name: 'บันทึก', exact: true })).toBeDisabled()
   await accountDialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
@@ -562,7 +562,7 @@ test('Field-readiness & layout geometry audit across 1440px, 1280px, and 390px v
 
   await v1Row.getByRole('button', { name: 'จัดการรถ', exact: true }).click()
   const vehicleDialog = page.getByRole('dialog')
-  await vehicleDialog.getByRole('combobox', { name: 'สถานะรถ', exact: true }).selectOption('false')
+  await vehicleDialog.getByRole('switch', { name: 'สถานะรถ', exact: true }).uncheck()
   await expect(vehicleDialog).toContainText('พบงานมอบหมายที่ยังไม่เสร็จสิ้น')
   await vehicleDialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
 

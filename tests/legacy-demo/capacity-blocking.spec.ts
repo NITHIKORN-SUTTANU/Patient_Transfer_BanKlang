@@ -477,7 +477,7 @@ test('admin disables vehicles leaving 2 active units -> 2 overlapping citizen bo
   for (const id of ['veh-3', 'veh-4', 'veh-5']) {
     const row = adminPage.locator('tr', { hasText: id })
     await row.getByRole('button', { name: 'จัดการรถ' }).click()
-    await adminPage.getByLabel('สถานะรถ').selectOption('false')
+    await adminPage.getByLabel('สถานะรถ').uncheck()
     await adminPage.getByLabel('เหตุผลในการเปลี่ยนแปลง').fill('ปรับลดรถพร้อมใช้งานเหลือ 2 คัน')
     await adminPage.getByRole('button', { name: 'บันทึก' }).click()
     await adminPage.getByRole('button', { name: 'บันทึก' }).click()
