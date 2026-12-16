@@ -7,6 +7,7 @@ import { seedOverlay, useSeedOverlay } from '../services/seedOverlay'
 import { staffRequest } from '../services/staffSession'
 import { generateRealisticSeedCSV, parseSeedBookingsCSV } from '../utils/seedCsvImport'
 import { AdminButton, AdminField } from './AdminForms'
+import { Toast } from './Toast'
 import { BookingModal } from './BookingUI'
 import { PaginationControls } from './PaginationControls'
 import { ServiceTable } from './ServiceTable'
@@ -186,7 +187,7 @@ export function AdminSeedDataUtility({ onChanged }: { onChanged?: () => void }) 
       </div>
 
       {error && <p role="alert" className="admin-error">{error}</p>}
-      {notice && <p role="status" className="admin-notice">{notice}</p>}
+      <Toast message={notice} onClose={() => setNotice('')} />
 
       {overlay.active && overlay.bookings.length > 0 && (
         <div className="admin-seed-preview-wrap">

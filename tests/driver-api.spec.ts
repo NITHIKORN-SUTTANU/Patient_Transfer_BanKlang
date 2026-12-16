@@ -100,7 +100,7 @@ test('failed pickup reports through API and preserves readiness hold', async ({ 
   await page.getByLabel('เหตุผลที่รายงาน').fill('ติดต่อผู้ป่วยไม่ได้')
   await page.getByRole('button', { name: 'ยืนยันรายงานรับไม่ได้' }).click()
   await expect(page).toHaveURL(/driver\/history$/)
-  await expect(page.locator('.driver-notice')).toContainText('ทรัพยากรยังไม่พร้อม')
+  await expect(page.locator('.app-toast')).toContainText('ทรัพยากรยังไม่พร้อม')
   expect(row.resourceHold).toBe(true)
 })
 

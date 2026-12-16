@@ -8,6 +8,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { AdminButton, AdminField } from '../components/AdminForms'
 import { AdminAccountForm } from '../components/AdminAccountForm'
 import { AdminResourceForm } from '../components/AdminResourceForm'
+import { Toast } from '../components/Toast'
 import { AdminServiceSettings } from '../components/AdminServiceSettings'
 import { NotificationFailures } from '../components/NotificationFailures'
 import { MonthlyReportExport } from '../components/MonthlyReportExport'
@@ -28,6 +29,7 @@ import { ServiceSymbol } from '../components/ServiceSymbol'
 import type { ServiceSymbolKind } from '../components/ServiceSymbol'
 import '../booking.css'
 import '../admin.css'
+import { RefreshIconButton } from '../components/RefreshIconButton'
 
 const navigation = [['', 'ภาพรวม'], ['accounts', 'ผู้ใช้งานและสิทธิ์'], ['vehicles', 'รถรับส่ง'], ['drivers', 'คนขับ'], ['history', 'ประวัติการรับ–ส่ง'], ['settings', 'การตั้งค่าระบบ'], ['audit', 'บันทึกกิจกรรม']]
 const headers: Record<string, [string, string]> = {
@@ -99,10 +101,10 @@ export function AdminPage() {
     <aside id="admin-sidebar" className="dispatch-sidebar admin-sidebar"><div className="dispatch-sidebar-tools"><MunicipalLogo /></div><div className="admin-brand"><strong>ระบบรับส่งผู้ป่วย</strong><p>ผู้ดูแลระบบ</p></div><ResponsiveNavigation footer={<StaffSidebarProfile />} id="admin-navigation" label="เมนูผู้ดูแลระบบ">{navigation.map(([path, label]) => <Link key={path} aria-label={label} title={label} aria-current={(path || 'dashboard') === screen ? 'page' : undefined} to={`/admin${path ? `/${path}` : ''}`} className={(path || 'dashboard') === screen ? 'active' : ''} onClick={e => { e.preventDefault(); go(path) }}><ServiceSymbol kind={path === 'accounts' ? 'people' : path === 'vehicles' ? 'vehicle' : path === 'drivers' ? 'person' : path === 'history' ? 'history' : path === 'settings' ? 'settings' : path === 'audit' ? 'shield' : 'home'} /><span>{label}</span></Link>)}</ResponsiveNavigation><button type="button" className="dispatch-sidebar-toggle" aria-label={sidebarCollapsed ? 'ขยายเมนูด้านข้าง' : 'ย่อเมนูด้านข้าง'} title={sidebarCollapsed ? 'ขยายเมนูด้านข้าง' : 'ย่อเมนูด้านข้าง'} aria-expanded={!sidebarCollapsed} aria-controls="admin-sidebar" onClick={() => setSidebarCollapsed(value => !value)}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={sidebarCollapsed ? 'm5 6 6 6-6 6m8-12 6 6-6 6' : 'm11 6-6 6 6 6m8-12-6 6 6 6'} /></svg></button>
       <StaffSidebarProfile />
     </aside>
-    <main tabIndex={-1} id="admin-main" ref={main}><header className="admin-heading"><div className="admin-heading-copy"><h1 tabIndex={-1}>{headers[screen][0]}</h1><p>{headers[screen][1]}</p></div><div className="admin-heading-actions">{remote.updatedAt && <p className="admin-updated-at"><i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.</p>}<AdminButton secondary className="admin-refresh-button" disabled={remote.loading} onClick={remote.reload}><ServiceSymbol kind="history" />โหลดข้อมูลล่าสุด</AdminButton></div></header>
+    <main tabIndex={-1} id="admin-main" ref={main}><header className="admin-heading"><div className="admin-heading-copy"><h1 tabIndex={-1}>{headers[screen][0]}</h1><p>{headers[screen][1]}</p></div><div className="admin-heading-actions">{remote.updatedAt && <p className="admin-updated-at"><i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.</p>}<RefreshIconButton disabled={remote.loading} busy={remote.loading} onClick={remote.reload} /></div></header>
       {(screen === 'dashboard' || screen === 'settings') && <NotificationFailures admin />}{screen === 'history' && <MonthlyReportExport />}
       {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p role="alert" className="admin-error">{remote.error}</p>}
-      {notice && <p role="status" className="admin-notice">{notice}</p>}
+      <Toast message={notice} onClose={() => setNotice('')} />
       
       <div hidden={!remote.data || remote.loading}>
       {screen === 'dashboard' && <>

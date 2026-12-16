@@ -37,6 +37,7 @@ import {
 } from '../domain/capacity'
 import '../booking.css'
 import '../dispatcher.css'
+import { RefreshIconButton } from '../components/RefreshIconButton'
 
 const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานรับส่ง' }, { path: '/dispatcher/assignment', label: 'จัดตารางและมอบหมาย' }, { path: '/dispatcher/tracking', label: 'ติดตามงานรับส่ง' }]
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
@@ -678,9 +679,7 @@ export function DispatcherPage() {
           {remote.updatedAt && <p className="dispatch-updated-at" title={`อัปเดตอัตโนมัติทุก ${AUTO_REFRESH_MS / 1000} วินาที`}>
             <i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.
           </p>}
-          <DispatchButton secondary className="dispatch-workspace-refresh" disabled={remote.loading || busy} onClick={remote.reload}>
-            <ServiceSymbol kind="history" />โหลดข้อมูลล่าสุด
-          </DispatchButton>
+          <RefreshIconButton disabled={remote.loading || busy} busy={remote.loading} onClick={remote.reload} />
         </div>
       </header>
       {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">

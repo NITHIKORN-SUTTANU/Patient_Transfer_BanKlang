@@ -229,8 +229,6 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-heading-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px 12px; }
 .admin-updated-at { display: inline-flex; align-items: center; gap: 6px; margin: 0 !important; color: #52685f !important; font-size: 14px !important; white-space: nowrap; }
 .admin-updated-at i { width: 8px; height: 8px; border-radius: 50%; background: #1f9d6b; box-shadow: 0 0 0 3px #1f9d6b26; }
-.admin-heading .admin-refresh-button { width: auto; min-height: 48px; padding: 8px 16px; gap: 8px; font-size: 15px; }
-.admin-heading .admin-refresh-button svg { width: 20px; height: 20px; }
 .admin-badge { padding: 3px 12px; border-radius: 999px; background: #e3f4ee; font-size: 15px; line-height: 1.5; white-space: nowrap; }
 .admin-badge.inactive { background: #fdecee; }
 .admin-form > fieldset { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -238,6 +236,7 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-heading-action-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
 @media (max-width: 767px) {
   .admin-heading-actions { width: 100%; justify-content: space-between; }
+  .admin-heading-actions .refresh-icon-button { margin-right: auto; }
   .admin-heading-action-stack { width: 100%; align-items: stretch; text-align: left; }
 }
 .admin-row-actions .admin-button.booking-button { padding-inline: 14px; }

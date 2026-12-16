@@ -635,8 +635,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-workspace-header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 20px; }
 .dispatch-workspace-header > div > p { margin-top: 4px; color: var(--color-muted); }
 .dispatch-workspace-header > div > .dispatch-workspace-date { margin: 0 0 4px; color: var(--color-primary); font-size: 14px; font-weight: 700; }
-.dispatch-workspace-header .dispatch-workspace-refresh { display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 44px; padding: 8px 12px; font-size: 14px; }
-.dispatch-workspace-refresh svg { width: 18px; height: 18px; flex: none; }
 .dispatch-work-alert { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; min-height: 44px; padding: 8px 12px; border: 1px solid #ecc1c6; border-radius: 10px; background: #fff3f5; color: var(--color-error); }
 .dispatch-work-alert span { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .dispatch-work-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0 24px; }

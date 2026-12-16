@@ -178,7 +178,12 @@ test('new vehicle requires initial physical state and does not invent working wi
   await expect(dialog).toHaveCount(0)
   expect(fixture.writes[0]).toMatchObject({ locationId: 'depot', availableAt: '2030-01-12T08:00:00+07:00', initialPositionConfirmed: true, capabilities: ['standard'] })
   expect(fixture.windows.length).toBe(1)
+  const toast = page.locator('.app-toast')
+  await expect(toast.getByRole('status')).toHaveText('บันทึกข้อมูลและกิจกรรมแล้ว')
+  const box = (await toast.boundingBox())!
+  expect(box.y + box.height).toBeGreaterThan(812 - 60)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await expect(toast).toHaveCount(0, { timeout: 8000 })
 })
 
 test('availability editor uses Bangkok time and retains a required window after server rejection', async ({ page }) => {
