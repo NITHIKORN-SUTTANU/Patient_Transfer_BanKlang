@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { emptyCatalog, enterDispatcher, mockDispatcherLogin } from './helpers/dispatcher'
 import AxeBuilder from '@axe-core/playwright'
+import { pickTime } from './helpers/time'
 
 const schedule = { departureAt: '2026-12-01T01:00:00Z', pickupAt: '2026-12-01T01:30:00Z', arrivalAt: '2026-12-01T02:40:00Z', readyAt: '2026-12-01T03:10:00Z', pickupWaitingMinutes: 0, originLocationId: 'depot', originKind: 'depot' }
 function requestRow() {
@@ -614,7 +615,8 @@ test('incident and ABORTED preserve holds; resource readiness requires position 
   await expect(page.getByRole('combobox', { name: 'การดำเนินการ', exact: true }).locator('option[value="modify"]')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'การดำเนินการ', exact: true }).locator('option[value="CORRECT_MILESTONE"]')).toHaveCount(0)
   await page.getByLabel('เหตุผล', { exact: true }).fill('ไม่สามารถเดินทางต่อได้')
-  await page.getByLabel('เวลาจบการเดินทางจริง (เวลาไทย)').fill('2026-11-11T09:00')
+  await page.getByLabel('วันที่จบการเดินทางจริง', { exact: true }).fill('2026-11-11')
+  await pickTime(page.locator('form').filter({ hasText: 'สถานที่จบการเดินทาง' }), 'เวลาจบการเดินทางจริง (เวลาไทย)', '09:00')
   await page.getByLabel('สถานที่จบการเดินทาง').fill('จุดส่งมอบที่ยืนยัน')
   await page.getByLabel('การส่งมอบผู้ป่วยหรือแผนรับช่วงต่อ').fill('ผู้ดูแลรับช่วงต่อแล้ว')
   await page.getByLabel('ตรวจสอบสถานการณ์จริงและยืนยันการดำเนินการนี้แล้ว').check()

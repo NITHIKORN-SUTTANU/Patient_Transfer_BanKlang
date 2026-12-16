@@ -3,6 +3,7 @@ import type { ApiBooking, Catalog } from '../services/dispatcherApi'
 import { dispatcherError } from '../services/dispatcherApi'
 import { staffRequest } from '../services/staffSession'
 import { DispatchButton } from './DispatcherUI'
+import { TimeField } from './TimeField'
 import { ApiDispatchAssignment } from './ApiDispatchAssignment'
 import { DestinationRevisionForm } from './DestinationRevisionForm'
 import { DestinationRevisionSummary } from './DestinationRevisionSummary'
@@ -11,7 +12,8 @@ import { dispatchDate, dispatchTime } from '../services/dispatch'
 export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBusyChange }: { booking: ApiBooking; catalog: Catalog; bookings: ApiBooking[]; onSaved: () => void; onBusyChange: (busy: boolean) => void }) {
   const [action, setAction] = useState('')
   const [reason, setReason] = useState('')
-  const [endedAt, setEndedAt] = useState('')
+  const [endedDate, setEndedDate] = useState('')
+  const [endedTime, setEndedTime] = useState('')
   const [location, setLocation] = useState('')
   const [disposition, setDisposition] = useState('')
   const [confirmed, setConfirmed] = useState(false)
@@ -34,7 +36,7 @@ export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBu
     try {
       const command = { type: action, reason: reason.trim(),
         ...(action === 'CORRECT_MILESTONE' ? { target: correction, physicalStateConfirmed: confirmed } : {}),
-        ...(action === 'ABORT' ? { endedAt: new Date(endedAt + '+07:00').toISOString(), location: location.trim(), disposition: disposition.trim() } : {}),
+        ...(action === 'ABORT' ? { endedAt: new Date(`${endedDate}T${endedTime}:00+07:00`).toISOString(), location: location.trim(), disposition: disposition.trim() } : {}),
       }
       await staffRequest(`/bookings/${encodeURIComponent(booking.id)}/commands`, { eventId: crypto.randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command })
       onSaved()
@@ -47,7 +49,7 @@ export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBu
     <label className="booking-field">การดำเนินการ<select disabled={busy} value={action} onChange={event => { setAction(event.target.value); setConfirmed(false); setError('') }}><option value="">เลือกการดำเนินการ</option>{actions.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
     {action === 'destination' ? <DestinationRevisionForm key={booking.revision} booking={booking} catalog={catalog} onSaved={onSaved} onBusyChange={onBusyChange} /> : action === 'modify' ? <ApiDispatchAssignment key={booking.revision} booking={booking} catalog={catalog} bookings={bookings} reload={onSaved} onAssigned={onSaved} onBusyChange={onBusyChange} /> : action && <form onSubmit={event => { event.preventDefault(); void submit() }}>
       <fieldset disabled={busy}><label className="booking-field">เหตุผล<textarea required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></label>
-      {action === 'ABORT' && <><p className="dispatch-alert">ผลลัพธ์นี้คือ ABORTED ไม่ใช่ส่งถึงโรงพยาบาล และยังไม่ปล่อยความพร้อมรถหรือคนขับ</p><label className="booking-field">เวลาจบการเดินทางจริง (เวลาไทย)<input required type="datetime-local" value={endedAt} onChange={event => setEndedAt(event.target.value)} /></label><label className="booking-field">สถานที่จบการเดินทาง<input required maxLength={1000} value={location} onChange={event => setLocation(event.target.value)} /></label><label className="booking-field">การส่งมอบผู้ป่วยหรือแผนรับช่วงต่อ<textarea required maxLength={1000} value={disposition} onChange={event => setDisposition(event.target.value)} /></label></>}
+      {action === 'ABORT' && <><p className="dispatch-alert">ผลลัพธ์นี้คือ ABORTED ไม่ใช่ส่งถึงโรงพยาบาล และยังไม่ปล่อยความพร้อมรถหรือคนขับ</p><div className="dispatch-ended-at"><label className="booking-field">วันที่จบการเดินทางจริง<input required type="date" value={endedDate} onChange={event => setEndedDate(event.target.value)} /></label><TimeField variant="booking" label="เวลาจบการเดินทางจริง (เวลาไทย)" required value={endedTime} onChange={setEndedTime} /></div><label className="booking-field">สถานที่จบการเดินทาง<input required maxLength={1000} value={location} onChange={event => setLocation(event.target.value)} /></label><label className="booking-field">การส่งมอบผู้ป่วยหรือแผนรับช่วงต่อ<textarea required maxLength={1000} value={disposition} onChange={event => setDisposition(event.target.value)} /></label></>}
       {action === 'CORRECT_MILESTONE' && <p>แก้เฉพาะสถานะที่บันทึกผิดหนึ่งขั้น ไม่ย้อนการรับผู้ป่วยจริง และไม่ลบประวัติเดิม</p>}
       <label className="booking-checkbox"><input required type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /><span>ตรวจสอบสถานการณ์จริงและยืนยันการดำเนินการนี้แล้ว</span></label></fieldset>
       {error && <p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton type="submit" disabled={busy || !reason.trim() || !confirmed}>{busy ? 'กำลังบันทึก…' : 'ยืนยันการดำเนินการ'}</DispatchButton>

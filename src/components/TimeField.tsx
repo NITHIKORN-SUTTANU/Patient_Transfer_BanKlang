@@ -5,17 +5,17 @@ import { TimeWheel } from './TimeWheel'
 const pad = (value: number) => String(value).padStart(2, '0')
 
 // A 24-hour time choice (HH:MM) using the same hour/minute wheels as the citizen booking,
-// so staff never see the browser's AM/PM time input.
-export function TimeField({ label, value, onChange, required = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean }) {
+// so staff never see the browser's AM/PM time input. `booking` matches the booking/dispatcher field style.
+export function TimeField({ label, value, onChange, required = false, variant = 'admin' }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; variant?: 'admin' | 'booking' }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  return <div className="admin-field admin-time-field">
+  return <div className={variant === 'admin' ? 'admin-field admin-time-field' : 'booking-field'}>
     <span id={`${id}-label`}>{label}</span>
-    <span className="admin-time-control">
-      <button type="button" className="admin-time-trigger" aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+    <span className="time-field-control">
+      <button type="button" className={variant === 'admin' ? 'admin-time-trigger' : 'booking-input-trigger'} aria-labelledby={`${id}-label ${id}-value`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <span id={`${id}-value`}>{value ? `${value} น.` : '◷ เลือกชั่วโมงและนาที'}</span><span aria-hidden="true">›</span>
       </button>
-      {required && <input className="admin-time-required" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => undefined} onFocus={() => setOpen(true)} />}
+      {required && <input className="time-field-required" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => undefined} onFocus={() => setOpen(true)} />}
     </span>
     {open && <TimePicker title={label} value={value} onClose={() => setOpen(false)} onConfirm={next => { onChange(next); setOpen(false) }} />}
   </div>

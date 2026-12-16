@@ -242,3 +242,7 @@ a.booking-button.booking-secondary { color: var(--color-primary); }
 .staff-password-toggle:hover:not(:disabled) { background: var(--color-accent); }
 .staff-password-toggle:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 0; }
 .staff-caps-hint { color: #8a5a00; font-size: 14px; font-weight: 600; }
+
+/* 24-hour time field (TimeField): the hidden input only carries the browser's required check. */
+.time-field-control { position: relative; display: block; }
+.time-field-control .time-field-required { position: absolute; left: 50%; bottom: 0; width: 1px; min-height: 0; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }

@@ -60,7 +60,7 @@ export function approvedAppOrigin(value) {
   return url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname==='/'?url.origin:null
  } catch {return null}
 }
-const localTime=value=>new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'}).format(new Date(value))
+const localTime=value=>new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(new Date(value))
 // Citizen LINE messages: formal, plain Thai without status codes or system terms.
 // Content stays minimized (no patient name, phone or address); details open
 // through the authenticated link.

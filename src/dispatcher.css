@@ -865,3 +865,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 /* The copy pill stays compact visually; an invisible extension gives it a 44 px tall touch area. */
 .dispatch-copy-btn { position: relative; }
 .dispatch-copy-btn::after { content: ""; position: absolute; inset: -7px -2px; }
+
+.dispatch-ended-at { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 600px) { .dispatch-ended-at { grid-template-columns: minmax(0, 1fr); } }

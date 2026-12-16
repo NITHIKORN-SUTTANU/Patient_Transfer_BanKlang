@@ -300,8 +300,6 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 #line-delivery { margin-top: 24px; scroll-margin-top: 16px; }
 
 /* 24-hour time choice, same wheels as the citizen booking. */
-.admin-time-control { position: relative; display: block; }
 .admin-time-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; border: 1px solid #c9dcd6; border-radius: 12px; background: #f5fbf9; color: #1a5252; padding: 12px 14px; font: inherit; font-size: 16px; font-weight: 400; text-align: left; cursor: pointer; }
 .admin-time-trigger > span:last-child { color: var(--color-primary); font-size: 22px; line-height: 1; }
 .admin-time-trigger:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
-.admin-field .admin-time-required { position: absolute; left: 50%; bottom: 0; width: 1px; min-height: 0; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
