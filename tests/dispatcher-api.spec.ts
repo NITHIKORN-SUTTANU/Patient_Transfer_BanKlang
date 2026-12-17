@@ -623,7 +623,7 @@ test('incident and ABORTED preserve holds; one press releases both after server 
   await page.getByLabel('การส่งมอบผู้ป่วยหรือแผนรับช่วงต่อ').fill('ผู้ดูแลรับช่วงต่อแล้ว')
   await page.getByLabel('ตรวจสอบสถานการณ์จริงและยืนยันการดำเนินการนี้แล้ว').check()
   await page.getByRole('button', { name: 'ยืนยันการดำเนินการ', exact: true }).click()
-  await expect(page.getByRole('cell', { name: 'ยุติการเดินทางโดยไม่ส่งถึงโรงพยาบาล', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /^ยุติการเดินทางโดยไม่ส่งถึงโรงพยาบาล/ })).toContainText('เกิดเหตุขัดข้อง — รอยืนยันพร้อมรับงาน')
   expect(row.resourceHold).toBe(true)
   let blocked = true
   await page.route('**/api/resources/ready', route => {
@@ -735,4 +735,37 @@ test('tracking lists every held trip, including a driver held alone, each with i
   await list.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
   await page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' }).getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
   await expect.poll(() => posted).toEqual([{ resources: [{ kind: 'drivers', id: 'driver' }] }])
+})
+
+test('tracking flags a trip ended by an incident until its vehicle and driver are confirmed ready', async ({ page }) => {
+  let held = true
+  const ended = { ...requestRow(), id: 'ended', reference: 'BK-ENDED', status: 'ABORTED', vehicleId: 'vehicle', driverId: 'driver', startedAt: '2026-12-01T01:00:00Z', schedule: { ...schedule, pickupAt: '2026-12-01T05:00:00Z' }, resourceHold: true }
+  const other = { ...requestRow(), id: 'other', reference: 'BK-OTHER', status: 'ASSIGNED', vehicleId: 'vehicle2', driverId: 'driver2', schedule: { ...schedule, pickupAt: '2026-12-01T01:00:00Z' } }
+  const handover = { ...other, id: 'handover', reference: 'BK-DONE', status: 'COMPLETED', startedAt: '2026-12-01T00:00:00Z', resourceHold: true }
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
+    vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held }, { id: 'vehicle2', name: 'รถสอง', plate: 'กข 2', active: true, held: true }],
+    drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held }, { id: 'driver2', name: 'คนขับสอง', active: true, held: true }],
+    holds: [...(held ? [{ bookingId: 'ended', reference: 'BK-ENDED', status: 'ABORTED', since: '2026-12-01T02:00:00Z', vehicleIds: ['vehicle'], driverIds: ['driver'],
+      event: { command: 'REPORT_INCIDENT', reason: 'รถเสีย', role: 'driver', name: 'คนขับทดสอบ', at: '2026-12-01T02:00:00Z' } }] : []),
+      { bookingId: 'handover', reference: 'BK-DONE', status: 'COMPLETED', since: '2026-12-01T02:00:00Z', vehicleIds: ['vehicle2'], driverIds: ['driver2'],
+        event: { command: 'CONFIRM_HANDOVER', reason: null, role: 'driver', name: 'คนขับสอง', at: '2026-12-01T02:00:00Z' } }],
+  } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [other, handover, { ...ended, resourceHold: held }] } }))
+  await page.route('**/api/resources/ready', route => { held = false; return route.fulfill({ json: { confirmed: [] } }) })
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page, '/dispatcher/tracking')
+  const rows = page.getByRole('region', { name: 'ตารางงานรับส่ง' }).locator('tbody tr')
+  await expect(rows.first()).toContainText('BK-ENDED')
+  await expect(rows.first()).toContainText('เกิดเหตุขัดข้อง — รอยืนยันพร้อมรับงาน')
+  await expect(rows.first()).toHaveClass(/dispatch-row-incident/)
+  await expect(rows.filter({ hasText: 'BK-DONE' })).not.toHaveClass(/dispatch-row-incident/)
+  const metric = page.getByRole('button', { name: /มีเหตุขัดข้อง/ }).first()
+  await expect(metric).toContainText('1')
+  await metric.click()
+  await expect(rows).toHaveCount(1)
+  await page.getByRole('region', { name: 'รอยืนยันความพร้อม' }).getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).first().click()
+  await page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' }).getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await expect(page.getByText('เกิดเหตุขัดข้อง — รอยืนยันพร้อมรับงาน')).toHaveCount(0)
+  await expect(metric).toContainText('0')
 })

@@ -416,13 +416,18 @@ export function DispatcherPage() {
     wraps.forEach(el => resize.observe(el))
     return () => { resize.disconnect(); wraps.forEach((el, i) => el.removeEventListener('scroll', handlers[i])) }
   }, [screen, dashboardView, queue.length, waiting.length, queuePage, waitingPage, remote.data])
-  const effectiveTrackingScope = (trackingScope === 'incidents' && activeIncidentBookings.length === 0) || (trackingScope === 'active' && inProgressTripsCount === 0) ? 'all' : trackingScope
+  // A trip whose incident ended it (stopped, failed pickup, cancelled after start) still needs the
+  // dispatcher until its vehicle and driver are confirmed ready, so tracking keeps flagging it.
+  const endedIncidentHolds = new Map((remote.data?.catalog.holds ?? []).filter(hold => hold.bookingId && hold.event && hold.event.command !== 'CONFIRM_HANDOVER').map(hold => [hold.bookingId!, hold]))
+  const needsIncidentAttention = (b: Booking) => isActiveIncident(b) || endedIncidentHolds.has(b.id)
+  const incidentAttentionCount = assigned.filter(needsIncidentAttention).length
+  const effectiveTrackingScope = (trackingScope === 'incidents' && incidentAttentionCount === 0) || (trackingScope === 'active' && inProgressTripsCount === 0) ? 'all' : trackingScope
   const monitoring = assigned.filter(b => {
     const needle = search.trim().toLocaleLowerCase()
     const driver = state.drivers.find(d => d.id === b.driverId)?.name || ''
     const pickupDay = bangkokDate(Date.parse((b.schedule?.pickupAt || b.appointmentAt)))
     const matchesScope = effectiveTrackingScope === 'incidents'
-      ? isActiveIncident(b)
+      ? needsIncidentAttention(b)
       : effectiveTrackingScope === 'active' && !date
       ? hasStartedTrip(b)
       : date
@@ -432,8 +437,8 @@ export function DispatcherPage() {
       : true
     return matchesScope && (!filter || b.apiStatus === filter) && (!needle || `${b.id} ${b.patientName} ${driver}`.toLocaleLowerCase().includes(needle))
   }).sort((a, b) => {
-    const incA = isActiveIncident(a) ? 0 : 1
-    const incB = isActiveIncident(b) ? 0 : 1
+    const incA = needsIncidentAttention(a) ? 0 : 1
+    const incB = needsIncidentAttention(b) ? 0 : 1
     if (incA !== incB) return incA - incB
     const dayA = bangkokDate(Date.parse((a.schedule?.pickupAt || a.appointmentAt)))
     const dayB = bangkokDate(Date.parse((b.schedule?.pickupAt || b.appointmentAt)))
@@ -875,7 +880,7 @@ export function DispatcherPage() {
             { key: 'today', label: 'งานวันนี้', value: todaysJobs.length, hint: dispatchDate(new Date(now).toISOString()), tone: 'neutral', pressed: !date && !filter && effectiveTrackingScope === 'today', disabled: false, apply: () => { setTrackingScope('today'); setFilter('') } },
             { key: 'active', label: 'กำลังรับส่ง', value: inProgressTripsCount, hint: inProgressTripsCount ? 'รถออกงานแล้ว' : 'ยังไม่มีรถออกงาน', tone: 'active', pressed: !date && !filter && effectiveTrackingScope === 'active', disabled: false, apply: () => { setTrackingScope('active'); setFilter('') } },
             { key: 'done', label: 'เสร็จแล้ววันนี้', value: completedTodayCount, hint: 'ส่งถึงโรงพยาบาลแล้ว', tone: 'done', pressed: !date && filter === 'COMPLETED' && effectiveTrackingScope === 'today', disabled: false, apply: () => { setTrackingScope('today'); setFilter('COMPLETED') } },
-            { key: 'incidents', label: 'มีเหตุขัดข้อง', value: activeIncidentBookings.length, hint: activeIncidentBookings.length ? 'ต้องดำเนินการ' : 'ไม่มีเหตุค้าง', tone: activeIncidentBookings.length ? 'danger' : 'neutral', pressed: !date && effectiveTrackingScope === 'incidents', disabled: activeIncidentBookings.length === 0, apply: () => { setTrackingScope('incidents'); setFilter('') } },
+            { key: 'incidents', label: 'มีเหตุขัดข้อง', value: incidentAttentionCount, hint: incidentAttentionCount ? 'ต้องดำเนินการ' : 'ไม่มีเหตุค้าง', tone: incidentAttentionCount ? 'danger' : 'neutral', pressed: !date && effectiveTrackingScope === 'incidents', disabled: incidentAttentionCount === 0, apply: () => { setTrackingScope('incidents'); setFilter('') } },
           ] as const).map(card => (
             <button
               type="button"
@@ -921,10 +926,11 @@ export function DispatcherPage() {
           <p className="dispatch-muted">งานที่มีเหตุขัดข้องแสดงบนสุด ตามด้วยงานกำลังเดินทางและงานรอรับในแต่ละวัน</p>
           <ServiceTable className="dispatch-tracking-table" headings={['ผู้ป่วย / งาน', 'วัน / เวลารับ', 'โรงพยาบาล', 'รถ / คนขับ', 'สถานะ', 'รายละเอียด']} label="ตารางงานรับส่ง">{pagedMonitoring.length ? pagedMonitoring.map(b => {
             const activeInc = isActiveIncident(b)
+            const endedHold = endedIncidentHolds.get(b.id)
             const underway = hasStartedTrip(b)
             const vehicleLabel = state.vehicles.find(v => v.id === b.vehicleId)?.label || remote.data?.catalog.vehicles.find(v => v.id === b.vehicleId)?.name || b.vehicleId || 'ยังไม่ระบุรถ'
             const driverName = driverLabelFor(b.driverId) || 'ยังไม่ระบุคนขับ'
-            return <tr key={b.id} className={[activeInc ? 'dispatch-row-incident' : '', underway ? 'is-working' : ''].filter(Boolean).join(' ') || undefined}>
+            return <tr key={b.id} className={[activeInc || endedHold ? 'dispatch-row-incident' : '', underway ? 'is-working' : ''].filter(Boolean).join(' ') || undefined}>
               <th scope="row"><span className="dispatch-tracking-patient">{b.patientName}</span><span className="dispatch-tracking-secondary dispatch-tracking-ref">{b.reference ?? b.id}</span></th>
               <td><strong>{b.schedule ? dispatchTime(b.schedule.pickupAt) + ' น.' : 'ไม่มีเวลารับที่ยืนยัน'}</strong><span className="dispatch-tracking-secondary">{b.schedule ? dispatchDate(b.schedule.pickupAt) : 'นัด ' + dispatchDate(b.appointmentAt)}</span></td>
               <td>{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</td>
@@ -933,6 +939,7 @@ export function DispatcherPage() {
                 <StatusBadge booking={b} glyph />
                 <TripProgress booking={b} />
                 {activeInc && <span className="dispatch-incident-row-badge">มีเหตุขัดข้อง — รอจัดรถใหม่</span>}
+                {!activeInc && endedHold && <span className="dispatch-incident-row-badge">{endedHold.event?.command === 'FAILED_PICKUP' ? 'รับผู้ป่วยไม่สำเร็จ' : 'เกิดเหตุขัดข้อง'} — รอยืนยันพร้อมรับงาน</span>}
               </div></td>
               <td><DispatchButton secondary onClick={() => openDetails(b)}>ดูสถานะ →</DispatchButton></td>
             </tr>
