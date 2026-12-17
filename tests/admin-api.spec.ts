@@ -270,7 +270,12 @@ test('driver hours are the service hours; the hours dialog only manages days off
   await expect(dialog.getByRole('button', { name: /เวลาเริ่มงาน|เวลาเลิกงาน/ })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'บันทึกเวลาประจำวัน', exact: true })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'เพิ่มวันหยุด', exact: true })).toBeVisible()
-  await dialog.getByRole('button', { name: 'ปิด', exact: true }).click()
+  // Back returns to the driver's own form.
+  await dialog.getByRole('button', { name: '‹ กลับไปจัดการคนขับ', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'แก้ไขคนขับ' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await page.getByRole('dialog').getByRole('button', { name: 'วันหยุด / วันลา', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'ปิด', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(daily).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

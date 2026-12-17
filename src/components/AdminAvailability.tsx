@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { AdminResource, DayOff } from '../services/adminApi'
 import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
+import { AdminButton } from './AdminForms'
 import { BookingModal } from './BookingUI'
 import { DayOffPicker } from './DayOffPicker'
 import { dayOffLabel } from '../services/booking'
@@ -26,8 +27,8 @@ const CalendarIcon = () => <svg viewBox="0 0 24 24" width="22" height="22" aria-
 
 // FR-055: drivers work the service hours (shown, set under การตั้งค่าระบบ). Days off are chosen by
 // date on a calendar (several at once) and listed; removing one makes the driver work that day again.
-export function AdminAvailability({ kind, resource, daysOff, onClose, onChanged }: {
-  kind: 'vehicles' | 'drivers'; resource: AdminResource; daysOff: DayOff[]; onClose: () => void; onChanged: (message: string) => void;
+export function AdminAvailability({ kind, resource, daysOff, onClose, onBack, onChanged }: {
+  kind: 'vehicles' | 'drivers'; resource: AdminResource; daysOff: DayOff[]; onClose: () => void; onBack?: () => void; onChanged: (message: string) => void;
 }) {
   const [openedAt] = useState(() => Date.now())
   const [picking, setPicking] = useState(false)
@@ -94,6 +95,7 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onChanged 
       </table></div> : <div className="admin-day-off-empty"><CalendarIcon /><span><strong>ยังไม่มีวันหยุดที่กำหนดไว้</strong><span className="admin-muted">กด “เพิ่มวันหยุด” แล้วแตะวันที่บนปฏิทิน เลือกได้หลายวัน</span></span></div>}
       {message('off')}
     </section>
+    {onBack && <div className="admin-form-actions"><AdminButton secondary disabled={busy} onClick={() => { if (!pending.current) onBack() }}>‹ กลับไปจัดการคนขับ</AdminButton></div>}
     {picking && <DayOffPicker today={today} last={last} existing={own.map(day => day.date)} busy={busy} error={error?.part === 'picker' ? error.text : ''} onClose={() => { setPicking(false); setError(null) }} onConfirm={(dates, dayReason) => void addDaysOff(dates, dayReason)} />}
   </BookingModal>
 }
