@@ -106,7 +106,10 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-delete-modal .admin-form-actions .admin-button.booking-danger { background: var(--color-error); border: 1px solid var(--color-error); color: white; }
 .admin-delete-modal .admin-form-actions .admin-button.booking-danger:hover:not(:disabled) { background: #8f2030; border-color: #8f2030; }
 .admin-delete-link { display:block; margin:4px auto 0; min-height:44px; padding:0 12px; background:none; border:0; color:var(--color-error); font-size:0.875rem; font-weight:600; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
-.admin-delete-link:hover { color:#8f2030; }
+.admin-delete-link:hover:not(:disabled) { color:#8f2030; }
+.admin-delete-link:disabled { color:#8a9893; text-decoration:none; cursor:not-allowed; }
+.admin-delete-row { display:grid; justify-items:center; gap:0; text-align:center; }
+.admin-delete-row .admin-muted { margin:0; font-size:0.875rem; }
 .admin-delete-link:focus-visible { outline:3px solid #8f2030; outline-offset:2px; border-radius:6px; }
 .admin-text-button { text-align: left; color: var(--color-primary); font-weight: 700; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
 .admin-empty { text-align: center; padding: 36px !important; color: var(--admin-muted); }

@@ -521,7 +521,8 @@ test('admin deletes a vehicle unless it has current or future work; finished wor
   await page.getByRole('row', { name: /รถที่มีงานพรุ่งนี้/ }).getByRole('button', { name: 'จัดการรถ', exact: true }).click()
   let dialog = page.getByRole('dialog')
   await expect(dialog.getByText(/มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้/)).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'ลบรถ', exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'ลบรถ', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'ลบรถ', exact: true })).toHaveAccessibleDescription(/ย้ายงานก่อน/)
   await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
   await page.getByRole('row', { name: /รถที่เคยวิ่งงาน/ }).getByRole('button', { name: 'จัดการรถ', exact: true }).click()
   dialog = page.getByRole('dialog', { name: 'แก้ไขรถ' })
@@ -566,6 +567,8 @@ test('admin deletes a staff account unless it is linked to a driver; used accoun
     { id: 'mistake', name: 'บัญชีเพิ่มผิด', username: 'typo-user', role: 'dispatcher', active: true, revision: 2, used: false, linkedDriver: false },
     { id: 'worked', name: 'เจ้าหน้าที่ที่ลาออก', username: 'worked', role: 'dispatcher', active: true, revision: 1, used: true, linkedDriver: false },
     { id: 'linked', name: 'คนขับที่ผูกแล้ว', username: 'linked', role: 'driver', active: true, revision: 1, used: true, linkedDriver: true },
+    { id: 'staff-id', name: 'ผู้ดูแลที่เข้าระบบอยู่', username: 'me', role: 'admin', active: true, revision: 1, used: true, linkedDriver: false },
+    { id: 'second-admin', name: 'ผู้ดูแลคนที่สอง', username: 'second', role: 'admin', active: true, revision: 1, used: true, linkedDriver: false },
   ]
   const deletes: { url: string; body: Record<string, unknown> }[] = []
   await page.route('**/api/admin/accounts', route => route.fulfill({ json: { accounts } }))
@@ -579,7 +582,16 @@ test('admin deletes a staff account unless it is linked to a driver; used accoun
   await page.getByRole('row', { name: /คนขับที่ผูกแล้ว/ }).getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
   let dialog = page.getByRole('dialog')
   await expect(dialog.getByText(/ผูกกับข้อมูลคนขับ ต้องลบข้อมูลคนขับก่อน/)).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'ลบบัญชี', exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'ลบบัญชี', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await page.getByRole('row', { name: /ผู้ดูแลที่เข้าระบบอยู่/ }).getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'ลบบัญชี', exact: true })).toBeDisabled()
+  await expect(dialog.getByText('ลบบัญชีของตนเองไม่ได้', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await page.getByRole('row', { name: /ผู้ดูแลคนที่สอง/ }).getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'ลบบัญชี', exact: true })).toBeEnabled()
   await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
   await page.getByRole('row', { name: /เจ้าหน้าที่ที่ลาออก/ }).getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
   dialog = page.getByRole('dialog', { name: 'แก้ไขบัญชี' })

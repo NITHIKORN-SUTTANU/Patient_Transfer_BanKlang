@@ -45,7 +45,11 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
     finally { pending.current = false; setBusy(false) }
   }
   const own = previous?.id === session.user?.id
-  const deletable = Boolean(previous && previous.used !== undefined && !previous.linkedDriver && !own && !(previous.role === 'Admin' && previous.active && activeAdminsCount <= 1))
+  // Why delete is unavailable, shown under the disabled link; null when it can be deleted.
+  const deleteBlocked = !previous ? null : own ? 'ลบบัญชีของตนเองไม่ได้'
+    : previous.linkedDriver ? 'บัญชีนี้ผูกกับข้อมูลคนขับ ต้องลบข้อมูลคนขับก่อน จึงจะลบบัญชีได้'
+    : previous.role === 'Admin' && previous.active && activeAdminsCount <= 1 ? 'ต้องมีผู้ดูแลระบบที่ใช้งานได้อย่างน้อยหนึ่งบัญชี จึงลบบัญชีนี้ไม่ได้'
+    : previous.used === undefined ? 'ยังตรวจสอบไม่ได้ว่าลบบัญชีนี้ได้หรือไม่ กรุณาโหลดข้อมูลใหม่' : null
   // FR-044: never used → removed; used before → hidden with its history kept and the username freed.
   async function remove(note: string) {
     if (!previous) return
@@ -65,10 +69,10 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
         <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
         {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
         {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}
-        {previous?.linkedDriver && <p className="admin-muted">บัญชีนี้ผูกกับข้อมูลคนขับ ต้องลบข้อมูลคนขับก่อน จึงจะลบบัญชีได้</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
         <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit" disabled={busy || lastActiveAdminBlocked}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
-        {deletable && <button type="button" className="admin-delete-link" onClick={() => setDeleting(true)}>ลบบัญชี</button>}
+        {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={!!deleteBlocked} aria-describedby={deleteBlocked ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบบัญชี</button>
+          {deleteBlocked && <p id="delete-blocked-note" className="admin-muted">{deleteBlocked}</p>}</div>}
       </fieldset>
     </form>
     {deleting && previous && <AdminDeleteDialog title="ลบบัญชี" name={`${previous.name} (${previous.username})`}

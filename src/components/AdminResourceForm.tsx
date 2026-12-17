@@ -94,10 +94,10 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
         <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
         {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
         {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
-        {previous?.busy && <p className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
         <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
-        {previous && previous.busy === false && <button type="button" className="admin-delete-link" onClick={() => setDeleting(true)}>ลบ{noun}</button>}
+        {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={previous.busy !== false} aria-describedby={previous.busy ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบ{noun}</button>
+          {previous.busy && <p id="delete-blocked-note" className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน</p>}</div>}
       </fieldset>
     </form>
     {deleting && previous && <AdminDeleteDialog title={`ลบ${noun}`} name={kind === 'vehicles' ? `${previous.name}${previous.plate ? ` (${previous.plate})` : ''}` : previous.name}
