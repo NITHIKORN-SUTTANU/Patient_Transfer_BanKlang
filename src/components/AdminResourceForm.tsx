@@ -6,14 +6,10 @@ import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
 import { AdminButton, AdminDeleteDialog, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
-import { TimeField } from './TimeField'
-import { dispatchDate, dispatchTime } from '../services/dispatch'
 
 const support = { standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' }
 const typeCapabilities: Record<string, string[]> = { 'ทั่วไป': ['standard'], EMS: ['standard', 'stretcher', 'wheelchair'] }
 const vehicleTypes = Object.keys(typeCapabilities)
-// Bangkok calendar day and clock of a stored instant, for the date and time fields.
-const bangkokParts = (iso?: string) => { if (!iso) return ['', ''] as const; const local = new Date(Date.parse(iso) + 7 * 3600000).toISOString(); return [local.slice(0, 10), local.slice(11, 16)] as const }
 export function AdminResourceForm({ kind, previous, catalog, accounts, activeTripCount = 0, onGoAccounts, onOpenHours, onClose, onSaved }: {
   kind: 'vehicles' | 'drivers'; previous?: AdminResource; catalog: AdminCatalog; accounts: AdminAccount[]; activeTripCount?: number; onGoAccounts?: () => void; onOpenHours?: () => void; onClose: () => void; onSaved: () => void;
 }) {
@@ -25,11 +21,6 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   const [sameDriverConfirmed, setSameDriverConfirmed] = useState(false)
   const [active, setActive] = useState(previous?.rosterActive ?? previous?.active ?? true)
   const [capabilities, setCapabilities] = useState(previous?.capabilities ?? ['standard'])
-  const [initialDate, initialTime] = bangkokParts(previous?.availableAt)
-  const [locationId, setLocationId] = useState(previous?.locationId ?? '')
-  const [availableDate, setAvailableDate] = useState(initialDate)
-  const [availableTime, setAvailableTime] = useState(initialTime)
-  const [initialConfirmed, setInitialConfirmed] = useState(false)
   const [reason, setReason] = useState('')
   const [confirmation, setConfirmation] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -39,13 +30,6 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   const noun = kind === 'vehicles' ? 'รถ' : 'คนขับ'
   const driverAccounts = accounts.filter(account => account.role === 'Driver')
   const unlinkedDriverAccounts = driverAccounts.filter(account => !catalog.drivers.some(driver => driver.id !== previous?.id && driver.accountId === account.id))
-  // FR-044/FR-020: the home base can change with no current or future work; the ready-from time only before the first trip.
-  const locationLocked = !!previous && previous.busy !== false
-  const timeLocked = !!previous && previous.used !== false
-  const locationChanged = !!previous && locationId !== previous.locationId
-  const timeChanged = !!previous && (availableDate !== initialDate || availableTime !== initialTime)
-  const needsConfirmation = !previous || locationChanged || timeChanged
-  const currentLocationMissing = !!previous && !catalog.locations.some(location => location.id === previous.locationId)
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (pending.current) return
@@ -57,9 +41,6 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
         name, active, reason,
         ...(kind === 'vehicles' ? { plate, vehicleType, capabilities } : { userId, phone }),
         ...(previous ? { expectedRevision: previous.revision } : {}),
-        ...(!previous || locationChanged ? { locationId } : {}),
-        ...(!previous || timeChanged ? { availableAt: `${availableDate}T${availableTime}:00+07:00` } : {}),
-        ...(needsConfirmation ? { initialPositionConfirmed: initialConfirmed } : {}),
         ...(previous && kind === 'drivers' && userId !== previous.accountId ? { sameDriverConfirmed } : {}),
       })
       onSaved()
@@ -99,13 +80,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
             ? <ul className="admin-support-list">{Object.entries(support).map(([code, label]) => { const yes = typeCapabilities[vehicleType].includes(code); return <li key={code} className={yes ? 'is-supported' : 'is-unsupported'} aria-label={`${label} ${yes ? 'รองรับ' : 'ไม่รองรับ'}`}><span aria-hidden="true">{yes ? '✓' : '✕'}</span>{label}</li> })}</ul>
             : <p className="admin-muted">เลือกประเภทรถเพื่อกำหนดการรองรับผู้ป่วย</p>}</div>}
         <AdminToggle label={kind === 'vehicles' ? 'สถานะรถ' : 'สถานะคนขับ'} checked={active} onChange={value => { setActive(value); setConfirmation(false) }} />
-        <AdminField label="ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว"><select required disabled={locationLocked} value={locationId} onChange={event => setLocationId(event.target.value)}><option value="">เลือกศูนย์รถหรือโรงพยาบาล</option>{currentLocationMissing && <option value={previous!.locationId}>ตำแหน่งเดิม (ปิดใช้งานแล้ว)</option>}{catalog.locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select></AdminField>
-        <p className="admin-field-hint">ระบบถือว่า{noun}อยู่ที่นี่ทุกเช้า หลังจบงานแต่ละเที่ยว เจ้าหน้าที่จัดรถเป็นผู้ยืนยันตำแหน่ง</p>
-        {locationLocked && <p className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังเปลี่ยนตำแหน่งไม่ได้ ให้ย้ายงานก่อน</p>}
-        {timeLocked
-          ? <p className="admin-muted">พร้อมตั้งแต่ {previous?.availableAt ? `${dispatchDate(previous.availableAt)} ${dispatchTime(previous.availableAt)} น.` : '-'} ({noun}นี้เริ่มงานแล้ว เวลานี้ใช้เฉพาะก่อนงานแรก จึงแก้ไม่ได้)</p>
-          : <div className="admin-form-grid"><AdminField label="พร้อมตั้งแต่วันที่"><input required type="date" value={availableDate} onChange={event => setAvailableDate(event.target.value)} /></AdminField><TimeField label="พร้อมตั้งแต่เวลา (เวลาไทย)" required value={availableTime} onChange={setAvailableTime} /></div>}
-        {needsConfirmation && <label className="booking-checkbox"><input type="checkbox" required checked={initialConfirmed} onChange={event => setInitialConfirmed(event.target.checked)} />ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว</label>}
+        {!previous && <p className="admin-muted">{noun}ใหม่พร้อมใช้งานทันทีที่บันทึก ระบบถือว่า{noun}เริ่มงานที่ศูนย์รถทุกเช้า</p>}
         {kind === 'drivers' && (!previous
           ? <p className="admin-muted">หลังบันทึก ให้ตั้งเวลาทำงานใน <strong>ช่วงเวลาคนขับ</strong> ก่อนนำไปมอบหมายงาน</p>
           : <div className="admin-hours-summary"><p className={previous.dailyStartTime ? 'admin-muted' : 'admin-warning'}>{previous.dailyStartTime && previous.dailyEndTime ? `เวลาทำงานประจำวัน: ${previous.dailyStartTime}–${previous.dailyEndTime} น.` : 'ยังไม่ได้ตั้งเวลาทำงาน จึงยังมอบหมายงานให้คนขับนี้ไม่ได้'}</p>{onOpenHours && <AdminButton secondary onClick={onOpenHours}>ช่วงเวลาคนขับ</AdminButton>}</div>)}

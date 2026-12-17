@@ -225,12 +225,12 @@ async function addShowcase() {
 
     log('Creating 3 vehicles and 4 drivers (daily hours 04:30–18:00)…')
     const vehicles = []
-    for (const v of VEHICLES) vehicles.push({ ...v, id: (await call('/admin/resources/vehicles', 'admin', { ...v, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง', locationId: depot, availableAt: iso(setupAt), initialPositionConfirmed: true })).id })
+    for (const v of VEHICLES) vehicles.push({ ...v, id: (await call('/admin/resources/vehicles', 'admin', { ...v, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง' })).id })
     const drivers = []
     for (const [index, name] of DRIVERS.entries()) {
       const username = `${PREFIX}driver-${index + 1}`
       const account = await call('/admin/accounts', 'admin', { name, username, role: 'driver', active: true, password: randomBytes(18).toString('base64url'), reason: 'ข้อมูลสาธิตระบบทดลอง' })
-      let driver = await call('/admin/resources/drivers', 'admin', { name, userId: account.id, phone: `08000001${index + 1}0`, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง', locationId: depot, availableAt: iso(setupAt), initialPositionConfirmed: true })
+      let driver = await call('/admin/resources/drivers', 'admin', { name, userId: account.id, phone: `08000001${index + 1}0`, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง' })
       driver = await call(`/admin/resources/drivers/${driver.id}/daily-hours`, 'admin', { expectedResourceRevision: driver.revision, startTime: '04:30', endTime: '18:00', reason: 'เวลาทำงานประจำวันของคนขับ' })
       drivers.push({ id: driver.driverId, userId: account.id, username, name, role: `driver${index}` })
       showcaseUsers.push(account.id)

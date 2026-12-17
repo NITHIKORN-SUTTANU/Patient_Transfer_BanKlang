@@ -157,7 +157,7 @@ test('resource edit preserves positions and holds and keeps failed changes for r
   await expect(page.getByText(/ชื่อรถที่แก้ไข · TEST-01/)).toBeVisible()
 })
 
-test('new vehicle requires initial physical state and does not invent working windows', async ({ page }) => {
+test('new vehicle starts at the depot, ready once saved, and does not invent working windows', async ({ page }) => {
   const fixture = await resources(page)
   await page.setViewportSize({ width: 375, height: 812 })
   await enterAdmin(page, '/admin/vehicles')
@@ -167,7 +167,7 @@ test('new vehicle requires initial physical state and does not invent working wi
   await dialog.getByLabel('ทะเบียนรถ', { exact: true }).fill('TEST-NEW')
   const vehicleType = dialog.getByRole('combobox', { name: 'ประเภทรถ', exact: true })
   await vehicleType.selectOption('EMS')
-  await expect(dialog.getByRole('checkbox')).toHaveCount(1)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
   for (const box of ['เดินได้', 'รถเข็น', 'เปลนอน']) await expect(dialog.getByRole('listitem', { name: `${box} รองรับ`, exact: true })).toBeVisible()
   await vehicleType.selectOption('ทั่วไป')
   await expect(dialog.getByRole('listitem', { name: 'เดินได้ รองรับ', exact: true })).toBeVisible()
@@ -180,16 +180,14 @@ test('new vehicle requires initial physical state and does not invent working wi
   await expect(status).not.toBeChecked()
   await status.click()
   await expect(status).toBeChecked()
-  await dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว', exact: true }).selectOption('depot')
-  await dialog.getByLabel('พร้อมตั้งแต่วันที่', { exact: true }).fill('2030-01-12')
-  await pickTime(dialog, 'พร้อมตั้งแต่เวลา (เวลาไทย)', '08:00')
+  // FR-020: a new vehicle starts at the depot and is ready once saved; nothing to pick.
+  await expect(dialog.getByText('รถใหม่พร้อมใช้งานทันทีที่บันทึก ระบบถือว่ารถเริ่มงานที่ศูนย์รถทุกเช้า')).toBeVisible()
+  await expect(dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว' })).toHaveCount(0)
   await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เพิ่มรถทดสอบที่ตรวจสอบแล้ว')
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
-  expect(fixture.writes).toEqual([])
-  await dialog.getByRole('checkbox', { name: 'ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว', exact: true }).check()
-  await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(fixture.writes[0]).toMatchObject({ locationId: 'depot', availableAt: '2030-01-12T08:00:00+07:00', initialPositionConfirmed: true, capabilities: ['standard'] })
+  expect(fixture.writes[0]).toMatchObject({ capabilities: ['standard'] })
+  for (const field of ['locationId', 'availableAt', 'initialPositionConfirmed']) expect(fixture.writes[0]).not.toHaveProperty(field)
   expect(fixture.windows.length).toBe(1)
   const toast = page.locator('.app-toast')
   await expect(toast.getByRole('status')).toHaveText('บันทึกข้อมูลและกิจกรรมแล้ว')
@@ -617,45 +615,29 @@ test('admin deletes a staff account unless it is linked to a driver; used accoun
   expect(fixture.writes).toEqual([])
 })
 
-test('edit form shows home base, ready time and driver hours; each is editable only when safe', async ({ page }) => {
+test('edit form has no position or ready time; driver edit shows working hours with a shortcut', async ({ page }) => {
   const fixture = await setup(page)
-  const vehicle = (id: string, name: string, used: boolean, busy: boolean) => ({ id, name, plate: `${id}-PLATE`, vehicleType: 'ทั่วไป', active: true, capabilities: ['standard'], revision: 3, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used, busy, deleted: false })
-  const catalog = { vehicles: [vehicle('fresh', 'รถใหม่ยังไม่วิ่ง', false, false), vehicle('worked', 'รถที่วิ่งงานแล้ว', true, false), vehicle('booked', 'รถที่มีงานพรุ่งนี้', true, true)],
-    drivers: [{ id: 'driver', name: 'คนขับไม่มีเวลางาน', active: true, capabilities: ['standard'], revision: 4, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: false, busy: false, deleted: false, accountId: 'managed', phone: '0800000000', dailyStartTime: null, dailyEndTime: null }],
-    villages: [], hospitals: [], locations: [{ id: 'depot', name: 'ศูนย์รถทดสอบ', kind: 'depot' }, { id: 'hospital-loc', name: 'โรงพยาบาลทดสอบ', kind: 'hospital' }], settings: null }
+  const catalog = { vehicles: [{ id: 'car', name: 'รถทดสอบ', plate: 'CAR-1', vehicleType: 'ทั่วไป', active: true, capabilities: ['standard'], revision: 3, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: true, busy: false, deleted: false }],
+    drivers: [{ id: 'driver', name: 'คนขับไม่มีเวลางาน', active: true, capabilities: ['standard'], revision: 4, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: false, busy: false, deleted: false, accountId: 'managed', phone: '0800000000', dailyStartTime: null, dailyEndTime: null },
+      { id: 'driver2', name: 'คนขับมีเวลางาน', active: true, capabilities: ['standard'], revision: 2, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: false, busy: false, deleted: false, accountId: 'managed2', phone: '0800000001', dailyStartTime: '04:30', dailyEndTime: '18:00' }],
+    villages: [], hospitals: [], locations: [{ id: 'depot', name: 'ศูนย์รถทดสอบ', kind: 'depot' }], settings: null }
   await page.route('**/api/catalog', route => route.fulfill({ json: catalog }))
   const saves: Record<string, unknown>[] = []
   await page.route('**/api/admin/resources/vehicles/*', route => { saves.push(route.request().postDataJSON()); return route.fulfill({ json: catalog.vehicles[0] }) })
   await page.route('**/api/admin/availability**', route => route.fulfill({ json: { windows: [], daysOff: [] } }))
   await enterAdmin(page, '/admin/vehicles')
-  const open = async (name: RegExp) => { await page.getByRole('row', { name }).getByRole('button', { name: 'จัดการรถ', exact: true }).click(); return page.getByRole('dialog') }
-  // Never used: home base and ready time editable; changing them asks to confirm the real position.
-  let dialog = await open(/รถใหม่ยังไม่วิ่ง/)
-  const base = dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว', exact: true })
-  await expect(base).toHaveValue('depot')
-  await expect(base).toBeEnabled()
-  await expect(dialog.getByLabel('พร้อมตั้งแต่วันที่', { exact: true })).toHaveValue('2030-01-12')
-  await expect(dialog.getByText('ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว')).toHaveCount(0)
-  await base.selectOption('hospital-loc')
-  await dialog.getByLabel('พร้อมตั้งแต่วันที่', { exact: true }).fill('2030-01-13')
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เลือกตำแหน่งผิดตอนเพิ่ม')
-  await dialog.getByText('ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว').click()
+  await page.getByRole('row', { name: /รถทดสอบ/ }).getByRole('button', { name: 'จัดการรถ', exact: true }).click()
+  let dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว')).toHaveCount(0)
+  await expect(dialog.getByText(/พร้อมตั้งแต่/)).toHaveCount(0)
+  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('แก้ชื่อ')
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(saves[0]).toMatchObject({ locationId: 'hospital-loc', availableAt: '2030-01-13T08:00:00+07:00', initialPositionConfirmed: true, expectedRevision: 3 })
-  // Used: ready time shown read-only; home base still editable.
-  dialog = await open(/รถที่วิ่งงานแล้ว/)
-  await expect(dialog.getByText(/พร้อมตั้งแต่ 12 ม\.ค\. 2573 08:00 น\. \(รถนี้เริ่มงานแล้ว/)).toBeVisible()
-  await expect(dialog.getByLabel('พร้อมตั้งแต่วันที่', { exact: true })).toHaveCount(0)
-  await expect(dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว', exact: true })).toBeEnabled()
-  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
-  // Current or future work: home base locked with the reason.
-  dialog = await open(/รถที่มีงานพรุ่งนี้/)
-  await expect(dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว', exact: true })).toBeDisabled()
-  await expect(dialog.getByText(/จึงยังเปลี่ยนตำแหน่งไม่ได้ ให้ย้ายงานก่อน/)).toBeVisible()
-  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
-  // Driver without hours: warning and a shortcut to ช่วงเวลาคนขับ.
+  for (const field of ['locationId', 'availableAt', 'initialPositionConfirmed']) expect(saves[0]).not.toHaveProperty(field)
   await page.getByRole('link', { name: 'คนขับ', exact: true }).click()
+  await page.getByRole('row', { name: /คนขับมีเวลางาน/ }).getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
+  await expect(page.getByRole('dialog').getByText('เวลาทำงานประจำวัน: 04:30–18:00 น.')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิก', exact: true }).click()
   await page.getByRole('row', { name: /คนขับไม่มีเวลางาน/ }).getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
   dialog = page.getByRole('dialog')
   await expect(dialog.getByText('ยังไม่ได้ตั้งเวลาทำงาน จึงยังมอบหมายงานให้คนขับนี้ไม่ได้')).toBeVisible()

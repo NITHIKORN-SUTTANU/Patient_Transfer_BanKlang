@@ -1464,8 +1464,6 @@ export async function handleDemoApiRequest<T>(
       if (typeof body?.phone === 'string') item.phone = body.phone
       if (typeof body?.userId === 'string') item.accountId = body.userId
       if (Array.isArray(body?.capabilities)) item.capabilities = body.capabilities as string[]
-      if (typeof body?.locationId === 'string') item.locationId = body.locationId
-      if (typeof body?.availableAt === 'string') item.availableAt = body.availableAt
       if (typeof body?.active === 'boolean') {
         item.active = body.active
         if (kind === 'drivers') item.rosterActive = body.active
@@ -1488,8 +1486,8 @@ export async function handleDemoApiRequest<T>(
       held: false,
       capabilities: Array.isArray(body?.capabilities) ? (body.capabilities as string[]) : ['standard'],
       revision: 1,
-      locationId: String(body?.locationId || db.settings.id),
-      availableAt: String(body?.availableAt || new Date().toISOString()),
+      locationId: String(db.settings.id),
+      availableAt: new Date().toISOString(),
     }
     list.push(created)
     recordAudit(db, { action: 'CREATE_RESOURCE', entityType: kind, entityId: created.id, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), after: created })

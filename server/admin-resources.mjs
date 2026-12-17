@@ -28,8 +28,8 @@ export async function saveResource(client,user,kind,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
   const key=kindKey(kind)
   const common=['name','active','reason',...(kind==='vehicles'?['plate','vehicleType','capabilities']:['userId','phone'])]
-  const required=[...common,...(id?['expectedRevision']:['locationId','availableAt','initialPositionConfirmed'])]
-  fields(body,[...required,...(id?['locationId','availableAt','initialPositionConfirmed']:[]),...(kind==='drivers'?['capabilities',...(id?['sameDriverConfirmed']:[])]:[])],required)
+  const required=[...common,...(id?['expectedRevision']:[])]
+  fields(body,[...required,...(kind==='drivers'?['capabilities',...(id?['sameDriverConfirmed']:[])]:[])],required)
   const name=text(body.name,'resource name',120),reason=text(body.reason,'reason',1000)
   const plate=kind==='vehicles'?text(body.plate,'plate',120):undefined
   const vehicleType=kind==='vehicles'?text(body.vehicleType,'vehicle type',120):undefined
@@ -39,26 +39,10 @@ export async function saveResource(client,user,kind,body,now,id) {
   const typeCapabilities={'ทั่วไป':['standard'],EMS:['standard','stretcher','wheelchair']}[vehicleType]
   check(!typeCapabilities||JSON.stringify(typeCapabilities)===JSON.stringify(capabilities),400,'Capabilities do not match vehicle type')
   const previous=id?await resourceRow(client,kind,id,true):null
-  let locationId=body.locationId,availableAt=body.availableAt
+  // FR-020: every vehicle and driver starts each day at the depot; the scheduler reads the current
+  // depot from the service settings, so the stored base is only filled in here (and kept on edit).
+  let locationId,availableAt
   if(previous) {
-    // Home base (where the scheduler expects it each morning, FR-020): editable with no current or
-    // future work. Ready-from time: only matters before the first trip, so editable while never used.
-    const locationChanged=Object.hasOwn(body,'locationId')&&body.locationId!==previous.location_id
-    const timeChanged=Object.hasOwn(body,'availableAt')&&Date.parse(timestamp(body.availableAt,'initial availability'))!==previous.available_at.getTime()
-    if(locationChanged||timeChanged) check(body.initialPositionConfirmed===true,400,'Verified initial position required')
-    if(locationChanged) {
-      uuid(body.locationId)
-      const {rowCount}=await client.query("SELECT 1 FROM patient_transfer.locations WHERE id=$1 AND active AND kind IN ('depot','hospital')",[body.locationId])
-      check(rowCount,422,'Active depot or hospital initial location required')
-      check(!(await unfinishedWork(client,kind,previous.id)),409,'Resource has current or future work; reassign it first',{code:'RESOURCE_UNFINISHED_WORK'})
-    }
-    if(timeChanged) {
-      const {rowCount:used}=await client.query(`SELECT 1 FROM patient_transfer.schedules WHERE ${key}=$1
-        UNION ALL SELECT 1 FROM patient_transfer.resource_holds WHERE ${key}=$1 LIMIT 1`,[previous.id])
-      check(!used,409,'Ready-from time can only change before the first trip',{code:'RESOURCE_ALREADY_USED'})
-    }
-    locationId=locationChanged?body.locationId:previous.location_id
-    availableAt=timeChanged?body.availableAt:previous.available_at
     check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(previous.revision),409,'Resource changed; reload revision')
     const identityChanged=kind==='vehicles'?plate!==previous.plate:body.userId!==previous.user_id
     const critical=identityChanged||previous.active&&!body.active||(kind==='vehicles'&&JSON.stringify([...previous.capabilities].sort())!==JSON.stringify(capabilities))
@@ -72,11 +56,11 @@ export async function saveResource(client,user,kind,body,now,id) {
       check(!rowCount,409,'Driver has unresolved readiness holds',{code:'RESOURCE_HELD'})
       check(body.sameDriverConfirmed===true,400,'Confirm that the linked account belongs to the same physical driver')
     }
+    locationId=previous.location_id;availableAt=previous.available_at
   } else {
-    uuid(body.locationId);timestamp(body.availableAt,'initial availability')
-    check(body.initialPositionConfirmed===true,400,'Verified initial position required')
-    const {rowCount}=await client.query("SELECT 1 FROM patient_transfer.locations WHERE id=$1 AND active AND kind IN ('depot','hospital')",[body.locationId])
-    check(rowCount,422,'Active depot or hospital initial location required')
+    const {rows:[settings]}=await client.query('SELECT depot_location_id FROM patient_transfer.service_settings')
+    check(settings?.depot_location_id,422,'Set up the depot before adding vehicles or drivers',{code:'DEPOT_REQUIRED'})
+    locationId=settings.depot_location_id;availableAt=now
   }
   let saved
   if(kind==='vehicles') {
@@ -101,10 +85,6 @@ export async function saveResource(client,user,kind,body,now,id) {
     await client.query('UPDATE patient_transfer.users SET display_name=$2 WHERE id=$1 AND display_name<>$2',[userId,name])
     saved=await resourceRow(client,kind,result.rows[0].id)
   }
-  // A changed home base is a verified position from now on; otherwise the last dispatcher
-  // confirmation after the previous trip would still set where the next day starts.
-  if(previous&&locationId!==previous.location_id)
-    await client.query(`INSERT INTO patient_transfer.resource_position_updates(${key},location_id,confirmed_by,confirmed_at,reason) VALUES($1,$2,$3,$4,$5)`,[saved.id,locationId,user.id,now,reason])
   const after=snapshot(saved,kind)
   await audit(client,user,id?'UPDATE_RESOURCE':'CREATE_RESOURCE',kind,saved.id,previous?snapshot(previous,kind):null,
     previous&&kind==='drivers'&&previous.user_id!==saved.user_id?{...after,sameDriverConfirmed:true}:after,reason,now)

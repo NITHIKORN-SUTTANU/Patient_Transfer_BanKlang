@@ -237,19 +237,19 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.ok(summary.statuses.every(row=>Object.keys(row).sort().join(',')==='count,status'))
     })
     await t.test('admin resources and availability enforce ownership, revisions, preserved positions and retired-window exclusion',async()=>{
-      const input={name:'Synthetic added vehicle',plate:'SYNTHETIC-NEW',vehicleType:'Synthetic transport',active:true,capabilities:['standard','wheelchair'],reason:'Synthetic resource creation',locationId:ids.depot,availableAt:stamp('12','06:00'),initialPositionConfirmed:true}
+      const input={name:'Synthetic added vehicle',plate:'SYNTHETIC-NEW',vehicleType:'Synthetic transport',active:true,capabilities:['standard','wheelchair'],reason:'Synthetic resource creation'}
       for(const role of ['citizen','officer','driver']) {
         await request('/admin/resources/vehicles',role,input,403)
         await request('/admin/availability',role,undefined,403)
       }
-      await request('/admin/resources/vehicles','admin',{...input,initialPositionConfirmed:false},400)
-      await request('/admin/resources/vehicles','admin',{...input,locationId:ids.pickup},422)
+      // FR-020: the start position and ready time are not chosen; they are refused as unknown fields.
+      for(const extra of [{locationId:ids.hospital},{availableAt:stamp('12','06:00')},{initialPositionConfirmed:true}]) await request('/admin/resources/vehicles','admin',{...input,...extra},400)
       for(const capabilities of [[],['clinical'],['standard','standard']]) await request('/admin/resources/vehicles','admin',{...input,capabilities},400)
       let resource=await request('/admin/resources/vehicles','admin',input,201)
       const edit={name:'Renamed synthetic vehicle',plate:resource.plate,vehicleType:resource.vehicleType,capabilities:resource.capabilities,active:true,reason:'Synthetic metadata edit',expectedRevision:resource.revision}
       await request(`/admin/resources/vehicles/${resource.id}`,'admin',{...edit,locationId:ids.hospital},400)
       resource=await request(`/admin/resources/vehicles/${resource.id}`,'admin',edit)
-      assert.equal(resource.locationId,ids.depot);assert.equal(resource.availableAt,new Date(input.availableAt).toISOString())
+      assert.equal(resource.locationId,ids.depot);assert.equal(resource.availableAt,new Date(now).toISOString())
       await request(`/admin/resources/vehicles/${resource.id}`,'admin',edit,409)
       const windowBody={expectedResourceRevision:resource.revision,startsAt:stamp('15','06:00'),endsAt:stamp('15','16:00'),reason:'Synthetic availability'}
       let window=await request(`/admin/resources/vehicles/${resource.id}/windows`,'admin',windowBody,201)
@@ -260,7 +260,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal((await request('/admin/availability','admin')).windows.some(row=>row.id===window.id),false)
       assert.ok((await pool.query('SELECT retired_at FROM patient_transfer.availability_windows WHERE id=$1',[window.id])).rows[0].retired_at)
       const account=await request('/admin/accounts','admin',{name:'Synthetic new driver',username:'new-roster-driver',role:'driver',active:true,password,reason:'Synthetic driver account'},201)
-      let roster=await request('/admin/resources/drivers','admin',{name:account.name,userId:account.id,phone:'+66 80-000-0000',capabilities:['standard'],active:true,reason:'Synthetic roster creation',locationId:ids.depot,availableAt:stamp('12','06:00'),initialPositionConfirmed:true},201)
+      let roster=await request('/admin/resources/drivers','admin',{name:account.name,userId:account.id,phone:'+66 80-000-0000',capabilities:['standard'],active:true,reason:'Synthetic roster creation'},201)
       const login=await request('/auth/login',null,{username:'new-roster-driver',password});tokens.roster=login.token
       assert.equal((await request('/auth/me','roster')).driverId,roster.id)
       const rosterEdit={name:roster.name,userId:account.id,phone:roster.phone,capabilities:roster.capabilities,active:false,reason:'Synthetic roster deactivation',expectedRevision:roster.revision}
@@ -294,7 +294,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal(deletion.before_data.plate,'SYNTHETIC-MISTAKE');assert.equal(deletion.after_data,null);assert.equal(deletion.reason,'Synthetic duplicate entry')
       await request(`/admin/resources/vehicles/${mistake.id}/delete`,'admin',{expectedRevision:mistake.revision,reason:'Synthetic delete'},404)
       const spareAccount=await request('/admin/accounts','admin',{name:'Synthetic mistaken driver',username:'mistaken-roster-driver',role:'driver',active:true,password,reason:'Synthetic driver account'},201)
-      const spare=await request('/admin/resources/drivers','admin',{name:spareAccount.name,userId:spareAccount.id,phone:'0800000009',capabilities:['standard'],active:true,reason:'Synthetic roster creation',locationId:ids.depot,availableAt:stamp('12','06:00'),initialPositionConfirmed:true},201)
+      const spare=await request('/admin/resources/drivers','admin',{name:spareAccount.name,userId:spareAccount.id,phone:'0800000009',capabilities:['standard'],active:true,reason:'Synthetic roster creation'},201)
       tokens.spare=(await request('/auth/login',null,{username:'mistaken-roster-driver',password})).token
       assert.equal((await request('/auth/me','spare')).driverId,spare.id)
       await request(`/admin/resources/drivers/${spare.id}/delete`,'admin',{expectedRevision:spare.revision,reason:'Synthetic duplicate driver'})
@@ -774,13 +774,11 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const {rows:[{depot}]}=await pool.query('SELECT depot_location_id AS depot FROM patient_transfer.service_settings')
       now=stamp('12','06:00')
       const account=await request('/admin/accounts','admin',{name:'Synthetic leaving driver',username:'leaving-driver',role:'driver',active:true,password,reason:'Synthetic account'},201)
-      let vehicle=await request('/admin/resources/vehicles','admin',{name:'Synthetic leaving vehicle',plate:'SYNTHETIC-LEAVE',vehicleType:'Synthetic transport',active:true,capabilities:['standard'],reason:'Synthetic vehicle',locationId:depot,availableAt:stamp('12','06:00'),initialPositionConfirmed:true},201)
-      // Never used: the ready-from time can be corrected, with the position confirmation.
-      const vehicleEdit=row=>({name:row.name,plate:row.plate,vehicleType:row.vehicleType,capabilities:row.capabilities,active:true,reason:'Synthetic correction',expectedRevision:row.revision})
-      await request(`/admin/resources/vehicles/${vehicle.id}`,'admin',{...vehicleEdit(vehicle),availableAt:stamp('12','07:00')},400)
-      vehicle=await request(`/admin/resources/vehicles/${vehicle.id}`,'admin',{...vehicleEdit(vehicle),availableAt:stamp('12','07:00'),initialPositionConfirmed:true})
-      assert.equal(vehicle.availableAt,new Date(stamp('12','07:00')).toISOString())
-      let driver=await request('/admin/resources/drivers','admin',{name:account.name,userId:account.id,phone:'0800000008',capabilities:['standard'],active:true,reason:'Synthetic driver',locationId:depot,availableAt:stamp('12','06:00'),initialPositionConfirmed:true},201)
+      let vehicle=await request('/admin/resources/vehicles','admin',{name:'Synthetic leaving vehicle',plate:'SYNTHETIC-LEAVE',vehicleType:'Synthetic transport',active:true,capabilities:['standard'],reason:'Synthetic vehicle'},201)
+      assert.deepEqual([vehicle.locationId,vehicle.availableAt],[depot,new Date(now).toISOString()])
+      // A record saved before the depot moved still points at the old depot; the scheduler must start it at the current one.
+      vehicle.revision=Number((await pool.query('UPDATE patient_transfer.vehicles SET location_id=$1 WHERE id=$2 RETURNING revision',[ids.depot,vehicle.id])).rows[0].revision)
+      let driver=await request('/admin/resources/drivers','admin',{name:account.name,userId:account.id,phone:'0800000008',capabilities:['standard'],active:true,reason:'Synthetic driver'},201)
       await request(`/admin/resources/vehicles/${vehicle.id}/windows`,'admin',{expectedResourceRevision:vehicle.revision,startsAt:stamp('22','05:00'),endsAt:stamp('22','17:00'),reason:'Synthetic window'},201)
       await request(`/admin/resources/drivers/${driver.id}/daily-hours`,'admin',{expectedResourceRevision:driver.revision,startTime:'05:00',endTime:'17:00',reason:'Synthetic hours'})
       const body=booking=>({eventId:randomUUID(),expectedRevision:booking.revision,vehicleId:vehicle.id,driverId:driver.id,originLocationId:depot})
@@ -789,9 +787,6 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const resources=async()=>{const catalog=await request('/catalog','admin');return [catalog.vehicles.find(row=>row.id===vehicle.id),catalog.drivers.find(row=>row.id===driver.id)]}
       ;[vehicle,driver]=await resources()
       assert.deepEqual([vehicle.used,vehicle.busy,driver.used,driver.busy],[true,true,true,true])
-      const {rows:[{hospitalLocation}]}=await pool.query('SELECT location_id AS "hospitalLocation" FROM patient_transfer.hospitals h JOIN patient_transfer.locations l ON l.id=h.location_id WHERE h.active AND l.active LIMIT 1')
-      const fullVehicle=async()=>({...(await request('/catalog','admin')).vehicles.find(row=>row.id===vehicle.id)})
-      assert.equal((await request(`/admin/resources/vehicles/${vehicle.id}`,'admin',{...vehicleEdit(await fullVehicle()),locationId:hospitalLocation,initialPositionConfirmed:true},409)).details.code,'RESOURCE_UNFINISHED_WORK')
       for(const [kind,row] of [['vehicles',vehicle],['drivers',driver]])
         assert.equal((await request(`/admin/resources/${kind}/${row.id}/delete`,'admin',{expectedRevision:row.revision,reason:'Synthetic'},409)).details.code,'RESOURCE_UNFINISHED_WORK')
       booking=await request(`/bookings/${booking.id}/assignment`,'officer',body(booking))
@@ -808,14 +803,6 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       for(const [kind,id] of [['vehicles',vehicle.id],['drivers',driver.id]]) await request(`/resources/${kind}/${id}/readiness`,'officer',{locationId:depot,reason:'Synthetic readiness'})
       ;[vehicle,driver]=await resources()
       assert.deepEqual([vehicle.busy,driver.busy],[false,false])
-      // Used: the ready-from time is fixed; the home base can move and counts as a confirmed position.
-      assert.equal((await request(`/admin/resources/vehicles/${vehicle.id}`,'admin',{...vehicleEdit(await fullVehicle()),availableAt:stamp('22','12:00'),initialPositionConfirmed:true},409)).details.code,'RESOURCE_ALREADY_USED')
-      now=stamp('22','09:30')
-      const moved=await request(`/admin/resources/vehicles/${vehicle.id}`,'admin',{...vehicleEdit(await fullVehicle()),locationId:hospitalLocation,initialPositionConfirmed:true})
-      assert.equal(moved.locationId,hospitalLocation)
-      const {rows:[position]}=await pool.query('SELECT location_id FROM patient_transfer.resource_position_updates WHERE vehicle_id=$1 ORDER BY confirmed_at DESC,id DESC LIMIT 1',[vehicle.id])
-      assert.equal(position.location_id,hospitalLocation)
-      ;[vehicle,driver]=await resources()
       now=stamp('22','10:00')
       assert.deepEqual(await request(`/admin/resources/vehicles/${vehicle.id}/delete`,'admin',{expectedRevision:vehicle.revision,reason:'Synthetic sold'}),{id:vehicle.id,deleted:true,historyKept:true})
       assert.deepEqual(await request(`/admin/resources/drivers/${driver.id}/delete`,'admin',{expectedRevision:driver.revision,reason:'Synthetic left'}),{id:driver.id,deleted:true,historyKept:true})
@@ -830,9 +817,9 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const {rows:[snapshot]}=await pool.query('SELECT vehicle_plate_snapshot FROM patient_transfer.schedules WHERE booking_id=$1 AND committed',[booking.id])
       assert.equal(snapshot.vehicle_plate_snapshot,'SYNTHETIC-LEAVE')
       // The plate and account link are free again: the same plate and the same login can be added anew.
-      const again=await request('/admin/resources/vehicles','admin',{name:'Synthetic returning vehicle',plate:'SYNTHETIC-LEAVE',vehicleType:'Synthetic transport',active:true,capabilities:['standard'],reason:'Synthetic re-add',locationId:depot,availableAt:stamp('22','10:00'),initialPositionConfirmed:true},201)
+      const again=await request('/admin/resources/vehicles','admin',{name:'Synthetic returning vehicle',plate:'SYNTHETIC-LEAVE',vehicleType:'Synthetic transport',active:true,capabilities:['standard'],reason:'Synthetic re-add'},201)
       assert.notEqual(again.id,vehicle.id)
-      const relinked=await request('/admin/resources/drivers','admin',{name:account.name,userId:account.id,phone:'0800000008',capabilities:['standard'],active:true,reason:'Synthetic re-add',locationId:depot,availableAt:stamp('22','10:00'),initialPositionConfirmed:true},201)
+      const relinked=await request('/admin/resources/drivers','admin',{name:account.name,userId:account.id,phone:'0800000008',capabilities:['standard'],active:true,reason:'Synthetic re-add'},201)
       tokens.leaving=(await request('/auth/login',null,{username:'leaving-driver',password})).token
       assert.equal((await request('/auth/me','leaving')).driverId,relinked.id)
       // The account: linked to a driver on the roster, refused; after that driver is removed, hidden (it drove a trip).

@@ -107,7 +107,9 @@ export async function loadScheduling(client, now) {
   const { rows: windows } = await client.query('SELECT * FROM patient_transfer.availability_windows WHERE retired_at IS NULL')
   const { rows: holds } = await client.query('SELECT * FROM patient_transfer.resource_holds')
   const { rows: positions } = await client.query('SELECT * FROM patient_transfer.resource_position_updates ORDER BY confirmed_at')
-  const resources = (rows, key) => rows.map(row => ({ id: row.id, active: row.active, locationId: row.location_id,
+  // FR-020: each vehicle and driver starts a service day at the current depot (one per installation),
+  // so a moved depot applies at once; dispatcher position confirmations still take precedence.
+  const resources = (rows, key) => rows.map(row => ({ id: row.id, active: row.active, locationId: settings.depot_location_id,
     availableAt: iso(row.available_at), capabilities: row.capabilities,
     windows: windows.filter(window => window[key]===row.id).map(window=>({from:iso(window.starts_at),until:iso(window.ends_at)})),
     holds: holds.filter(hold=>hold[key]===row.id).map(hold=>({from:iso(hold.starts_at),...(hold.ends_at ? {until:iso(hold.ends_at)} : {}),reason:hold.reason,...(hold.booking_id ? {tripId:hold.booking_id} : {})})),
