@@ -67,12 +67,12 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onChanged 
   const when = (day: string) => { const n = daysBetween(today, day); return n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน` }
   const groups = groupDaysOff(own)
   const message = (part: 'off') => error?.part === part && <p role="alert" className="admin-error">{error.text}</p>
-  return <BookingModal title="ช่วงเวลาปฏิบัติงาน" className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
+  return <BookingModal title="วันหยุด / วันลา" className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
     <p>{resource.name}</p>
     <p className="admin-muted">เวลาทำงาน: ตามเวลาให้บริการ{standing && ` ${standing}`} ทุกวัน ยกเว้นวันหยุดด้านล่าง เปลี่ยนเวลาได้ที่การตั้งค่าระบบ</p>
     <section className="admin-day-off" aria-labelledby="day-off-heading">
       <div className="admin-day-off-header">
-        <div><h3 id="day-off-heading">วันหยุด / วันลา{own.length > 0 && <span className="admin-day-off-count">{own.length} วัน</span>}</h3>
+        <div><h3 id="day-off-heading">วันหยุดที่กำหนดไว้{own.length > 0 && <span className="admin-day-off-count">{own.length} วัน</span>}</h3>
           <p className="admin-muted">วันที่กำหนดไว้ ระบบจะไม่มอบหมายงานให้คนขับ (ล่วงหน้าไม่เกิน {HORIZON_DAYS} วัน)</p></div>
         <button type="button" className="admin-day-off-add" disabled={busy} onClick={() => { setError(null); setResult(''); setRemoving(''); setPicking(true) }}><span aria-hidden="true">＋</span>เพิ่มวันหยุด</button>
       </div>

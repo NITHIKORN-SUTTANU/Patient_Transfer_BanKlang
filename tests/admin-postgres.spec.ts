@@ -78,8 +78,8 @@ test('original admin screens manage resources, windows and driver revocation thr
     // FR-055 days off: picked on the calendar (the browser clock follows the API clock), listed, removed.
     await page.clock.setFixedTime(new Date('2030-01-12T00:30:00Z'))
     const window = (await api.pool.query("SELECT * FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on='2030-01-15'", [driver.id])).rows[0]
-    await driverRow.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
-    dialog = page.getByRole('dialog', { name: 'ช่วงเวลาปฏิบัติงาน' })
+    await driverRow.getByRole('button', { name: 'จัดการคนขับ', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'วันหยุด / วันลา', exact: true }).click()
+    dialog = page.getByRole('dialog', { name: 'วันหยุด / วันลา' })
     await expect(dialog.getByText(/เวลาทำงาน: ตามเวลาให้บริการ 06:00–16:00 น\./)).toBeVisible()
     await expect(dialog.getByRole('button', { name: /เวลาเริ่มงาน/ })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'เพิ่มวันหยุด', exact: true }).click()

@@ -10,8 +10,8 @@ import { BookingModal } from './BookingUI'
 const support = { standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' }
 const typeCapabilities: Record<string, string[]> = { 'ทั่วไป': ['standard'], EMS: ['standard', 'stretcher', 'wheelchair'] }
 const vehicleTypes = Object.keys(typeCapabilities)
-export function AdminResourceForm({ kind, previous, catalog, accounts, activeTripCount = 0, onGoAccounts, onOpenHours, onClose, onSaved }: {
-  kind: 'vehicles' | 'drivers'; previous?: AdminResource; catalog: AdminCatalog; accounts: AdminAccount[]; activeTripCount?: number; onGoAccounts?: () => void; onOpenHours?: () => void; onClose: () => void; onSaved: () => void;
+export function AdminResourceForm({ kind, previous, catalog, accounts, activeTripCount = 0, onGoAccounts, onOpenDaysOff, onClose, onSaved }: {
+  kind: 'vehicles' | 'drivers'; previous?: AdminResource; catalog: AdminCatalog; accounts: AdminAccount[]; activeTripCount?: number; onGoAccounts?: () => void; onOpenDaysOff?: () => void; onClose: () => void; onSaved: () => void;
 }) {
   const [name, setName] = useState(previous?.name ?? '')
   const [plate, setPlate] = useState(previous?.plate ?? '')
@@ -83,7 +83,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
             : <p className="admin-muted">เลือกประเภทรถเพื่อกำหนดการรองรับผู้ป่วย</p>}</div>}
         <AdminToggle label={kind === 'vehicles' ? 'สถานะรถ' : 'สถานะคนขับ'} checked={active} onChange={value => { setActive(value); setConfirmation(false) }} />
         {!previous && <p className="admin-muted">{noun}ใหม่พร้อมใช้งานทันทีที่บันทึก ระบบถือว่า{noun}เริ่มงานที่ศูนย์รถทุกเช้า</p>}
-        {kind === 'drivers' && <div className="admin-hours-summary"><p className="admin-muted">เวลาทำงาน: ตามเวลาให้บริการ{serviceHours && ` ${serviceHours}`} ทุกวัน (ยกเว้นวันหยุด) ออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง{!previous && ' ตั้งวันหยุดได้ที่ช่วงเวลาคนขับหลังบันทึก'}</p>{previous && onOpenHours && <AdminButton secondary onClick={onOpenHours}>ช่วงเวลาคนขับ</AdminButton>}</div>}
+        {kind === 'drivers' && <div className="admin-hours-summary"><p className="admin-muted">เวลาทำงาน: ตามเวลาให้บริการ{serviceHours && ` ${serviceHours}`} ทุกวัน (ยกเว้นวันหยุด) ออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง{!previous && ' กำหนดวันหยุดได้หลังบันทึก ในจัดการคนขับ'}</p>{previous && onOpenDaysOff && <AdminButton secondary onClick={onOpenDaysOff}>วันหยุด / วันลา</AdminButton>}</div>}
         <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
         {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
         {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
