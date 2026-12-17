@@ -97,6 +97,7 @@ The original driver screens now use this API through verified roster identity. D
 | `GET /api/admin/accounts` | Admin | Staff account metadata/revisions; excludes citizens, credentials, LINE subjects and tokens |
 | `POST /api/admin/accounts` | Admin | Create staff account with hashed initial password and audited reason |
 | `POST /api/admin/accounts/:id` | Admin | Revision-checked metadata/role/status/password update with immediate session revocation where applicable |
+| `POST /api/admin/accounts/:id/delete` | Admin | `{expectedRevision, reason}`. Deletes a staff account no record refers to (any foreign key to users except sessions, which are removed); audit `DELETE_STAFF_ACCOUNT`. 409 `ACCOUNT_LINKED_DRIVER`, `ACCOUNT_IN_USE` (suspend instead), `OWN_ACCOUNT` or `LAST_ACTIVE_ADMIN`. The account list marks each `used` and `linkedDriver` |
 | `GET /api/admin/summary` | Admin | Aggregate counts by lifecycle status; no booking IDs or patient fields |
 | `POST /api/admin/resources/vehicles` | Admin | Create vehicle with verified initial state; creates no availability windows |
 | `POST /api/admin/resources/drivers` | Admin | Create roster linked to an eligible Driver account, with verified initial state |

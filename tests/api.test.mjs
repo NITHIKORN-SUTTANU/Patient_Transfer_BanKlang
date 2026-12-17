@@ -301,6 +301,28 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await request('/auth/me','spare',undefined,401)
       assert.equal((await pool.query('SELECT 1 FROM patient_transfer.drivers WHERE id=$1',[spare.id])).rowCount,0)
       assert.equal((await pool.query('SELECT active FROM patient_transfer.users WHERE id=$1',[spareAccount.id])).rows[0].active,true)
+      // A staff account no record refers to can be deleted; linked, used, own and last-admin accounts cannot.
+      const typo=await request('/admin/accounts','admin',{name:'Synthetic typo account',username:'typo-account',role:'dispatcher',active:true,password,reason:'Synthetic mistaken account'},201)
+      const staffList=(await request('/admin/accounts','admin')).accounts
+      assert.deepEqual([staffList.find(row=>row.id===typo.id).used,staffList.find(row=>row.id===typo.id).linkedDriver],[false,false])
+      assert.equal(staffList.find(row=>row.username==='relinked-roster-driver').linkedDriver,true)
+      const own=await request('/auth/me','admin')
+      assert.equal((await request(`/admin/accounts/${own.id}/delete`,'admin',{expectedRevision:staffList.find(row=>row.id===own.id).revision,reason:'Synthetic'},409)).details.code,'OWN_ACCOUNT')
+      const relinked=staffList.find(row=>row.username==='relinked-roster-driver')
+      assert.equal((await request(`/admin/accounts/${relinked.id}/delete`,'admin',{expectedRevision:relinked.revision,reason:'Synthetic'},409)).details.code,'ACCOUNT_LINKED_DRIVER')
+      const officerId=(await request('/auth/me','officer')).id
+      const officer=staffList.find(row=>row.id===officerId)
+      assert.equal(officer.used,true)
+      assert.equal((await request(`/admin/accounts/${officer.id}/delete`,'admin',{expectedRevision:officer.revision,reason:'Synthetic'},409)).details.code,'ACCOUNT_IN_USE')
+      await request(`/admin/accounts/${typo.id}/delete`,'officer',{expectedRevision:typo.revision,reason:'Synthetic'},403)
+      await request(`/admin/accounts/${typo.id}/delete`,'admin',{expectedRevision:typo.revision+1,reason:'Synthetic'},409)
+      tokens.typo=(await request('/auth/login',null,{username:'typo-account',password})).token
+      assert.deepEqual(await request(`/admin/accounts/${typo.id}/delete`,'admin',{expectedRevision:typo.revision,reason:'Synthetic typo'}),{id:typo.id,deleted:true})
+      await request('/auth/me','typo',undefined,401)
+      assert.equal((await pool.query('SELECT 1 FROM patient_transfer.users WHERE id=$1',[typo.id])).rowCount,0)
+      assert.equal((await pool.query("SELECT before_data->>'username' AS username FROM patient_transfer.audit_logs WHERE action='DELETE_STAFF_ACCOUNT' AND entity_id=$1",[typo.id])).rows[0].username,'typo-account')
+      const spareListed=(await request('/admin/accounts','admin')).accounts.find(row=>row.id===spareAccount.id)
+      assert.equal(spareListed.linkedDriver,false)
       // FR-055: standing daily hours (no end date) become one generated window per Bangkok day,
       // 60 days ahead; covered days are skipped, closed days stay closed, changes reshape days not yet started.
       now=stamp('12','06:00')

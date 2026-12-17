@@ -1307,7 +1307,21 @@ export async function handleDemoApiRequest<T>(
 
   // --- Admin Endpoints ---
   if (pathname === '/admin/accounts' && !isPost) {
-    return { accounts: db.accounts } as T
+    // Seeded demo accounts count as used; ones added in the demo can be deleted until linked to a driver.
+    return { accounts: db.accounts.map(a => ({ ...a, used: !a.id.startsWith('USR-DEMO-') || db.drivers.some(d => d.accountId === a.id), linkedDriver: db.drivers.some(d => d.accountId === a.id) })) } as T
+  }
+
+  // Mirrors POST /api/admin/accounts/:id/delete.
+  if (pathname.startsWith('/admin/accounts/') && pathname.endsWith('/delete') && isPost) {
+    const id = decodeURIComponent(pathname.slice('/admin/accounts/'.length, -'/delete'.length))
+    const acc = db.accounts.find(a => a.id === id)
+    if (!acc) throw new ApiError(404)
+    if (db.drivers.some(d => d.accountId === id)) throw new ApiError(409, undefined, 'ACCOUNT_LINKED_DRIVER')
+    if (!id.startsWith('USR-DEMO-')) throw new ApiError(409, undefined, 'ACCOUNT_IN_USE')
+    db.accounts = db.accounts.filter(a => a.id !== id)
+    recordAudit(db, { action: 'DELETE_STAFF_ACCOUNT', entityType: 'staff_account', entityId: id, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), before: acc })
+    saveDb(db)
+    return { id, deleted: true } as T
   }
 
   if ((pathname === '/admin/accounts' || pathname.startsWith('/admin/accounts/')) && isPost) {

@@ -7,7 +7,10 @@ export async function adminAccounts(client,user) {
   check(user.role==='admin',403,'Administrator authority required')
   const {rows}=await client.query(`SELECT id,display_name,username,role,active,revision FROM patient_transfer.users
     WHERE role IN ('admin','dispatcher','driver') ORDER BY display_name,id`)
-  return {accounts:rows.map(snapshot)}
+  const used=await usedAccounts(client,rows.map(row=>row.id))
+  const {rows:links}=await client.query('SELECT user_id FROM patient_transfer.drivers')
+  const linked=new Set(links.map(row=>row.user_id))
+  return {accounts:rows.map(row=>({...snapshot(row),used:used.has(row.id),linkedDriver:linked.has(row.id)}))}
 }
 export async function saveAccount(client,user,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
@@ -50,6 +53,47 @@ export async function saveAccount(client,user,body,now,id) {
     VALUES($1,$2,'staff_account',$3,$4,$5,$6,$7)`,[user.id,id?'UPDATE_STAFF_ACCOUNT':'CREATE_STAFF_ACCOUNT',saved.id,reason,now,
       previous?snapshot(previous):null,snapshot(saved)])
   return snapshot(saved)
+}
+
+// Columns that refer to an account (foreign keys to users), read from the schema so a later migration
+// is covered too. Sessions are not history: they are removed with the account.
+let referenceColumns
+async function accountReferences(client) {
+  referenceColumns??=(await client.query(`SELECT c.conrelid::regclass::text AS tbl,a.attname AS col FROM pg_constraint c
+    JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=ANY(c.conkey)
+    WHERE c.contype='f' AND c.confrelid='patient_transfer.users'::regclass`)).rows
+      .filter(row=>!/(^|\.)auth_sessions$/.test(row.tbl)&&/^[a-z_.]+$/.test(row.tbl)&&/^[a-z_]+$/.test(row.col))
+      .map(row=>`EXISTS(SELECT 1 FROM ${row.tbl.includes('.')?row.tbl:`patient_transfer.${row.tbl}`} WHERE ${row.col}=u.id)`)
+  return referenceColumns
+}
+async function usedAccounts(client,ids) {
+  if(!ids.length) return new Set()
+  const checks=await accountReferences(client)
+  const {rows}=await client.query(`SELECT u.id FROM patient_transfer.users u WHERE u.id=ANY($1::uuid[]) AND (${checks.join(' OR ')||'false'})`,[ids])
+  return new Set(rows.map(row=>row.id))
+}
+// A staff account made by mistake can be deleted only while no record refers to it (no driver link,
+// no booking, trip, audit or other action). Anything else is suspended instead. Audit keeps the record.
+export async function deleteAccount(client,user,id,body,now) {
+  check(user.role==='admin',403,'Administrator authority required')
+  fields(body,['expectedRevision','reason'],['expectedRevision','reason'])
+  const reason=text(body.reason,'reason',1000)
+  const {rows:[row]}=await client.query('SELECT * FROM patient_transfer.users WHERE id=$1 FOR UPDATE',[uuid(id)])
+  check(row&&staffRoles.includes(row.role),404,'Staff account not found')
+  check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(row.revision),409,'Account changed; reload current revision')
+  check(row.id!==user.id,409,'You cannot delete your own account',{code:'OWN_ACCOUNT'})
+  const {rowCount:linked}=await client.query('SELECT 1 FROM patient_transfer.drivers WHERE user_id=$1',[row.id])
+  check(!linked,409,'Account is linked to a driver; delete or relink the driver first',{code:'ACCOUNT_LINKED_DRIVER'})
+  if(row.role==='admin'&&row.active) {
+    const {rowCount}=await client.query("SELECT 1 FROM patient_transfer.users WHERE role='admin' AND active AND id<>$1",[row.id])
+    check(rowCount>0,409,'At least one active administrator must remain',{code:'LAST_ACTIVE_ADMIN'})
+  }
+  check(!(await usedAccounts(client,[row.id])).size,409,'Account has history; suspend it instead',{code:'ACCOUNT_IN_USE'})
+  await client.query('DELETE FROM patient_transfer.auth_sessions WHERE user_id=$1',[row.id])
+  await client.query('DELETE FROM patient_transfer.users WHERE id=$1',[row.id])
+  await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at,before_data,after_data)
+    VALUES($1,'DELETE_STAFF_ACCOUNT','staff_account',$2,$3,$4,$5,NULL)`,[user.id,row.id,reason,now,snapshot(row)])
+  return {id:row.id,deleted:true}
 }
 
 export async function adminSummary(client,user) {

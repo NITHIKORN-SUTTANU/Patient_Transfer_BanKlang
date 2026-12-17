@@ -102,7 +102,8 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
         {deleteConfirmation && <p className="admin-warning">กดลบอีกครั้งเพื่อยืนยัน ข้อมูล{noun}นี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)</p>}
         {previous?.used && <p className="admin-muted">{noun}นี้เคยใช้ในงานรับส่งแล้ว จึงลบไม่ได้ หากไม่ใช้แล้วให้ปิดสถานะแทน</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
-        <div className="admin-form-actions">{previous && previous.used === false && <AdminButton secondary danger className="admin-delete-button" onClick={() => void remove()}>{deleteConfirmation ? `ยืนยันลบ${noun}` : `ลบ${noun}`}</AdminButton>}<AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+        <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+        {previous && previous.used === false && <button type="button" className="admin-delete-link" onClick={() => void remove()}>{deleteConfirmation ? `ยืนยันลบ${noun}` : `ลบ${noun}`}</button>}
       </fieldset>
     </form>
   </BookingModal>

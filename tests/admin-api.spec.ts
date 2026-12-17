@@ -536,3 +536,43 @@ test('admin deletes a vehicle never used in a booking; a used one offers only tu
   await expect(page.getByText('รถที่เคยวิ่งงาน')).toBeVisible()
   expect(fixture.writes).toEqual([])
 })
+
+test('admin deletes a never-used staff account; used or driver-linked accounts explain why not', async ({ page }) => {
+  const fixture = await setup(page)
+  let accounts = [
+    { id: 'mistake', name: 'บัญชีเพิ่มผิด', username: 'typo-user', role: 'dispatcher', active: true, revision: 2, used: false, linkedDriver: false },
+    { id: 'worked', name: 'เจ้าหน้าที่ที่เคยทำงาน', username: 'worked', role: 'dispatcher', active: true, revision: 1, used: true, linkedDriver: false },
+    { id: 'linked', name: 'คนขับที่ผูกแล้ว', username: 'linked', role: 'driver', active: true, revision: 1, used: true, linkedDriver: true },
+  ]
+  const deletes: { url: string; body: Record<string, unknown> }[] = []
+  await page.route('**/api/admin/accounts', route => route.fulfill({ json: { accounts } }))
+  await page.route('**/api/admin/accounts/*/delete', route => {
+    deletes.push({ url: route.request().url(), body: route.request().postDataJSON() })
+    accounts = accounts.filter(account => account.id !== 'mistake')
+    return route.fulfill({ json: { id: 'mistake', deleted: true } })
+  })
+  await enterAdmin(page, '/admin/accounts')
+  await page.getByRole('row', { name: /เจ้าหน้าที่ที่เคยทำงาน/ }).getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
+  let dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/เคยใช้งานในระบบแล้ว จึงลบไม่ได้/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'ลบบัญชี', exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await page.getByRole('row', { name: /คนขับที่ผูกแล้ว/ }).getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/ผูกกับข้อมูลคนขับ/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'ลบบัญชี', exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await page.getByRole('row', { name: /บัญชีเพิ่มผิด/ }).getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
+  dialog = page.getByRole('dialog')
+  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('สร้างบัญชีผิดชื่อ')
+  await dialog.getByRole('button', { name: 'ลบบัญชี', exact: true }).click()
+  await expect(dialog.getByText(/กดลบอีกครั้งเพื่อยืนยัน/)).toBeVisible()
+  expect(deletes).toEqual([])
+  await dialog.getByRole('button', { name: 'ยืนยันลบบัญชี', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(deletes).toHaveLength(1)
+  expect(deletes[0].url).toContain('/api/admin/accounts/mistake/delete')
+  expect(deletes[0].body).toEqual({ expectedRevision: 2, reason: 'สร้างบัญชีผิดชื่อ' })
+  await expect(page.getByText('บัญชีเพิ่มผิด')).toHaveCount(0)
+  expect(fixture.writes).toEqual([])
+})

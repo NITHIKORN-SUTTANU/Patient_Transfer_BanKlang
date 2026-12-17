@@ -16,6 +16,7 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
   const [password, setPassword] = useState('')
   const [reason, setReason] = useState('')
   const [confirmed, setConfirmed] = useState(false)
+  const [deleteConfirmation, setDeleteConfirmation] = useState(false)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const [error, setError] = useState('')
@@ -43,6 +44,20 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
     } catch (error) { setError(adminError(error)) }
     finally { pending.current = false; setBusy(false) }
   }
+  const own = previous?.id === session.user?.id
+  const deletable = Boolean(previous && previous.used === false && !previous.linkedDriver && !own && !(previous.role === 'Admin' && previous.active && activeAdminsCount <= 1))
+  // Only an account no record refers to can be deleted; anything else is suspended.
+  async function remove() {
+    if (pending.current || !previous) return
+    if (!reason.trim()) { setError('กรุณาระบุเหตุผลในการลบ'); return }
+    if (!deleteConfirmation) { setDeleteConfirmation(true); setError(''); return }
+    pending.current = true; setBusy(true); setError('')
+    try {
+      await staffRequest(`/admin/accounts/${previous.id}/delete`, { expectedRevision: previous.revision, reason })
+      onSaved()
+    } catch (error) { setError(adminError(error)); setDeleteConfirmation(false) }
+    finally { pending.current = false; setBusy(false) }
+  }
   return <BookingModal title={previous ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
     <p className="admin-muted">ตรวจสอบข้อมูลให้ครบถ้วนก่อนบันทึก</p>
     <form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}>
@@ -52,11 +67,15 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
         <AdminField label="บทบาทและสิทธิ์"><select value={role} onChange={event => { setRole(event.target.value as AdminAccount['role']); setConfirmed(false) }}>{(['Dispatcher', 'Driver', 'Admin'] as const).map(value => <option key={value} value={value}>{accountRoleLabels[value]}</option>)}</select></AdminField>
         <AdminField label={previous ? 'รหัสผ่านใหม่ (เว้นว่างเพื่อคงเดิม)' : 'รหัสผ่านเริ่มต้น'}><input type="password" autoComplete="new-password" required={!previous} minLength={12} maxLength={512} value={password} onChange={event => { setPassword(event.target.value); setConfirmed(false) }} /></AdminField>
         <AdminToggle label="สถานะบัญชี" checked={active} onChange={value => { setActive(value); setConfirmed(false) }} on="ใช้งานอยู่" off="ระงับการใช้งาน" />
-        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setDeleteConfirmation(false) }} /></AdminField>
         {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
         {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}
+        {deleteConfirmation && <p className="admin-warning">กดลบอีกครั้งเพื่อยืนยัน บัญชีนี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)</p>}
+        {previous?.linkedDriver && <p className="admin-muted">บัญชีนี้ผูกกับข้อมูลคนขับ หากเพิ่มผิด ให้ลบข้อมูลคนขับก่อน จึงจะลบบัญชีได้</p>}
+        {previous?.used && !previous.linkedDriver && <p className="admin-muted">บัญชีนี้เคยใช้งานในระบบแล้ว จึงลบไม่ได้ หากไม่ใช้แล้วให้ระงับบัญชีแทน</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
         <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit" disabled={busy || lastActiveAdminBlocked}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+        {deletable && <button type="button" className="admin-delete-link" onClick={() => void remove()}>{deleteConfirmation ? 'ยืนยันลบบัญชี' : 'ลบบัญชี'}</button>}
       </fieldset>
     </form>
   </BookingModal>

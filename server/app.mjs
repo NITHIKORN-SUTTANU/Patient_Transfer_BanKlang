@@ -10,7 +10,7 @@ import { lineIdentityVerifier, linePushSender } from './line.mjs'
 import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
-import { adminAccounts, adminSummary, saveAccount } from './admin.mjs'
+import { adminAccounts, adminSummary, deleteAccount, saveAccount } from './admin.mjs'
 import { deleteResource, listWindows, saveDailyHours, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
@@ -204,6 +204,8 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           const villageMatch=path.match(/^\/api\/admin\/villages(?:\/([^/]+))?$/)
           if(villageMatch) return saveVillage(client,user,body,now,villageMatch[1])
           if(path==='/api/admin/accounts') return saveAccount(client,user,body,now)
+          const accountDelete=path.match(/^\/api\/admin\/accounts\/([^/]+)\/delete$/)
+          if(accountDelete) return deleteAccount(client,user,accountDelete[1],body,now)
           const accountMatch=path.match(/^\/api\/admin\/accounts\/([^/]+)$/)
           if(accountMatch) return saveAccount(client,user,body,now,accountMatch[1])
           const deleteMatch=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/delete$/)
