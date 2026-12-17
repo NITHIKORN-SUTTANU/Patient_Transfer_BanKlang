@@ -360,6 +360,15 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const added=await request(offPath,'admin',{...off,expectedResourceRevision:await driverRevision()})
       assert.deepEqual([added.added,added.blocked,added.skipped],[['2030-01-14','2030-01-20','2030-01-21'],[],[]])
       assert.ok((await dayRow('2030-01-14')).retired_at)
+      // Dashboard driver status: workingToday is false on a day off and true on a working day (dispatchers only).
+      const saved=now
+      for(const [day,expected] of [['14',false],['13',true]]) {
+        now=stamp(day,'10:00')
+        const driver=(await request('/catalog','officer')).drivers.find(item=>item.id===roster.id)
+        assert.equal(driver.workingToday,expected,`2030-01-${day}`)
+      }
+      assert.equal((await request('/catalog','admin')).drivers.find(item=>item.id===roster.id).workingToday,undefined)
+      now=saved
       const listedOff=(await request('/admin/availability','admin')).daysOff.filter(day=>day.driverId===roster.id)
       assert.deepEqual(listedOff.map(day=>[day.date,day.reason]),[['2030-01-14','Synthetic days off'],['2030-01-16','Synthetic leave day'],['2030-01-20','Synthetic days off'],['2030-01-21','Synthetic days off']])
       const removed=await request(`${offPath}/remove`,'admin',{dates:['2030-01-21','2030-01-22'],reason:'Synthetic back to work',expectedResourceRevision:await driverRevision()})

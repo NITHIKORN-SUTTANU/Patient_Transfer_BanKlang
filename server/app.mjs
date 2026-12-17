@@ -45,8 +45,8 @@ export async function authenticate(client,request,now,lock=false) {
   const hash=tokenHash(authorization.slice(7))
   const {rows:[user]}=await client.query(`SELECT u.id,u.role,u.display_name,d.id AS driver_id,s.id AS session_id,
     EXISTS(SELECT 1 FROM patient_transfer.availability_windows w WHERE w.driver_id=d.id AND w.retired_at IS NULL
-      AND w.starts_at<(($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date+1) AT TIME ZONE 'Asia/Bangkok'
-      AND w.ends_at>(($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date) AT TIME ZONE 'Asia/Bangkok') AS in_shift,
+      AND w.starts_at<(($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date+1)::timestamp AT TIME ZONE 'Asia/Bangkok'
+      AND w.ends_at>(($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date)::timestamp AT TIME ZONE 'Asia/Bangkok') AS in_shift,
     to_char($2::timestamptz AT TIME ZONE 'Asia/Bangkok','YYYY-MM-DD') AS service_day
     FROM patient_transfer.auth_sessions s JOIN patient_transfer.users u ON u.id=s.user_id
     LEFT JOIN patient_transfer.drivers d ON d.user_id=u.id AND d.active
@@ -251,7 +251,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           send(200,await notificationFailures(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor'),{configured:!!process.env.LINE_CHANNEL_ACCESS_TOKEN,deliveryEnabled:process.env.ALLOW_LINE_DELIVERY==='true',linksConfigured:!!approvedAppOrigin(process.env.PUBLIC_APP_URL)}));return
         }
         if(request.method==='GET'&&path==='/api/auth/me') {send(200,{id:user.id,role:user.role,name:user.display_name,driverId:user.driver_id});return}
-        if(request.method==='GET'&&path==='/api/catalog') {send(200,await catalog(client,user));return}
+        if(request.method==='GET'&&path==='/api/catalog') {send(200,await catalog(client,user,clock()));return}
         if(request.method==='GET'&&path==='/api/admin/accounts') {send(200,await adminAccounts(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/summary') {send(200,await adminSummary(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/trips') {send(200,await adminTrips(client,user,new URL(request.url,'http://localhost').searchParams));return}

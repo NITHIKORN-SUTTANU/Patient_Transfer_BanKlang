@@ -1,4 +1,4 @@
-export async function catalog(client,user) {
+export async function catalog(client,user,now=new Date()) {
   const {rows:hospitals}=await client.query(`SELECT h.id,h.name,h.location_id,ST_X(l.point::geometry) AS longitude,ST_Y(l.point::geometry) AS latitude
     FROM patient_transfer.hospitals h JOIN patient_transfer.locations l ON l.id=h.location_id WHERE h.active AND l.active ORDER BY h.name`)
   const {rows:villages}=await client.query('SELECT id,village_number AS number,name FROM patient_transfer.service_villages WHERE active ORDER BY village_number')
@@ -12,6 +12,16 @@ export async function catalog(client,user) {
     const {rows:locations}=await client.query('SELECT id,name,kind,ST_Y(point::geometry) AS latitude,ST_X(point::geometry) AS longitude FROM patient_transfer.locations WHERE active ORDER BY kind,name')
     const {rows:[settings]}=await client.query('SELECT depot_location_id,revision FROM patient_transfer.service_settings')
     const {rows:closures}=await client.query("SELECT to_char(closed_on,'YYYY-MM-DD') AS date,reason FROM patient_transfer.service_closures WHERE active ORDER BY closed_on")
+    if(user.role==='dispatcher') {
+      // Dashboard driver status: a driver works today when an active window (service hours, not a
+      // day off) overlaps today's Bangkok date. No personal details.
+      const {rows:working}=await client.query(`SELECT DISTINCT w.driver_id AS id FROM patient_transfer.availability_windows w
+        WHERE w.driver_id IS NOT NULL AND w.retired_at IS NULL
+          AND w.starts_at<(($1::timestamptz AT TIME ZONE 'Asia/Bangkok')::date+1)::timestamp AT TIME ZONE 'Asia/Bangkok'
+          AND w.ends_at>(($1::timestamptz AT TIME ZONE 'Asia/Bangkok')::date)::timestamp AT TIME ZONE 'Asia/Bangkok'`,[now])
+      const ids=new Set(working.map(row=>row.id))
+      for(const driver of drivers) driver.workingToday=ids.has(driver.id)
+    }
     Object.assign(result,{vehicles,drivers,locations,depotLocationId:settings?.depot_location_id??null,configurationRevision:Number(settings?.revision??0),closures})
     if(user.role==='dispatcher') {
       // One entry per trip that still holds a vehicle or driver, with what happened (the last

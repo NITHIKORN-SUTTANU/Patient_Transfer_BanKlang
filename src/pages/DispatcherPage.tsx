@@ -532,6 +532,33 @@ export function DispatcherPage() {
   })
   const fleetInUseCount = busyVehicleIds.size
   const fleetAvailableCount = Math.max(0, activeFleetVehicles.length - fleetInUseCount)
+
+  // Driver status today (dashboard): on a trip, held, has work, free, day off or turned off.
+  // workingToday comes from the server (service-hours window today, not a day off).
+  const driverLiveStatus = (remote.data?.catalog.drivers ?? []).filter(d => !d.deleted).map(d => {
+    const trips = fleetTrips.filter(b => b.driverId === d.id)
+      .sort((a, b) => Date.parse(a.schedule?.pickupAt || a.appointmentAt) - Date.parse(b.schedule?.pickupAt || b.appointmentAt))
+    const workingTrip = trips.find(hasStartedTrip)
+    const nextTrip = trips.find(b => !hasStartedTrip(b))
+    const incidentTrip = state.bookings.find(b => isActiveIncident(b) && b.driverId === d.id)
+    const currentTrip = workingTrip ?? nextTrip
+    const workingToday = d.workingToday !== false
+    const kind: 'working' | 'incident' | 'busy' | 'free' | 'dayoff' | 'inactive' = !d.active ? 'inactive'
+      : incidentTrip || d.held ? 'incident'
+      : workingTrip ? 'working'
+      : trips.length ? 'busy'
+      : !workingToday ? 'dayoff' : 'free'
+    const statusText = { inactive: 'ปิดใช้งาน', incident: incidentTrip ? 'มีเหตุขัดข้อง' : 'รอยืนยันความพร้อม', working: 'กำลังวิ่งงาน', busy: 'มีงานวันนี้', dayoff: 'วันหยุด / ลา', free: 'ว่าง' }[kind]
+    const vehicle = currentTrip?.vehicleId ? fleetVehiclesForCap.find(v => v.id === currentTrip.vehicleId) : undefined
+    const workText = kind === 'inactive' ? '' : kind === 'dayoff' ? 'ไม่ได้ทำงานวันนี้'
+      : trips.length ? `${trips.length} งานวันนี้${nextTrip?.schedule ? ` · ถัดไป ${dispatchTime(nextTrip.schedule.pickupAt)} น.` : ''}` : 'ไม่มีงานวันนี้'
+    return { id: d.id, name: d.name, kind, statusText, workText, vehicleText: vehicle ? (vehicle.label || vehicle.id) : '',
+      incidentTripId: incidentTrip?.id, hold: remote.data?.catalog.holds?.find(item => item.driverIds.includes(d.id)) }
+  }).sort((a, b) => ['working', 'incident', 'busy', 'free', 'dayoff', 'inactive'].indexOf(a.kind) - ['working', 'incident', 'busy', 'free', 'dayoff', 'inactive'].indexOf(b.kind) || a.name.localeCompare(b.name, 'th'))
+  const driversWorkingToday = driverLiveStatus.filter(d => !['inactive', 'dayoff'].includes(d.kind)).length
+  const driversWithWork = driverLiveStatus.filter(d => ['working', 'busy'].includes(d.kind)).length
+  const driversFree = driverLiveStatus.filter(d => d.kind === 'free').length
+  const driversOff = driverLiveStatus.filter(d => d.kind === 'dayoff').length
   const wheelchairCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('wheelchair')).length
   const stretcherCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('stretcher')).length
   const queueRowsById = new Map(remote.data?.rows.map(row => [row.id, row]))
@@ -648,6 +675,36 @@ export function DispatcherPage() {
               </article>
             ))}
           </div>
+          {driverLiveStatus.length > 0 && <>
+            <div className="dispatch-fleet-matrix-head dispatch-driver-head">
+              <strong>สถานะคนขับวันนี้</strong>
+              <span className="dispatch-driver-pills">
+                <span>ทำงานวันนี้ <b>{driversWorkingToday}</b> คน</span>
+                <span>มีงาน <b>{driversWithWork}</b></span>
+                <span>ว่าง <b>{driversFree}</b></span>
+                <span>หยุด / ลา <b>{driversOff}</b></span>
+              </span>
+            </div>
+            <div className="dispatch-fleet-matrix dispatch-driver-matrix" aria-label="สถานะคนขับแต่ละคนวันนี้">
+              {driverLiveStatus.map(driver => (
+                <article key={driver.id} className={`dispatch-fleet-unit dispatch-driver-unit is-${driver.kind === 'working' ? 'busy' : driver.kind}`}>
+                  <div className="dispatch-fleet-unit-head">
+                    <strong><ServiceSymbol kind="person" />{driver.name}</strong>
+                    <span className={`dispatch-unit-badge ${driver.kind === 'working' ? 'busy' : driver.kind}`}>
+                      {driver.kind === 'working' && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
+                      {driver.statusText}
+                    </span>
+                  </div>
+                  {driver.workText && <p className="dispatch-driver-work">{driver.workText}</p>}
+                  {driver.vehicleText && <p className="dispatch-driver-vehicle">รถ {driver.vehicleText}</p>}
+                  {driver.kind === 'incident' && (driver.incidentTripId || driver.hold) && <button type="button" className="dispatch-fleet-action-btn is-incident"
+                    onClick={() => { if (driver.incidentTripId) navigate(`/dispatcher/tracking?booking=${encodeURIComponent(driver.incidentTripId)}&dialog=tracking`); else if (driver.hold) setReadyHold(driver.hold) }}>
+                    {driver.incidentTripId ? 'คลี่คลายเหตุ / ยืนยันความพร้อม →' : 'ยืนยันความพร้อม →'}
+                  </button>}
+                </article>
+              ))}
+            </div>
+          </>}
         </div>
       )}
     </section>

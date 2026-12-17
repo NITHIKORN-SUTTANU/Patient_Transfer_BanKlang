@@ -693,7 +693,7 @@ test('one press releases the held vehicle and driver from the dashboard, showing
   })
   await page.route('https://**', route => route.abort())
   await enterDispatcher(page)
-  await page.getByRole('button', { name: /ยืนยันความพร้อม →/ }).click()
+  await page.getByLabel('สถานะรถแต่ละคันวันนี้').getByRole('button', { name: /ยืนยันความพร้อม →/ }).click()
   const dialog = page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' })
   await expect(dialog).toContainText('รถและคนขับต่อไปนี้พร้อมรับงานต่อ?')
   await expect(dialog.locator('.dispatch-ready-facts')).toContainText('รถรถทดสอบ (กข 1234)')
@@ -776,4 +776,50 @@ test('tracking flags a trip ended by an incident until its vehicle and driver ar
   await page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' }).getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
   await expect(page.getByText('เกิดเหตุขัดข้อง — รอยืนยันพร้อมรับงาน')).toHaveCount(0)
   await expect(metric).toContainText('0')
+})
+
+test('dashboard shows each driver’s status today: on a trip, held, has work, free, day off, turned off', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-02T00:30:00Z'))
+  const today = { departureAt: '2026-12-02T01:00:00Z', pickupAt: '2026-12-02T02:30:00Z', arrivalAt: '2026-12-02T03:00:00Z', readyAt: '2026-12-02T03:30:00Z', pickupWaitingMinutes: 0, originLocationId: 'depot', originKind: 'depot' }
+  const running = { ...requestRow(), id: 'running', reference: 'BK-RUN', status: 'PICKING_UP', vehicleId: 'v1', driverId: 'd-run', startedAt: '2026-12-02T00:20:00Z', appointmentAt: '2026-12-02T03:00:00Z', schedule: today }
+  const later = { ...requestRow(), id: 'later', reference: 'BK-LATER', status: 'ASSIGNED', vehicleId: 'v2', driverId: 'd-work', appointmentAt: '2026-12-02T03:00:00Z', schedule: today }
+  const posted: unknown[] = []
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
+    vehicles: [{ id: 'v1', name: 'รถหนึ่ง', plate: 'กข 1', active: true, held: false, capabilities: ['standard'] }, { id: 'v2', name: 'รถสอง', plate: 'กข 2', active: true, held: false, capabilities: ['standard'] }],
+    drivers: [
+      { id: 'd-off', name: 'ง คนหยุด', active: true, held: false, workingToday: false },
+      { id: 'd-inactive', name: 'จ คนปิด', active: false, held: false, workingToday: false },
+      { id: 'd-free', name: 'ค คนว่าง', active: true, held: false, workingToday: true },
+      { id: 'd-held', name: 'ข คนรอ', active: true, held: true, workingToday: true },
+      { id: 'd-work', name: 'ก คนมีงาน', active: true, held: false, workingToday: true },
+      { id: 'd-run', name: 'ก คนวิ่ง', active: true, held: false, workingToday: true },
+    ],
+    holds: [{ bookingId: 'old', reference: 'BK-OLD', status: 'CANCELLED', since: '2026-12-01T02:00:00Z', vehicleIds: [], driverIds: ['d-held'],
+      event: { command: 'FAILED_PICKUP', reason: 'ไม่พบผู้ป่วย', role: 'driver', name: 'ข คนรอ', at: '2026-12-01T02:00:00Z' } }],
+  } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [running, later] } }))
+  await page.route('**/api/resources/ready', route => { posted.push(route.request().postDataJSON()); return route.fulfill({ json: { confirmed: [] } }) })
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  const board = page.getByLabel('สถานะคนขับแต่ละคนวันนี้')
+  const cards = board.locator('article')
+  await expect(cards).toHaveCount(6)
+  await expect(cards.nth(0)).toContainText('ก คนวิ่ง'); await expect(cards.nth(0)).toContainText('กำลังวิ่งงาน'); await expect(cards.nth(0)).toContainText('รถ รถหนึ่ง · กข 1')
+  await expect(cards.nth(1)).toContainText('ข คนรอ'); await expect(cards.nth(1)).toContainText('รอยืนยันความพร้อม')
+  await expect(cards.nth(2)).toContainText('ก คนมีงาน'); await expect(cards.nth(2)).toContainText('มีงานวันนี้'); await expect(cards.nth(2)).toContainText('1 งานวันนี้ · ถัดไป 09:30 น.')
+  await expect(cards.nth(3)).toContainText('ค คนว่าง'); await expect(cards.nth(3)).toContainText('ไม่มีงานวันนี้')
+  await expect(cards.nth(4)).toContainText('ง คนหยุด'); await expect(cards.nth(4)).toContainText('วันหยุด / ลา')
+  await expect(cards.nth(5)).toContainText('จ คนปิด'); await expect(cards.nth(5)).toContainText('ปิดใช้งาน')
+  const head = page.locator('.dispatch-driver-pills')
+  await expect(head).toContainText('ทำงานวันนี้ 4 คน'); await expect(head).toContainText('มีงาน 2'); await expect(head).toContainText('ว่าง 1'); await expect(head).toContainText('หยุด / ลา 1')
+  await cards.nth(1).getByRole('button', { name: 'ยืนยันความพร้อม →' }).click()
+  const dialog = page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' })
+  await expect(dialog).toContainText('ไม่พบผู้ป่วย')
+  await dialog.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await expect.poll(() => posted).toEqual([{ resources: [{ kind: 'drivers', id: 'd-held' }] }])
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true)
+  }
 })

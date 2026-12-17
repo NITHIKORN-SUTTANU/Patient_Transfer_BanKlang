@@ -903,3 +903,18 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-ready-event p { margin: 0; overflow-wrap: anywhere; }
 .dispatch-ready-event small { color: var(--muted, #5b6b66); font-size: 14px; }
 .dispatch-ready-note { margin: 0; color: var(--muted, #5b6b66); font-size: 15px; }
+
+/* Dashboard driver status (สถานะคนขับวันนี้), reusing the vehicle card look. */
+.dispatch-driver-head { margin-top: 14px; }
+.dispatch-driver-pills { display: flex; flex-wrap: wrap; gap: 6px 14px; color: #52685f; font-size: 13px; }
+.dispatch-driver-pills b { color: var(--color-ink); }
+.dispatch-driver-unit .dispatch-fleet-unit-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.dispatch-driver-unit .dispatch-fleet-unit-head strong { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+.dispatch-driver-unit .dispatch-fleet-unit-head strong svg { flex: none; width: 16px; height: 16px; }
+.dispatch-driver-unit .dispatch-unit-badge { flex: none; }
+.dispatch-driver-unit { display: flex; flex-direction: column; gap: 6px; }
+.dispatch-driver-unit .dispatch-fleet-action-btn { margin-top: auto; }
+.dispatch-driver-unit.is-dayoff { border-left: 4px solid #94a3b8; background: #f8fafc; }
+.dispatch-unit-badge.dayoff { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.dispatch-driver-work, .dispatch-driver-vehicle { margin: 0; font-size: 13.5px; color: #3f544d; }
+.dispatch-driver-vehicle { color: #52685f; }
