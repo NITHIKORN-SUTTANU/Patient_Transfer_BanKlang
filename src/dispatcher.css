@@ -832,10 +832,18 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 /* Tracking rows: keep plate numbers and status labels on one line, name the next step */
 .dispatch-tracking-vehicle { overflow-wrap: normal; }
 .dispatch-nowrap { white-space: nowrap; }
-.dispatch-monitoring .dispatch-status-stack .dispatch-status-badge { white-space: nowrap; }
 .dispatch-trip-caption { display: block; margin-top: 4px; color: #52685f; font-size: 13px; text-align: center; white-space: nowrap; }
 .dispatch-urgency { display: flex; }
-.dispatch-monitoring .dispatch-status-stack .dispatch-status-badge { width: max-content; min-width: 100%; max-width: none; }
+/* Tracking table columns: room for the status labels and the ดูสถานะ button. */
+.dispatch-tracking-table thead th:nth-child(1) { width: 16%; }
+.dispatch-tracking-table thead th:nth-child(2) { width: 13%; }
+.dispatch-tracking-table thead th:nth-child(3) { width: 16%; }
+.dispatch-tracking-table thead th:nth-child(4) { width: 17%; }
+.dispatch-tracking-table thead th:nth-child(5) { width: 23%; }
+.dispatch-tracking-table thead th:nth-child(6) { width: 15%; }
+.dispatch-tracking-table tbody td:last-child .booking-button { white-space: nowrap; padding-inline: 10px; }
+/* Long status labels wrap inside the status column instead of spilling over the ดูสถานะ button. */
+.dispatch-monitoring .dispatch-status-stack .dispatch-status-badge { width: auto; min-width: 0; max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
 
 /* --- UX review, remaining items --- */
 /* Queues: fade the bottom edge while more rows are hidden below */

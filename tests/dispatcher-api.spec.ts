@@ -760,6 +760,14 @@ test('tracking flags a trip ended by an incident until its vehicle and driver ar
   await expect(rows.first()).toContainText('เกิดเหตุขัดข้อง — รอยืนยันพร้อมรับงาน')
   await expect(rows.first()).toHaveClass(/dispatch-row-incident/)
   await expect(rows.filter({ hasText: 'BK-DONE' })).not.toHaveClass(/dispatch-row-incident/)
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const badge = await rows.first().locator('.dispatch-status-badge').boundingBox()
+    const button = await rows.first().getByRole('button', { name: 'ดูสถานะ →' }).boundingBox()
+    expect(badge!.x + badge!.width, `status label stays clear of the button at ${width}px`).toBeLessThanOrEqual(button!.x)
+    expect(button!.height, `button text stays on one line at ${width}px`).toBeLessThan(60)
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
   const metric = page.getByRole('button', { name: /มีเหตุขัดข้อง/ }).first()
   await expect(metric).toContainText('1')
   await metric.click()
