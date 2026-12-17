@@ -10,6 +10,30 @@ import { PickupMap } from './LocationMap'
 export type AdminEntity = AdminAccount | AdminSettings | Driver | Vehicle
 export interface AdminEditor { category: AdminCategory; previous?: AdminEntity; disable?: boolean; settingsSection?: 'center' | 'serviceArea' | 'hours' }
 export function AdminButton(props: Parameters<typeof BookingButton>[0]) { return <BookingButton {...props} className={`admin-button ${props.className || ''}`} /> }
+// FR-044 delete confirmation: its own pop-up with what happens and a required note (sent as the audit reason).
+export function AdminDeleteDialog({ title, name, consequence, hint, onConfirm, onClose }: { title: string; name: string; consequence: string; hint: string; onConfirm: (note: string) => Promise<void>; onClose: () => void }) {
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  async function confirm() {
+    if (pending.current) return
+    if (!note.trim()) { setError('กรุณาระบุหมายเหตุการลบ'); return }
+    pending.current = true; setBusy(true); setError('')
+    try { await onConfirm(note.trim()) } catch (failure) { setError(failure instanceof Error ? failure.message : 'ลบไม่สำเร็จ กรุณาลองอีกครั้ง') }
+    finally { pending.current = false; setBusy(false) }
+  }
+  return <BookingModal title={title} className="admin-modal admin-delete-modal" onClose={() => { if (!pending.current) onClose() }}>
+    <div className="admin-form" aria-busy={busy}>
+      <p>ต้องการลบ <strong>{name}</strong> ใช่หรือไม่</p>
+      <p className="admin-warning">{consequence}</p>
+      <p className="admin-muted">{hint}</p>
+      <AdminField label="หมายเหตุ (เหตุผลในการลบ)"><textarea data-initial-focus required maxLength={1000} disabled={busy} value={note} onChange={event => { setNote(event.target.value); setError('') }} /></AdminField>
+      {error && <p role="alert" className="admin-error">{error}</p>}
+      <div className="admin-form-actions"><AdminButton secondary disabled={busy} onClick={onClose}>ยกเลิก</AdminButton><AdminButton danger disabled={busy} onClick={() => void confirm()}>{busy ? 'กำลังลบ…' : title}</AdminButton></div>
+    </div>
+  </BookingModal>
+}
 export function AdminField({ label, children }: { label: string; children: ReactNode }) { return <label className="admin-field"><span>{label}</span>{children}</label> }
 export function AdminToggle({ label, checked, onChange, on = 'เปิดใช้งาน', off = 'ปิดใช้งาน' }: { label: string; checked: boolean; onChange: (checked: boolean) => void; on?: string; off?: string }) {
   return <div className="admin-field"><span>{label}</span><span className="admin-toggle"><span className="admin-toggle-switch"><input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} /><span className="admin-toggle-track" aria-hidden="true" /></span><span className="admin-toggle-text" aria-hidden="true">{checked ? on : off}</span></span></div>

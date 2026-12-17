@@ -4,7 +4,7 @@ import type { AdminAccount } from '../data/seed'
 import type { AdminCatalog, AdminResource } from '../services/adminApi'
 import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
-import { AdminButton, AdminField, AdminToggle } from './AdminForms'
+import { AdminButton, AdminDeleteDialog, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
 import { TimeField } from './TimeField'
 
@@ -28,7 +28,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   const [initialConfirmed, setInitialConfirmed] = useState(false)
   const [reason, setReason] = useState('')
   const [confirmation, setConfirmation] = useState(false)
-  const [deleteConfirmation, setDeleteConfirmation] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -53,16 +53,11 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
     finally { pending.current = false; setBusy(false) }
   }
   // FR-044: blocked while it has current or future work; never used → removed; only finished work → hidden, history kept.
-  async function remove() {
-    if (pending.current || !previous) return
-    if (!reason.trim()) { setError('กรุณาระบุเหตุผลในการลบ'); return }
-    if (!deleteConfirmation) { setDeleteConfirmation(true); setError(''); return }
-    pending.current = true; setBusy(true); setError('')
-    try {
-      await staffRequest(`/admin/resources/${kind}/${previous.id}/delete`, { expectedRevision: previous.revision, reason })
-      onSaved()
-    } catch (error) { setError(adminError(error)); setDeleteConfirmation(false) }
-    finally { pending.current = false; setBusy(false) }
+  async function remove(note: string) {
+    if (!previous) return
+    try { await staffRequest(`/admin/resources/${kind}/${previous.id}/delete`, { expectedRevision: previous.revision, reason: note }) }
+    catch (error) { throw new Error(adminError(error)) }
+    onSaved()
   }
   return <BookingModal title={`${previous ? 'แก้ไข' : 'เพิ่ม'}${noun}`} className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
     <form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}>
@@ -96,15 +91,17 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
           <label className="booking-checkbox"><input type="checkbox" required checked={initialConfirmed} onChange={event => setInitialConfirmed(event.target.checked)} />ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว</label>
           {kind === 'drivers' && <p className="admin-muted">เพิ่มช่วงเวลาปฏิบัติงานหลังบันทึก ก่อนนำไปมอบหมายงาน</p>}
         </> : <p className="admin-muted">ตำแหน่งและสถานะรอยืนยันความพร้อมยังคงเดิม เจ้าหน้าที่จัดรถเป็นผู้ยืนยันความพร้อมเดินรถ</p>}
-        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setDeleteConfirmation(false) }} /></AdminField>
+        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
         {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
         {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
-        {deleteConfirmation && <p className="admin-warning">{previous?.used ? `กดลบอีกครั้งเพื่อยืนยัน ${noun}นี้จะหายจากรายการ ประวัติงานที่เสร็จแล้วยังคงอยู่` : `กดลบอีกครั้งเพื่อยืนยัน ข้อมูล${noun}นี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)`} ถ้าต้องการแก้{kind === 'vehicles' ? 'ชื่อหรือทะเบียน' : 'ชื่อหรือเบอร์'} ให้แก้ไขแทนการลบ</p>}
         {previous?.busy && <p className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
         <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
-        {previous && previous.busy === false && <button type="button" className="admin-delete-link" onClick={() => void remove()}>{deleteConfirmation ? `ยืนยันลบ${noun}` : `ลบ${noun}`}</button>}
+        {previous && previous.busy === false && <button type="button" className="admin-delete-link" onClick={() => setDeleting(true)}>ลบ{noun}</button>}
       </fieldset>
     </form>
+    {deleting && previous && <AdminDeleteDialog title={`ลบ${noun}`} name={kind === 'vehicles' ? `${previous.name}${previous.plate ? ` (${previous.plate})` : ''}` : previous.name}
+      consequence={previous.used ? `${noun}นี้จะหายจากรายการและนำไปใช้งานไม่ได้อีก ประวัติงานที่เสร็จแล้วและรายงานยังคงอยู่` : `ข้อมูล${noun}นี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)`}
+      hint={`ถ้าต้องการแก้${kind === 'vehicles' ? 'ชื่อหรือทะเบียน' : 'ชื่อหรือเบอร์โทร'} ให้กดยกเลิก แล้วแก้ไขแทนการลบ`} onConfirm={remove} onClose={() => setDeleting(false)} />}
   </BookingModal>
 }
