@@ -61,7 +61,9 @@ test('งานวันอื่น uses the same card as today, opens details,
   const row = fixture()
   const writes: string[] = []
   await setup(page, row, async route => { writes.push(route.request().url()); await route.abort() })
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลปลายทาง' }], villages: [{ id: 'village-3', number: 3, name: 'บ้านทดสอบ' }] } }))
   const later = { ...fixture(), id: 'future-id', reference: 'BK-future', patientName: 'ผู้ป่วยวันอื่น', pickupAddress: 'จุดรับวันอื่น', appointmentAt: '2026-11-12T10:00:00+07:00',
+    villageId: 'village-3', bookingFor: 'other', requesterName: 'ผู้ติดต่อทดสอบ',
     schedule: { ...fixture().schedule, departureAt: '2026-11-12T08:30:00+07:00', pickupAt: '2026-11-12T09:00:00+07:00', arrivalAt: '2026-11-12T09:40:00+07:00', readyAt: '2026-11-12T10:10:00+07:00' } }
   await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: [later] } }))
   await page.getByRole('link', { name: 'งานวันนี้', exact: true }).click()
@@ -72,10 +74,14 @@ test('งานวันอื่น uses the same card as today, opens details,
   await expect(card).toContainText('วันที่')
   await expect(card.getByText('ผู้ป่วยวันอื่น', { exact: true })).toBeVisible()
   await expect(card).toContainText('โรงพยาบาลปลายทาง')
+  await expect(card).toContainText('หมู่ 3 บ้านทดสอบ')
   await expect(card.getByRole('button', { name: 'เริ่มงาน' })).toHaveCount(0)
   await card.getByRole('button', { name: /ดูรายละเอียด/ }).click()
   await expect(page).toHaveURL(/\/driver\/details\?booking=future-id/)
   await expect(page.getByText('ผู้รับบริการ • ผู้ป่วยวันอื่น')).toBeVisible()
+  await expect(page.getByText('หมู่บ้าน • หมู่ 3 บ้านทดสอบ')).toBeVisible()
+  await expect(page.getByText('ผู้ติดต่อ • ผู้ติดต่อทดสอบ')).toBeVisible()
+  await expect(page.getByText(/เวลานัดหมาย • .+ · 10:00 น\./)).toBeVisible()
   await expect(page.getByRole('button', { name: 'เริ่มงาน', exact: true })).toBeDisabled()
   await expect(page.getByText(/เริ่มงานได้ในวันเดินทาง/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'รายงานเหตุขัดข้อง', exact: true })).toHaveCount(0)

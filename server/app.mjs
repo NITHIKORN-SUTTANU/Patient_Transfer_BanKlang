@@ -65,6 +65,8 @@ function publicBooking(row,user) {
     schedule:row.schedule_id?{departureAt:row.departure_at,pickupAt:row.pickup_at,arrivalAt:row.arrival_at,readyAt:row.ready_at,pickupWaitingMinutes:row.pickup_waiting_seconds/60,originLocationId:row.origin_location_id,originKind:row.origin_kind,...(user.role==='dispatcher'?{previousBookingId:row.previous_booking_id}:{})}:null}
   if(['citizen','driver','dispatcher'].includes(user.role)) Object.assign(result,{contactPhone:row.contact_phone,pickupAddress:row.pickup_address,
     latitude:row.latitude,longitude:row.longitude,mobility:row.mobility,assistance:row.assistance,landmark:row.landmark})
+  // FR-032: the driver also needs the village and who to ask for when booking for someone else.
+  if(user.role==='driver') Object.assign(result,{villageId:row.village_id,bookingFor:row.booking_for,...(row.booking_for==='other'?{requesterName:row.requester_name}:{})})
   if(['citizen','dispatcher'].includes(user.role)) Object.assign(result,{requesterName:row.requester_name,bookingFor:row.booking_for,villageId:row.village_id,patientProfileId:row.patient_profile_id,submittedAt:row.submitted_at,rejectionReason:row.rejection_reason})
   if(user.role==='dispatcher') {result.proposedSchedule=row.proposed_schedule;result.configurationChanges=row.configuration_reviews;result.destinationHistory=row.destination_history}
   return result

@@ -8,7 +8,7 @@ export interface DriverProgress { stage: DriverStage; events: { stage: DriverSta
 // Production metadata is separate from the legacy visual grouping used by cards.
 export interface Booking { apiStatus?: string; revision?: number; executionVersion?: number; incidentOpen?: boolean; resourceHold?: boolean; incidentReason?: string; incidentReportedAt?: string }
 export interface Booking { startedAt?: string | null; originName?: string; vehicleName?: string }
-export interface Booking { reference?: string; cancellationLocked?: boolean }
+export interface Booking { reference?: string; cancellationLocked?: boolean; villageName?: string }
 export interface Booking { destinationRevision?: { version: number; arrivalAt: string; readyAt: string; latenessSeconds: number; appointmentLatenessSeconds: number; originalHospitalName: string; originalArrivalAt: string; recordedAt: string } }
 export interface DemoSchedule {
   departureAt: string

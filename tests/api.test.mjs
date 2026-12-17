@@ -469,7 +469,10 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal(booking.status,'ASSIGNED')
       assert.equal((await request('/bookings','driver')).bookings.length,0)
       // FR-032: a later-day trip is readable by its driver, but cannot be started before its day.
-      assert.equal((await request(`/bookings/${booking.id}`,'driver')).id,booking.id)
+      const driverView=await request(`/bookings/${booking.id}`,'driver')
+      assert.equal(driverView.id,booking.id)
+      // The driver sees the village and booking type; the requester name only when booking for someone else.
+      assert.deepEqual([driverView.villageId,driverView.bookingFor,driverView.requesterName,driverView.submittedAt],[ids.village,'self',undefined,undefined])
       await command(booking,'START_TRIP',{},'driver',403)
       assert.equal((await request('/catalog','citizen')).vehicles,undefined)
       await request('/admin/audit','officer',undefined,403)

@@ -34,7 +34,7 @@ export function useDriverData(showFuture: boolean) {
     Promise.all([
       bookingPages<ApiBooking>(staffRequest, '/bookings', pages),
       bookingPages<DriverHistory>(staffRequest, '/driver/history', historyPages),
-      staffRequest<Pick<Catalog, 'hospitals'>>('/catalog'),
+      staffRequest<Pick<Catalog, 'hospitals' | 'villages'>>('/catalog'),
       showFuture ? bookingPages<ApiBooking>(staffRequest, '/driver/future', futurePages) : { bookings: [], hasMore: false },
     ]).then(([jobs, history, catalog, future]) => {
       if (!active) return
@@ -42,11 +42,13 @@ export function useDriverData(showFuture: boolean) {
       setUpdatedAt(Date.now())
       setMore({ jobs: jobs.hasMore, history: history.hasMore, future: future.hasMore })
       const view = { ...catalog, vehicles: [], drivers: [], locations: [], depotLocationId: null }
-      setData({ jobs: jobs.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && ['ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status)).map(row => viewBooking(row, view)),
+      const village = (row: ApiBooking) => catalog.villages?.find(item => item.id === row.villageId)
+      const toView = (row: ApiBooking) => { const v = village(row); return { ...viewBooking(row, view), ...(v ? { villageName: `หมู่ ${v.number} ${v.name}` } : {}) } }
+      setData({ jobs: jobs.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && ['ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status)).map(toView),
         // Whitelist history fields: never retain patient/contact/location data in history state.
         history: history.bookings.map(row => ({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt })),
         // Later-day trips: same card and details as today's work, but they cannot be started yet.
-        future: future.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && row.status === 'ASSIGNED' && !row.startedAt).map(row => viewBooking(row, view)) })
+        future: future.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && row.status === 'ASSIGNED' && !row.startedAt).map(toView) })
     }).catch(error => {
       if (!active) return
       // A failed background refresh keeps the last good jobs on screen; only access errors clear them.
