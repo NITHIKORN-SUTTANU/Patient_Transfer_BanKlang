@@ -12,7 +12,12 @@ function fixture() {
 async function setup(page: Page, row: ReturnType<typeof fixture>, write: (route: Route) => Promise<void>, extraJobs: ReturnType<typeof fixture>[] = []) {
   await mockDispatcherLogin(page, 'driver')
   await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลปลายทาง' }] } }))
-  await page.route('**/api/driver/history', route => route.fulfill({ json: { bookings: ['COMPLETED', 'CANCELLED', 'ABORTED'].includes(row.status) ? [{ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt }] : [] } }))
+  await page.route('**/api/driver/history', route => route.fulfill({ json: { bookings: ['COMPLETED', 'CANCELLED', 'ABORTED'].includes(row.status) ? [{ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt,
+    villageNumber: 3, villageName: 'บ้านทดสอบ', hospitalName: 'โรงพยาบาลปลายทาง', vehicleName: 'รถทดสอบ', originName: 'ศูนย์รถทดสอบ',
+    plannedDepartureAt: row.schedule.departureAt, plannedPickupAt: row.schedule.pickupAt, plannedArrivalAt: row.schedule.arrivalAt,
+    startedAt: '2026-11-11T08:20:00+07:00', departedAt: '2026-11-11T08:31:00+07:00', pickedUpAt: row.status === 'COMPLETED' ? '2026-11-11T09:02:00+07:00' : null,
+    handoverAt: row.status === 'COMPLETED' ? '2026-11-11T09:41:00+07:00' : null, endedAt: row.status === 'COMPLETED' ? null : '2026-11-11T09:10:00+07:00',
+    endReason: row.status === 'ABORTED' ? 'pickup_failed' : null }] : [] } }))
   await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: [] } }))
   await page.route('**/api/bookings**', route => {
     expect(route.request().headers().authorization).toBe('Bearer synthetic-token')
@@ -56,7 +61,15 @@ test('driver completes ordered milestones with separate start and departure and 
     await expect(page.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
   }
   await expect(page).toHaveURL(/driver\/history$/)
-  await expect(page.getByRole('heading', { name: 'BK-driver' })).toBeVisible()
+  // History: a compact card per finished trip that opens what happened, still without patient data.
+  const card = page.getByRole('link', { name: /ส่งถึงโรงพยาบาลแล้ว 09:02–09:41 น\. หมู่ 3 บ้านทดสอบ ไป โรงพยาบาลปลายทาง/ })
+  await expect(card).toBeVisible()
+  await card.click()
+  await expect(page).toHaveURL(/driver\/history\?trip=trip$/)
+  await expect(page.getByRole('heading', { name: 'ส่งถึงโรงพยาบาลแล้ว', exact: true })).toBeVisible()
+  await expect(page.locator('.driver-route .is-pickup')).toContainText('09:02')
+  await expect(page.locator('.driver-route .is-pickup')).toContainText('ตามแผน 09:00 น.')
+  await expect(page.locator('.driver-route .is-hospital')).toContainText('09:41')
   await expect(page.getByText('ผู้ป่วยเฉพาะงาน')).toHaveCount(0)
   await expect(page.getByText('จุดรับเฉพาะงาน')).toHaveCount(0)
   await expect(page.locator('a[href^="tel:"]')).toHaveCount(0)

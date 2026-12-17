@@ -6,7 +6,7 @@ import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
 import { StaffSidebarProfile } from '../components/StaffSidebarProfile'
 import { useStaffSession } from '../services/staffSession'
 import { driverCommand, driverLabels, driverStage, driverStages, nextDriverCommand, useDriverData, type DriverPhase } from '../services/driverApi'
-import { dispatcherError, statusLabels } from '../services/dispatcherApi'
+import { dispatcherError } from '../services/dispatcherApi'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Booking } from '../data/seed'
@@ -17,6 +17,7 @@ import { dispatchDate, dispatchTime } from '../services/dispatch'
 
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import { DriverTripDetails } from '../components/DriverTripDetails'
+import { DriverHistoryDetails, DriverHistoryList } from '../components/DriverHistory'
 
 import '../booking.css'
 import '../driver.css'
@@ -71,7 +72,8 @@ export function DriverPage() {
     const timer = window.setInterval(() => { if (!document.hidden) silentReload.current() }, DRIVER_REFRESH_MS)
     return () => clearInterval(timer)
   }, [refreshPaused])
-  useEffect(() => { window.scrollTo(0, 0); main.current?.querySelector('h1')?.focus() }, [pathname])
+  const historyView = screen === 'history' ? params.get('trip') : null
+  useEffect(() => { window.scrollTo(0, 0); main.current?.querySelector('h1')?.focus() }, [pathname, historyView])
   const effectiveIdentity = session.user?.driverId || ''
   const driver = effectiveIdentity ? { id: effectiveIdentity, name: session.user!.name } : undefined
   const jobs = [...(remote.data?.jobs ?? [])].sort((a, b) => Date.parse(a.schedule!.pickupAt) - Date.parse(b.schedule!.pickupAt))
@@ -80,6 +82,7 @@ export function DriverPage() {
   const todays = open.filter(b => bangkokDate(Date.parse(b.schedule!.departureAt)) === today || !!b.startedAt)
   const future = remote.data?.future ?? []
   const history = remote.data?.history ?? []
+  const historyTrip = screen === 'history' && params.has('trip') ? history.find(trip => trip.id === params.get('trip')) : undefined
   const activeJob = open.find(b => !!b.startedAt)
   const laterJob = screen === 'details' && params.has('booking') ? future.find(b => b.id === params.get('booking')) : undefined
   const selected = params.has('booking') ? jobs.find(b => b.id === params.get('booking')) ?? laterJob : screen === 'status' ? activeJob : activeJob || todays[0] || open[0]
@@ -144,7 +147,10 @@ export function DriverPage() {
           {screen === 'dashboard' && <><div className="driver-grid"><section><div className="driver-section-heading"><h2>งานที่ต้องทำ</h2>{todays.some(b => !!b.startedAt) && <span className="driver-badge active">● กำลังดำเนินการ</span>}</div>{todays.length ? tripCard(todays.find(b => !!b.startedAt) || todays[0], true) : <div className="driver-card driver-empty"><ServiceSymbol kind="check" /><h3>ไม่มีงานรับส่งวันนี้</h3><p>งานใหม่จะแสดงที่นี่เมื่อเจ้าหน้าที่มอบหมาย</p></div>}</section>{todays.length > 1 && <section><h2>งานถัดไป</h2>{todays.filter(b => b.id !== (todays.find(b => !!b.startedAt) || todays[0]).id).map(b => tripCard(b))}</section>}</div><section><h2>งานวันอื่น</h2>{future.length ? <div className="driver-grid">{future.map(job => tripCard(job, false, true))}</div> : <p>ไม่มีงานที่ได้รับมอบหมายในวันถัดไป</p>}
           {remote.more.future && <BookingButton secondary disabled={remote.loading || busy} onClick={() => remote.loadMore('future')}>โหลดงานวันอื่นเพิ่มเติม</BookingButton>}
           </section></>}
-          {screen === 'history' && (history.length ? <div className="driver-grid">{history.map(b => <section key={b.id}><h2>{dispatchDate(b.appointmentAt)}</h2><article className="driver-card"><h3>{b.reference}</h3><p>{statusLabels[b.status] || b.status}</p><p>วันนัดหมาย {dispatchDate(b.appointmentAt)}</p></article></section>)}</div> : <section className="driver-card driver-empty"><h2>ยังไม่มีประวัติงาน</h2><p>แสดงเฉพาะรหัส สถานะ และวันที่ของงานที่จบแล้ว</p></section>)}
+          {screen === 'history' && (historyTrip
+            ? <><Link className="driver-back-link driver-history-back" to="/driver/history"><span aria-hidden="true">←</span> กลับไปประวัติงาน</Link><DriverHistoryDetails trip={historyTrip} /></>
+            : params.has('trip') ? <section className="driver-card driver-empty"><h2>ไม่พบงานนี้ในประวัติที่โหลด</h2><Link to="/driver/history">กลับไปประวัติงาน</Link></section>
+            : <DriverHistoryList trips={history} />)}
           {['failed-pickup', 'incident'].includes(screen) && <section className="driver-failed"><h2>{screen === 'incident' ? 'รายงานเหตุขัดข้อง' : 'รับผู้ป่วยไม่ได้'}</h2><p className="driver-helper">{screen === 'incident' ? 'รายงานปัญหาการรับส่งโดยไม่กรอกข้อมูลทางคลินิก รอเจ้าหน้าที่จัดรถคลี่คลายเหตุการณ์' : 'รายงานได้เฉพาะก่อนได้รับผู้ป่วยขึ้นรถ การยกเลิกไม่ปล่อยความพร้อมรถหรือคนขับทันที'}</p><div className="driver-card"><h3>หมายเลขงาน</h3><p>{selected?.id || 'ไม่พบงาน'}</p></div><form onSubmit={event => { event.preventDefault(); void submitReport() }}><label className="booking-field">เหตุผลที่รายงาน<textarea disabled={busy} required maxLength={1000} value={failedReason} onChange={event => setFailedReason(event.target.value)} /></label>{error && <p role="alert" className="driver-error">{error}</p>}<BookingButton danger type="submit" className="driver-button" disabled={busy || remote.loading || !selected || !failedReason.trim() || (screen === 'failed-pickup' && current !== 'going_to_pickup')}>{busy ? 'กำลังบันทึก…' : screen === 'incident' ? 'ยืนยันรายงานเหตุขัดข้อง' : 'ยืนยันรายงานรับไม่ได้'}</BookingButton></form><BookingButton secondary className="driver-button" disabled={busy} onClick={() => navigate(`/driver/status?booking=${selected?.id || ''}`)}>กลับไปที่งาน</BookingButton></section>}
           {['details', 'status'].includes(screen) && (!selected ? <section className="driver-card driver-empty"><h2>{screen === 'status' ? 'ยังไม่มีงานที่เริ่มแล้ว' : params.has('booking') ? 'ไม่พบงานที่มอบหมายให้คนขับนี้' : 'ยังไม่มีงานที่ได้รับมอบหมาย'}</h2><Link className="booking-button booking-secondary booking-link-button driver-button" to="/driver">กลับไปดูงานวันนี้</Link></section> : <>
             {screen !== 'details' && ['assigned', 'started'].includes(current) && <p className="driver-helper driver-origin">ต้นทางที่ยืนยัน: {selected.originName || 'ไม่พบชื่อต้นทาง กรุณาติดต่อเจ้าหน้าที่จัดรถ'}</p>}{(selected.incidentOpen || selected.resourceHold) && <p className="driver-error" role="status">มีเหตุขัดข้องหรือระงับความพร้อม กรุณารอเจ้าหน้าที่จัดรถ</p>}{screen === 'details' && <DriverTripDetails booking={selected} onMap={() => setMapId(selected.id)} />}

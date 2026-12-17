@@ -1258,16 +1258,28 @@ export async function handleDemoApiRequest<T>(
       .filter(b => b.driverId === driverId && ['COMPLETED', 'CANCELLED', 'ABORTED'].includes(b.status))
       .sort((a, b) => Date.parse(b.appointmentAt) - Date.parse(a.appointmentAt))
       .map(b => {
+        // Same minimized shape as the API: outcome, places and times, no patient name, contact or address.
         const village = db.villages.find(v => v.id === b.villageId)
+        const done = b.status === 'COMPLETED'
         return {
           id: b.id,
           reference: b.reference,
           status: b.status,
           appointmentAt: b.appointmentAt,
-          villageName: village ? `หมู่ ${village.number} ${village.name}` : undefined,
+          villageNumber: village?.number,
+          villageName: village?.name,
           hospitalName: b.hospitalName || SUPPORTED_HOSPITALS[0].name,
-          schedule: b.schedule,
-          completedAt: b.schedule?.arrivalAt || b.appointmentAt,
+          vehicleName: b.vehicleName ?? null,
+          originName: b.originName ?? null,
+          plannedDepartureAt: b.schedule?.departureAt ?? null,
+          plannedPickupAt: b.schedule?.pickupAt ?? null,
+          plannedArrivalAt: b.schedule?.arrivalAt ?? null,
+          startedAt: b.startedAt ?? null,
+          departedAt: done ? b.schedule?.departureAt ?? null : null,
+          pickedUpAt: done ? b.schedule?.pickupAt ?? null : null,
+          handoverAt: done ? b.schedule?.arrivalAt ?? null : null,
+          endedAt: null,
+          endReason: b.status === 'CANCELLED' ? 'staff_cancelled' : b.status === 'ABORTED' ? 'incident' : null,
         }
       })
     return { bookings: history, nextCursor: null, hasMore: false } as T

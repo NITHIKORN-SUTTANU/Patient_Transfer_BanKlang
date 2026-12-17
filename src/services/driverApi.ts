@@ -5,7 +5,16 @@ import { dispatcherError, viewBooking, type ApiBooking, type Catalog } from './d
 import { staffRequest, useStaffSession } from './staffSession'
 import { bookingPages } from './bookingPages'
 
-export interface DriverHistory { id: string; reference: string; status: string; appointmentAt: string }
+export interface DriverHistory {
+  id: string; reference: string; status: string; appointmentAt: string
+  villageNumber?: number; villageName?: string; hospitalName?: string; vehicleName?: string | null; originName?: string | null
+  plannedDepartureAt?: string | null; plannedPickupAt?: string | null; plannedArrivalAt?: string | null
+  startedAt?: string | null; departedAt?: string | null; pickedUpAt?: string | null; handoverAt?: string | null; endedAt?: string | null
+  endReason?: 'requester_cancelled' | 'staff_cancelled' | 'pickup_failed' | 'incident' | null
+}
+// Only these fields are kept for finished work: no patient name, contact or address.
+const historyFields = ['id', 'reference', 'status', 'appointmentAt', 'villageNumber', 'villageName', 'hospitalName', 'vehicleName', 'originName',
+  'plannedDepartureAt', 'plannedPickupAt', 'plannedArrivalAt', 'startedAt', 'departedAt', 'pickedUpAt', 'handoverAt', 'endedAt', 'endReason'] as const
 export type DriverPhase = 'assigned' | 'started' | 'going_to_pickup' | 'patient_onboard' | 'going_to_hospital' | 'delivered'
 export const driverStages: DriverPhase[] = ['assigned', 'started', 'going_to_pickup', 'patient_onboard', 'going_to_hospital', 'delivered']
 export const driverLabels: Record<DriverPhase, string> = { assigned: 'ได้รับมอบหมาย', started: 'เริ่มงานแล้ว · ยังไม่ออกจากต้นทาง', going_to_pickup: 'กำลังไปรับผู้ป่วย', patient_onboard: 'รับผู้ป่วยขึ้นรถแล้ว', going_to_hospital: 'กำลังเดินทางไปโรงพยาบาล', delivered: 'ส่งถึงโรงพยาบาล' }
@@ -46,7 +55,7 @@ export function useDriverData(showFuture: boolean) {
       const toView = (row: ApiBooking) => { const v = village(row); return { ...viewBooking(row, view), ...(v ? { villageName: `หมู่ ${v.number} ${v.name}` } : {}) } }
       setData({ jobs: jobs.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && ['ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status)).map(toView),
         // Whitelist history fields: never retain patient/contact/location data in history state.
-        history: history.bookings.map(row => ({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt })),
+        history: history.bookings.map(row => Object.fromEntries(historyFields.filter(key => key in row).map(key => [key, row[key]])) as unknown as DriverHistory),
         // Later-day trips: same card and details as today's work, but they cannot be started yet.
         future: future.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && row.status === 'ASSIGNED' && !row.startedAt).map(toView) })
     }).catch(error => {

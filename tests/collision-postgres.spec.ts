@@ -60,7 +60,7 @@ test('original driver reconciles a lost committed handover response into minimiz
     await expect(page.getByRole('heading', { name: 'ยังไม่มีงานที่เริ่มแล้ว', exact: true })).toBeVisible()
     await expect(page.getByText(booking.patientName, { exact: true })).toHaveCount(0)
     await page.getByRole('link', { name: 'ประวัติ', exact: true }).click()
-    await expect(page.getByRole('heading', { name: booking.reference, exact: true })).toBeVisible()
+    await expect(page.locator(`a[href="/driver/history?trip=${booking.id}"]`)).toBeVisible()
     await expect(page.getByText('ส่งถึงโรงพยาบาลแล้ว', { exact: true })).toBeVisible()
     for (const sensitive of [original.patient_name, original.contact_phone, original.pickup_address]) await expect(page.getByText(sensitive, { exact: false })).toHaveCount(0)
     await expect(page.locator('a[href^="tel:"]')).toHaveCount(0)
@@ -68,7 +68,8 @@ test('original driver reconciles a lost committed handover response into minimiz
     expect(operational.bookings).toEqual([])
     const minimized = await f.request('/driver/history', 'driver')
     expect(minimized.bookings).toHaveLength(1)
-    expect(Object.keys(minimized.bookings[0]).sort()).toEqual(['appointmentAt', 'id', 'reference', 'status'])
+    // Minimized: what happened, never who or where exactly.
+    for (const key of ['patientName', 'contactPhone', 'pickupAddress', 'requesterName', 'latitude', 'longitude', 'landmark']) expect(minimized.bookings[0]).not.toHaveProperty(key)
     expect(minimized.bookings[0]).toMatchObject({ id: booking.id, reference: booking.reference, status: 'COMPLETED' })
     await f.request(`/bookings/${booking.id}`, 'driver', undefined, 403)
     await f.command(completed, 'CONFIRM_HANDOVER', {}, 'driver', 403)
@@ -543,16 +544,18 @@ for (const boundary of ['opening', 'closing'] as const) test(`original screen sc
   }
 })
 
-test('original screen enforces driver availability boundaries to the millisecond', async ({ page }) => {
+test('original screen enforces driver working-hour boundaries on the appointment to the millisecond', async ({ page }) => {
   test.setTimeout(60000)
   const f = await startOperationalTestApi()
   try {
     const field = 'driver_id'
     const resourceId = ids.driver
+    // Planned trip times for the 09:00 appointment; FR-055: the driver's hours bound the appointment only.
     const start = '2030-01-15T07:50:00+07:00', end = '2030-01-15T09:10:00+07:00'
+    const appointment = '2030-01-15T09:00:00+07:00', opens = '2030-01-15T08:00:00+07:00', closes = '2030-01-15T10:00:00+07:00'
     // Fixture-only narrowing isolates this resource; the other keeps its full service window.
     const window = (await f.pool.query(`UPDATE patient_transfer.availability_windows SET starts_at=$2,ends_at=$3
-      WHERE ${field}=$1 AND starts_at='2030-01-15T06:00:00+07:00' RETURNING id`, [resourceId, start, end])).rows
+      WHERE ${field}=$1 AND starts_at='2030-01-15T06:00:00+07:00' RETURNING id`, [resourceId, opens, appointment])).rows
     expect(window).toHaveLength(1)
     const windowId = window[0].id
     const early = await f.command(await f.requested('08:59:59.999'), 'APPROVE')
@@ -570,7 +573,10 @@ test('original screen enforces driver availability boundaries to the millisecond
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
     await page.locator('#dispatcher-main').waitFor()
+    // Each check moves one edge onto the 09:00 appointment: 1 ms outside is refused, exactly on it is accepted.
+    const hoursFor = (booking: typeof exact) => booking.id === early.id ? [appointment, closes] : [opens, appointment]
     for (const booking of [early, late, exact]) {
+      await f.pool.query('UPDATE patient_transfer.availability_windows SET starts_at=$2,ends_at=$3 WHERE id=$1', [windowId, ...hoursFor(booking)])
       if (booking.id !== early.id) await page.locator(`.dispatch-waiting-list article[data-booking-id="${booking.id}"]`).getByRole('button', { name: /เลือกงานนี้/ }).click()
       await expect(page.getByText(`เลขที่คำขอ · ${booking.reference}`, { exact: true })).toBeVisible()
       await page.getByRole('button', { name: /^รถรับส่ง:/ }).click()
@@ -595,8 +601,8 @@ test('original screen enforces driver availability boundaries to the millisecond
     expect((await f.pool.query('SELECT 1 FROM patient_transfer.schedules WHERE committed AND released_at IS NULL')).rowCount).toBe(0)
     // A valid proposal cannot bypass either boundary if availability changes before assignment.
     for (const boundary of ['start', 'end']) {
-      await f.pool.query(`UPDATE patient_transfer.availability_windows SET starts_at=$2::timestamptz + $4::interval,
-        ends_at=$3::timestamptz - $5::interval WHERE id=$1`, [windowId, start, end, boundary === 'start' ? '1 millisecond' : '0 seconds', boundary === 'end' ? '1 millisecond' : '0 seconds'])
+      await f.pool.query('UPDATE patient_transfer.availability_windows SET starts_at=$2::timestamptz,ends_at=$3::timestamptz WHERE id=$1',
+        boundary === 'start' ? [windowId, '2030-01-15T09:00:00.001+07:00', closes] : [windowId, opens, '2030-01-15T08:59:59.999+07:00'])
       await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
       const before = await recoveryFingerprint(f.pool)
       const rejected = page.waitForResponse(r => r.url().endsWith('/assignment') && r.request().method() === 'POST')
@@ -607,7 +613,7 @@ test('original screen enforces driver availability boundaries to the millisecond
       expect(await f.get(exact.id)).toEqual(proposal)
       await page.getByRole('button', { name: 'กลับไปตรวจสอบ', exact: true }).click()
     }
-    await f.pool.query('UPDATE patient_transfer.availability_windows SET starts_at=$2,ends_at=$3 WHERE id=$1', [windowId, start, end])
+    await f.pool.query('UPDATE patient_transfer.availability_windows SET starts_at=$2,ends_at=$3 WHERE id=$1', [windowId, opens, appointment])
     await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
     const committed = page.waitForResponse(r => r.url().endsWith('/assignment') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()

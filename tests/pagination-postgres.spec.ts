@@ -180,22 +180,25 @@ test('driver loads older minimized history beyond 100; ended and out-of-shift de
     expect(first.bookings).toHaveLength(100)
     expect(second.bookings).toHaveLength(3)
     expect(second.nextCursor).toBeNull()
-    for (const row of [...first.bookings, ...second.bookings]) expect(Object.keys(row).sort()).toEqual(['appointmentAt', 'id', 'reference', 'status'])
+    // Minimized history: outcome, places and times only.
+    const allowed = ['id', 'reference', 'status', 'appointmentAt', 'villageNumber', 'villageName', 'hospitalName', 'vehicleName', 'originName', 'plannedDepartureAt', 'plannedPickupAt',
+      'plannedArrivalAt', 'startedAt', 'departedAt', 'pickedUpAt', 'handoverAt', 'endedAt', 'endReason']
+    for (const row of [...first.bookings, ...second.bookings]) expect(Object.keys(row).filter(key => !allowed.includes(key))).toEqual([])
     const expected = (await f.pool.query('SELECT id FROM patient_transfer.bookings ORDER BY appointment_at DESC,id DESC')).rows.map(row => row.id)
     expect([...first.bookings, ...second.bookings].map(row => row.id)).toEqual(expected)
     await f.request(`/bookings/${assigned.id}`, 'driver', undefined, 403)
     expect((await f.request('/bookings', 'driver')).bookings).toEqual([])
     await f.request(`/bookings?cursor=${encodeURIComponent(first.nextCursor)}`, 'driver', undefined, 400)
     await openStaff(page, f.base, '/driver/history', 'driver')
-    const oldest = second.bookings.at(-1).reference
-    await expect(page.getByRole('heading', { name: oldest, exact: true })).toHaveCount(0)
+    const oldest = page.locator(`a[href="/driver/history?trip=${second.bookings.at(-1).id}"]`)
+    await expect(oldest).toHaveCount(0)
     await page.getByRole('button', { name: 'โหลดประวัติเพิ่มเติม', exact: true }).click()
-    await expect(page.getByRole('heading', { name: oldest, exact: true })).toBeVisible()
+    await expect(oldest).toBeVisible()
     await expect(page.getByText(/ผู้ป่วยหน้าถัดไป/)).toHaveCount(0)
     await expect(page.locator('a[href^="tel:"]')).toHaveCount(0)
     await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด', exact: true }).click()
     await expect(page.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: oldest, exact: true })).toBeVisible()
+    await expect(oldest).toBeVisible()
   } finally { await page.unrouteAll({ behavior: 'wait' }); await page.close(); await f.close() }
 })
 

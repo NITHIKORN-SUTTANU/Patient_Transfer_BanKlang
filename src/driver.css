@@ -153,3 +153,35 @@
   .driver-stop .driver-stop-map.booking-button { padding:10px 12px; white-space:nowrap; }
   .driver-stop .driver-stop-map svg { display:none; }
 }
+
+/* History: compact cards grouped by day; the coloured dot says how the trip ended. */
+.driver-history { display:grid; gap:20px; }
+.driver-history-day > ul { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.driver-shell .driver-history-day > h2 { margin:0 2px 8px; color:#49635f; font-size:16px; }
+.driver-history-item { position:relative; display:grid; gap:2px; min-height:64px; padding:10px 40px 10px 14px; border:1px solid #d9e8e3; border-radius:12px; background:white; color:inherit; text-decoration:none; }
+.driver-history-item:hover { border-color:#9cc7b9; }
+.driver-history-item:focus-visible { outline:3px solid #2563eb; outline-offset:2px; }
+.driver-history-line { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; }
+.driver-history-line i, .driver-history-badge i { width:10px; height:10px; flex:none; border-radius:50%; background:var(--tone); }
+.driver-history-line time { color:#49635f; font-variant-numeric:tabular-nums; }
+.driver-history-place { color:#2f4744; overflow-wrap:anywhere; }
+.driver-history-open { position:absolute; right:14px; top:50%; transform:translateY(-50%); font-size:26px; line-height:1; color:#7c9590; }
+.driver-shell .is-done { --tone:#1a8a5a; }
+.driver-shell .is-stopped { --tone:#8a9894; }
+.driver-shell .is-problem { --tone:#c2414f; }
+.driver-history-badge { display:inline-flex; align-items:center; gap:8px; margin:0; color:#49635f; }
+.driver-history-sheet .driver-sheet-summary:has(.is-done) h2 { color:var(--color-primary); }
+.driver-history-sheet .driver-sheet-summary:has(.is-problem) h2 { color:#a72d3b; }
+.driver-history-sheet .driver-sheet-summary:has(.is-stopped) h2 { color:#4b5a57; }
+.driver-history-note { margin:0; color:#2f4744; }
+.driver-history-sheet { grid-template-areas:'summary' 'route'; }
+.driver-stop.is-skipped > time { color:#9aa9a5; }
+.driver-stop.is-skipped::before, .driver-stop.is-skipped.is-pickup::before { background:white; border-color:#b7c7c2; box-shadow:none; }
+.driver-stop.is-skipped.is-pickup > time { color:#9aa9a5; font-size:20px; }
+.driver-stop.is-skipped strong { color:#5d6f6b; }
+.driver-history-privacy { grid-column:1 / -1; margin:0; }
+.driver-history-back { display:inline-flex; gap:8px; margin:0 0 16px; color:var(--color-primary); font-weight:700; text-decoration:none; }
+@media (min-width:900px) {
+  .driver-history-day > ul { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .driver-history-sheet { grid-template-columns:minmax(0,1fr); grid-template-areas:'summary' 'route'; max-width:760px; }
+}

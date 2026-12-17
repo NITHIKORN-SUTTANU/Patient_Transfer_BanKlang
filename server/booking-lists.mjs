@@ -28,7 +28,16 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
   let filter = 'true'
   let join = 'LEFT JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL'
   if (history) {
-    join = 'JOIN LATERAL(SELECT driver_id FROM patient_transfer.schedules s WHERE s.booking_id=b.id AND s.committed ORDER BY s.created_at DESC,s.id DESC LIMIT 1) latest ON true'
+    join = `JOIN LATERAL(SELECT driver_id,departure_at,pickup_at,arrival_at,origin_name_snapshot,vehicle_name_snapshot FROM patient_transfer.schedules s
+        WHERE s.booking_id=b.id AND s.committed ORDER BY s.created_at DESC,s.id DESC LIMIT 1) latest ON true
+      JOIN patient_transfer.service_villages v ON v.id=b.village_id JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
+      LEFT JOIN LATERAL(SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) leg ON true
+      LEFT JOIN LATERAL(SELECT command,command_data->>'rejectionKind' AS rejection_kind,actor_role FROM patient_transfer.trip_events
+        WHERE booking_id=b.id AND command IN ('CANCEL','REJECT','FAILED_PICKUP','REPORT_INCIDENT') ORDER BY sequence DESC LIMIT 1) ended ON true
+      LEFT JOIN LATERAL(SELECT max(recorded_at) FILTER (WHERE command='START_TRIP') AS started,max(recorded_at) FILTER (WHERE command='DEPART_ORIGIN') AS departed,
+        max(recorded_at) FILTER (WHERE command='CONFIRM_PICKUP') AS picked_up,max(recorded_at) FILTER (WHERE command='CONFIRM_HANDOVER') AS handed_over,
+        max(recorded_at) FILTER (WHERE command IN ('CANCEL','REJECT','FAILED_PICKUP','REPORT_INCIDENT','ABORT')) AS ended_at
+        FROM patient_transfer.trip_events WHERE booking_id=b.id) actual ON true`
     filter = `latest.driver_id=${param(user.driver_id)} AND b.status IN ${terminal}`
   } else if (future) filter = `s.driver_id=${param(user.driver_id)} AND b.status='ASSIGNED' AND b.started_at IS NULL
     AND (s.departure_at AT TIME ZONE 'Asia/Bangkok')::date>${param(user.service_day)}::date`
@@ -52,6 +61,11 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
   try {
     const { rows } = await client.query(`SELECT b.id,b.reference,b.status,b.appointment_at AS "appointmentAt",
       ${future ? 's.departure_at AS "departureAt",s.pickup_at AS "pickupAt",' : ''}
+      ${history ? `v.village_number AS "villageNumber",v.name AS "villageName",coalesce(leg.hospital_name,h.name) AS "hospitalName",
+        latest.vehicle_name_snapshot AS "vehicleName",latest.origin_name_snapshot AS "originName",
+        latest.departure_at AS "plannedDepartureAt",latest.pickup_at AS "plannedPickupAt",latest.arrival_at AS "plannedArrivalAt",
+        actual.started AS "startedAt",actual.departed AS "departedAt",actual.picked_up AS "pickedUpAt",actual.handed_over AS "handoverAt",actual.ended_at AS "endedAt",
+        ended.command AS ended_command,ended.rejection_kind,ended.actor_role AS ended_role,` : ''}
       to_char(b.appointment_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,b.status IN ${terminal} AS cursor_closed
       FROM patient_transfer.bookings b ${join} WHERE ${filter}
       ORDER BY ${order} LIMIT ${pageSize + 1}`, values)
@@ -60,7 +74,13 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
     const hydrated = history ? null : new Map((await bookingRows(client, page.map(row => row.id))).map(row => [row.id, row]))
     const bookings = []
     for (const row of page) {
-      if (history) bookings.push({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt })
+      // Finished work: what happened, where and when, never the patient's name, contact or address (minimized history).
+      if (history) bookings.push({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt,
+        villageNumber: row.villageNumber, villageName: row.villageName, hospitalName: row.hospitalName, vehicleName: row.vehicleName, originName: row.originName,
+        plannedDepartureAt: row.plannedDepartureAt, plannedPickupAt: row.plannedPickupAt, plannedArrivalAt: row.plannedArrivalAt,
+        startedAt: row.startedAt, departedAt: row.departedAt, pickedUpAt: row.pickedUpAt, handoverAt: row.handoverAt, endedAt: row.endedAt,
+        endReason: row.status === 'CANCELLED' ? (row.ended_role === 'citizen' ? 'requester_cancelled' : 'staff_cancelled')
+          : row.status === 'ABORTED' ? (row.ended_command === 'FAILED_PICKUP' ? 'pickup_failed' : 'incident') : null })
       else {
         // Later-day trips carry the same details as today's work, read-only (FR-032).
         const booking = hydrated.get(row.id)
