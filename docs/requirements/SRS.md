@@ -3,7 +3,7 @@
 **System:** Ban Klang Municipality Non-Emergency Patient Transportation System  
 **Document ID:** SRS-BK-2026  
 **Version:** 2.1 — refined team requirements baseline  
-**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026; FR-010 village eligibility without area geometry 5 December 2026; FR-020 overnight depot return 6 December 2026; administrator-set municipal contact phone (FR-054) and participant user testing/UAT replaced by the project owner's own testing 10 December 2026; FR-053 service hours bound the appointment time, not the whole trip, 13 December 2026; daily driver working hours (FR-055) 14 December 2026; FR-055 standing daily hours without an end date 15 December 2026; FR-055 days off chosen by date 17 December 2026; FR-055 driver hours are the service hours and bound the appointment time, FR-020 every resource starts at the current depot, 17 December 2026  
+**Date:** 11 November 2026; timeline revised 28 November 2026; FR-024 approval undo added 29 November 2026; reusable municipality profile (FR-052) and administrator-set service hours (FR-053) added 4 December 2026; FR-010 village eligibility without area geometry 5 December 2026; FR-020 overnight depot return 6 December 2026; administrator-set municipal contact phone (FR-054) and participant user testing/UAT replaced by the project owner's own testing 10 December 2026; FR-053 service hours bound the appointment time, not the whole trip, 13 December 2026; daily driver working hours (FR-055) 14 December 2026; FR-055 standing daily hours without an end date 15 December 2026; FR-055 days off chosen by date 17 December 2026; FR-055 driver hours are the service hours and bound the appointment time, FR-020 every resource starts at the current depot, and the administrator trip list without patient details (section 3.1), 17 December 2026  
 **Status:** Project implementation baseline; municipal acceptance pending  
 **Completion target:** Operation in the real municipal environment by 15 December 2026  
 **Languages:** Thai product interface and user guides; English technical specification
@@ -342,7 +342,7 @@ The following permission matrix is normative. `Own` means authenticated requeste
 | Consent and saved profiles | Own | — | — | — |
 | Create/review own draft and submit | Own | — | — | — |
 | Read booking operational details | Own | Operational | Assigned active work | — |
-| Read ended-trip history | Own booking status | Operational | Reference/status/date only | Aggregate reports only |
+| Read ended-trip history | Own booking status | Operational | Reference/status/date only | Aggregates, plus a trip list with reference, appointment/start/handover times, village, hospital, vehicle, driver, status and a fixed end-reason category only |
 | Citizen cancellation | Own, before Start Trip | Separate justified dispatcher cancellation before pickup | — | — |
 | Approve/reject, schedule/assign, pre-pickup modify | — | Yes, with applicable guards/reasons | — | — |
 | Driver Start Trip/departure/pickup/transit/handover | — | — | Assigned, ordered and version-checked | — |

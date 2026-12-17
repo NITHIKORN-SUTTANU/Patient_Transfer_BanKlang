@@ -31,6 +31,7 @@ async function setup(page: Page) {
     if (path.endsWith('/service-data')) return route.fulfill({ json: { hospitals: [], villages: [], closures: [], pendingReviewCount: 0, settings: { name: 'ศูนย์รถจากระบบ', latitude: 18.59, longitude: 99.05, revision: 3, opensAt: '06:00', closesAt: '16:00', contactPhone: '053555000', contactPhoneSource: 'deployment' } } })
     if (path.endsWith('/accounts')) return route.fulfill({ json: { accounts } })
     if (path.endsWith('/summary')) return route.fulfill({ json: { statuses: [{ status: 'COMPLETED', count: 4 }, { status: 'ABORTED', count: 1 }] } })
+    if (path.endsWith('/trips')) return route.fulfill({ json: { trips: [], nextCursor: null } })
     return route.fulfill({ json: { events: [] } })
   })
   return { accounts, controls, calls, writes }
@@ -633,4 +634,31 @@ test('edit form has no position or ready time; driver forms show the service hou
   await expect(page.getByRole('dialog')).toHaveCount(1)
   await expect(page.getByRole('dialog').getByRole('button', { name: 'เพิ่มวันหยุด', exact: true })).toBeVisible()
   expect(fixture.writes).toEqual([])
+})
+
+test('history lists each trip by month and status without patient details (section 3.1)', async ({ page }) => {
+  await setup(page)
+  const asked: URLSearchParams[] = []
+  const trip = (id: string, status: string, extra = {}) => ({ id, reference: `BK-${id}`, status, appointmentAt: '2030-01-15T02:00:00Z', startedAt: null, handoverAt: null,
+    villageNumber: 3, villageName: 'บ้านทดสอบ', hospitalName: 'โรงพยาบาลทดสอบ', vehicleName: null, vehiclePlate: null, driverName: null, endReason: null, ...extra })
+  await page.route('**/api/admin/trips**', route => {
+    const query = new URL(route.request().url()).searchParams; asked.push(query)
+    const trips = query.get('status') === 'CANCELLED' ? [trip('2', 'CANCELLED', { endReason: 'requester_cancelled' })]
+      : [trip('1', 'COMPLETED', { handoverAt: '2030-01-15T01:40:00Z', vehicleName: 'รถตู้ 1', vehiclePlate: 'กข 1234', driverName: 'คนขับทดสอบ' }), trip('2', 'CANCELLED', { endReason: 'requester_cancelled' })]
+    return route.fulfill({ json: { trips, nextCursor: null } })
+  })
+  await enterAdmin(page, '/admin/history')
+  const table = page.getByRole('region', { name: 'ตารางรายการรับ–ส่ง' })
+  await expect(table.getByRole('row', { name: /BK-1/ })).toContainText('หมู่ 3 บ้านทดสอบ')
+  await expect(table.getByRole('row', { name: /BK-1/ })).toContainText('รถตู้ 1 (กข 1234)')
+  await expect(table.getByRole('row', { name: /BK-1/ })).toContainText('ส่งถึง 08:40 น.')
+  await expect(table.getByRole('row', { name: /BK-2/ })).toContainText('ผู้จองยกเลิก')
+  await expect(table.getByRole('row', { name: /BK-2/ })).toContainText('ยังไม่มอบหมาย')
+  expect(asked[0].get('month')).toMatch(/^\d{4}-\d{2}$/)
+  await page.getByRole('combobox', { name: 'สถานะ', exact: true }).selectOption('CANCELLED')
+  await expect(table.getByRole('row', { name: /BK-1/ })).toHaveCount(0)
+  expect(asked.at(-1)!.get('status')).toBe('CANCELLED')
+  await page.getByLabel('เดือน (ตามวันนัด)', { exact: true }).fill('2030-01')
+  await expect.poll(() => asked.at(-1)!.get('month')).toBe('2030-01')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

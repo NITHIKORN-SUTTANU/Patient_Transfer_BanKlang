@@ -1534,6 +1534,26 @@ export async function handleDemoApiRequest<T>(
     return { events: db.auditEvents } as T
   }
 
+  // Mirrors GET /api/admin/trips: no patient name, contact, pickup or notes.
+  if (pathname === '/admin/trips') {
+    const query = new URLSearchParams(rawPath.split('?')[1] ?? '')
+    const month = query.get('month') ?? '', status = query.get('status')
+    const local = (iso: string) => new Date(Date.parse(iso) + 7 * 3600000).toISOString().slice(0, 7)
+    const trips = mergeWithOverlayBookings(db)
+      .filter(b => local(b.appointmentAt) === month && (!status || b.status === status))
+      .sort((a, b) => b.appointmentAt.localeCompare(a.appointmentAt))
+      .map(b => {
+        const village = db.villages.find(v => v.id === b.villageId)
+        const vehicle = db.vehicles.find(v => v.id === b.vehicleId)
+        const driver = db.drivers.find(d => d.id === b.driverId)
+        return { id: b.id, reference: b.reference, status: b.status, appointmentAt: b.appointmentAt, startedAt: b.startedAt ?? null, handoverAt: null,
+          villageNumber: village?.number ?? 0, villageName: village?.name ?? '', hospitalName: b.hospitalName ?? '',
+          vehicleName: vehicle?.name ?? null, vehiclePlate: vehicle?.plate ?? null, driverName: driver?.name ?? null,
+          endReason: b.status === 'CANCELLED' ? 'requester_cancelled' : b.status === 'REJECTED' ? 'not_eligible' : b.status === 'ABORTED' ? 'incident' : null }
+      })
+    return { trips, nextCursor: null } as T
+  }
+
   if (pathname === '/admin/summary') {
     const allBookings = mergeWithOverlayBookings(db)
     const counts = new Map<string, number>()

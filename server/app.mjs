@@ -10,7 +10,7 @@ import { lineIdentityVerifier, linePushSender } from './line.mjs'
 import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
-import { adminAccounts, adminSummary, deleteAccount, saveAccount } from './admin.mjs'
+import { adminAccounts, adminSummary, adminTrips, deleteAccount, saveAccount } from './admin.mjs'
 import { deleteResource, listWindows, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
@@ -288,6 +288,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/catalog') {send(200,await catalog(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/accounts') {send(200,await adminAccounts(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/summary') {send(200,await adminSummary(client,user));return}
+        if(request.method==='GET'&&path==='/api/admin/trips') {send(200,await adminTrips(client,user,new URL(request.url,'http://localhost').searchParams));return}
         if(request.method==='GET'&&path==='/api/admin/analytics') {send(200,await adminAnalytics(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/availability') {send(200,await listWindows(client,user,now));return}
         if(request.method==='GET'&&path==='/api/admin/service-data') {send(200,await serviceData(client,user,contactPhone));return}

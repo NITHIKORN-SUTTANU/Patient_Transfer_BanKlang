@@ -841,6 +841,28 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       now=stamp('12','06:00')
       await setHours('06:00','16:00')
     })
+    await t.test('Section 3.1: administrators list trips with reference, village, hospital, resources and status, never patient details',async()=>{
+      now=stamp('12','06:00')
+      for(const role of ['officer','office','citizen']) await request('/admin/trips?month=2030-01',role,undefined,403)
+      for(const bad of ['','?month=2030-13','?month=2030-01&status=LOST','?month=2030-01&cursor=bad','?month=2030-01&limit=0','?month=2030-01&limit=101']) await request(`/admin/trips${bad}`,'admin',undefined,400)
+      const all=[];let cursor=null
+      let pages=0
+      do { const page=await request(`/admin/trips?month=2030-01&limit=3${cursor?`&cursor=${cursor}`:''}`,'admin');all.push(...page.trips);cursor=page.nextCursor;pages++ } while(cursor)
+      const {rows:[{n}]}=await pool.query("SELECT count(*)::int AS n FROM patient_transfer.bookings WHERE to_char(appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')='2030-01'")
+      assert.equal(all.length,n);assert.ok(pages>1,'pages are followed')
+      assert.deepEqual(all.map(row=>row.id),(await request('/admin/trips?month=2030-01&limit=100','admin')).trips.map(row=>row.id),'paging keeps the newest-first order')
+      assert.equal(new Set(all.map(row=>row.id)).size,all.length)
+      const allowed=['id','reference','status','appointmentAt','startedAt','handoverAt','villageNumber','villageName','hospitalName','vehicleName','vehiclePlate','driverName','endReason']
+      for(const row of all) assert.deepEqual(Object.keys(row).sort(),[...allowed].sort())
+      const text=JSON.stringify(all)
+      for(const secret of ['Synthetic patient','0800000000','Synthetic address','18.59']) assert.equal(text.includes(secret),false,secret)
+      const completed=all.find(row=>row.status==='COMPLETED')
+      assert.ok(completed.handoverAt&&completed.vehicleName&&completed.driverName&&completed.villageNumber>=1)
+      const cancelled=(await request('/admin/trips?month=2030-01&status=CANCELLED','admin')).trips
+      assert.ok(cancelled.length&&cancelled.every(row=>row.status==='CANCELLED'&&['requester_cancelled','staff_cancelled'].includes(row.endReason)))
+      for(const status of ['REJECTED','ABORTED']) for(const row of (await request(`/admin/trips?month=2030-01&status=${status}`,'admin')).trips)
+        assert.ok(['no_capacity','not_eligible','pickup_failed','incident'].includes(row.endReason))
+    })
   } finally {
     if(server) {server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
     if(pool) await pool.end()

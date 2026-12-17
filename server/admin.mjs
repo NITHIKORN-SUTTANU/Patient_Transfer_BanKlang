@@ -99,6 +99,46 @@ export async function deleteAccount(client,user,id,body,now) {
   return {id:row.id,deleted:true,historyKept:used}
 }
 
+// Section 3.1 (revised 17 December 2026): administrators may list trips with reference, times,
+// village, hospital, vehicle, driver, status and a fixed reason category. Never patient name,
+// contact, pickup address or point, or any free-text reason or note (they may name a patient).
+const TRIP_STATUSES=['REQUESTED','APPROVED','SCHEDULED','ASSIGNED','PICKING_UP','PICKED_UP','IN_TRANSIT','COMPLETED','CANCELLED','REJECTED','ABORTED']
+export async function adminTrips(client,user,query) {
+  check(user.role==='admin',403,'Administrator authority required')
+  const month=query.get('month'),status=query.get('status')||null,cursor=query.get('cursor')
+  check(/^\d{4}-(0[1-9]|1[0-2])$/.test(month??''),400,'Month must be YYYY-MM')
+  check(!status||TRIP_STATUSES.includes(status),400,'Unknown status')
+  let after=null
+  if(cursor) {
+    const [at,id]=Buffer.from(cursor,'base64url').toString().split('|')
+    check(Number.isFinite(Date.parse(at))&&/^[0-9a-f-]{36}$/.test(id??''),400,'Invalid cursor')
+    after={at,id}
+  }
+  const limit=query.get('limit')===null?50:Number(query.get('limit'))
+  check(Number.isSafeInteger(limit)&&limit>=1&&limit<=100,400,'Limit must be 1-100')
+  const {rows}=await client.query(`SELECT b.id,b.reference,b.status,b.appointment_at AS "appointmentAt",b.started_at AS "startedAt",s.handover_at AS "handoverAt",
+      v.village_number AS "villageNumber",v.name AS "villageName",coalesce(r.hospital_name,h.name) AS "hospitalName",
+      s.vehicle_name_snapshot AS "vehicleName",s.vehicle_plate_snapshot AS "vehiclePlate",s.driver_name_snapshot AS "driverName",
+      e.command AS "lastCommand",e.command_data->>'rejectionKind' AS "rejectionKind",u.role AS "actorRole"
+    FROM patient_transfer.bookings b
+    JOIN patient_transfer.service_villages v ON v.id=b.village_id
+    JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
+    LEFT JOIN LATERAL (SELECT * FROM patient_transfer.schedules WHERE booking_id=b.id AND committed ORDER BY released_at IS NULL DESC,created_at DESC LIMIT 1) s ON true
+    LEFT JOIN LATERAL (SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) r ON true
+    LEFT JOIN LATERAL (SELECT command,command_data,actor_id FROM patient_transfer.trip_events WHERE booking_id=b.id
+      AND command IN ('CANCEL','REJECT','FAILED_PICKUP','REPORT_INCIDENT') ORDER BY sequence DESC LIMIT 1) e ON true
+    LEFT JOIN patient_transfer.users u ON u.id=e.actor_id
+    WHERE to_char(b.appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')=$1 AND ($2::text IS NULL OR b.status::text=$2)
+      AND ($3::timestamptz IS NULL OR (b.appointment_at,b.id)<($3::timestamptz,$4::uuid))
+    ORDER BY b.appointment_at DESC,b.id DESC LIMIT ${limit+1}`,[month,status,after?.at??null,after?.id??null])
+  const page=rows.slice(0,limit)
+  const reason=row=>row.status==='CANCELLED'?(row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
+    :row.status==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
+    :row.status==='ABORTED'?(row.lastCommand==='FAILED_PICKUP'?'pickup_failed':'incident'):null
+  const last=page.at(-1)
+  return {trips:page.map(({lastCommand,rejectionKind,actorRole,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole})})),
+    nextCursor:rows.length>limit?Buffer.from(`${last.appointmentAt.toISOString()}|${last.id}`).toString('base64url'):null}
+}
 export async function adminSummary(client,user) {
   check(user.role==='admin',403,'Administrator authority required')
   const {rows}=await client.query(`SELECT status,count(*)::int AS count FROM patient_transfer.bookings GROUP BY status ORDER BY status`)
