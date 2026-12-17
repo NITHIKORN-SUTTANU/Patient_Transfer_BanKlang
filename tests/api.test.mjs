@@ -278,6 +278,29 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal((await request('/auth/me','relinked')).driverId,roster.id)
       const {rows:[holdCount]}=await pool.query('SELECT count(*)::int AS count FROM patient_transfer.resource_holds WHERE vehicle_id=$1',[resource.id])
       assert.equal(holdCount.count,0)
+      // A vehicle or driver added by mistake and never used in a booking can be deleted with its windows;
+      // the audit keeps the record and a deleted driver's login loses driver access (account kept).
+      let mistake=await request('/admin/resources/vehicles','admin',{...input,name:'Mistaken vehicle',plate:'SYNTHETIC-MISTAKE'},201)
+      const mistakeWindow=await request(`/admin/resources/vehicles/${mistake.id}/windows`,'admin',{...windowBody,expectedResourceRevision:mistake.revision},201)
+      mistake=(await request('/catalog','admin')).vehicles.find(row=>row.id===mistake.id)
+      assert.equal(mistake.used,false)
+      for(const role of ['citizen','officer','driver']) await request(`/admin/resources/vehicles/${mistake.id}/delete`,role,{expectedRevision:mistake.revision,reason:'Synthetic delete'},403)
+      await request(`/admin/resources/vehicles/${mistake.id}/delete`,'admin',{expectedRevision:mistake.revision-1,reason:'Synthetic delete'},409)
+      await request(`/admin/resources/vehicles/${mistake.id}/delete`,'admin',{expectedRevision:mistake.revision},400)
+      assert.deepEqual(await request(`/admin/resources/vehicles/${mistake.id}/delete`,'admin',{expectedRevision:mistake.revision,reason:'Synthetic duplicate entry'}),{id:mistake.id,deleted:true})
+      assert.equal((await pool.query('SELECT 1 FROM patient_transfer.vehicles WHERE id=$1',[mistake.id])).rowCount,0)
+      assert.equal((await pool.query('SELECT 1 FROM patient_transfer.availability_windows WHERE id=$1',[mistakeWindow.id])).rowCount,0)
+      const {rows:[deletion]}=await pool.query("SELECT before_data,after_data,reason FROM patient_transfer.audit_logs WHERE action='DELETE_RESOURCE' AND entity_id=$1",[mistake.id])
+      assert.equal(deletion.before_data.plate,'SYNTHETIC-MISTAKE');assert.equal(deletion.after_data,null);assert.equal(deletion.reason,'Synthetic duplicate entry')
+      await request(`/admin/resources/vehicles/${mistake.id}/delete`,'admin',{expectedRevision:mistake.revision,reason:'Synthetic delete'},404)
+      const spareAccount=await request('/admin/accounts','admin',{name:'Synthetic mistaken driver',username:'mistaken-roster-driver',role:'driver',active:true,password,reason:'Synthetic driver account'},201)
+      const spare=await request('/admin/resources/drivers','admin',{name:spareAccount.name,userId:spareAccount.id,phone:'0800000009',capabilities:['standard'],active:true,reason:'Synthetic roster creation',locationId:ids.depot,availableAt:stamp('12','06:00'),initialPositionConfirmed:true},201)
+      tokens.spare=(await request('/auth/login',null,{username:'mistaken-roster-driver',password})).token
+      assert.equal((await request('/auth/me','spare')).driverId,spare.id)
+      await request(`/admin/resources/drivers/${spare.id}/delete`,'admin',{expectedRevision:spare.revision,reason:'Synthetic duplicate driver'})
+      await request('/auth/me','spare',undefined,401)
+      assert.equal((await pool.query('SELECT 1 FROM patient_transfer.drivers WHERE id=$1',[spare.id])).rowCount,0)
+      assert.equal((await pool.query('SELECT active FROM patient_transfer.users WHERE id=$1',[spareAccount.id])).rows[0].active,true)
       // FR-055: standing daily hours (no end date) become one generated window per Bangkok day,
       // 60 days ahead; covered days are skipped, closed days stay closed, changes reshape days not yet started.
       now=stamp('12','06:00')
@@ -434,6 +457,9 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const metadata={name:master.name,plate:master.plate,vehicleType:'Synthetic type',active:false,capabilities:master.capabilities,reason:'Synthetic unfinished-work check',expectedRevision:master.revision}
       await request(`/admin/resources/vehicles/${ids.vehicle}`,'admin',metadata,409)
       await request(`/admin/resources/vehicles/${ids.vehicle}`,'admin',{...metadata,active:true,capabilities:['standard']},409)
+      assert.equal(master.used,true)
+      const refused=await request(`/admin/resources/vehicles/${ids.vehicle}/delete`,'admin',{expectedRevision:master.revision,reason:'Synthetic delete of a used vehicle'},409)
+      assert.equal(refused.details?.code??refused.code,'RESOURCE_IN_USE')
       const window=(await request('/admin/availability','admin')).windows.find(row=>row.driverId===ids.roster&&row.startsAt===new Date(stamp('15','06:00')).toISOString())
       const before=await pool.query('SELECT revision FROM patient_transfer.vehicles WHERE id=$1',[ids.vehicle])
       await request(`/admin/availability/${window.id}/retire`,'admin',{expectedRevision:window.revision,expectedResourceRevision:((await request('/catalog','admin')).drivers.find(item=>item.id===ids.roster)).revision,reason:'Must keep assigned interval'},409)

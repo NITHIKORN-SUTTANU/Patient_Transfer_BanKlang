@@ -28,6 +28,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   const [initialConfirmed, setInitialConfirmed] = useState(false)
   const [reason, setReason] = useState('')
   const [confirmation, setConfirmation] = useState(false)
+  const [deleteConfirmation, setDeleteConfirmation] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -49,6 +50,18 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
       })
       onSaved()
     } catch (error) { setError(adminError(error)) }
+    finally { pending.current = false; setBusy(false) }
+  }
+  // Only a record never used in a booking can be deleted; anything else is turned off (FR-044).
+  async function remove() {
+    if (pending.current || !previous) return
+    if (!reason.trim()) { setError('กรุณาระบุเหตุผลในการลบ'); return }
+    if (!deleteConfirmation) { setDeleteConfirmation(true); setError(''); return }
+    pending.current = true; setBusy(true); setError('')
+    try {
+      await staffRequest(`/admin/resources/${kind}/${previous.id}/delete`, { expectedRevision: previous.revision, reason })
+      onSaved()
+    } catch (error) { setError(adminError(error)); setDeleteConfirmation(false) }
     finally { pending.current = false; setBusy(false) }
   }
   return <BookingModal title={`${previous ? 'แก้ไข' : 'เพิ่ม'}${noun}`} className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
@@ -83,11 +96,13 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
           <label className="booking-checkbox"><input type="checkbox" required checked={initialConfirmed} onChange={event => setInitialConfirmed(event.target.checked)} />ตรวจสอบตำแหน่งและความพร้อมเริ่มต้นจริงแล้ว</label>
           {kind === 'drivers' && <p className="admin-muted">เพิ่มช่วงเวลาปฏิบัติงานหลังบันทึก ก่อนนำไปมอบหมายงาน</p>}
         </> : <p className="admin-muted">ตำแหน่งและสถานะรอยืนยันความพร้อมยังคงเดิม เจ้าหน้าที่จัดรถเป็นผู้ยืนยันความพร้อมเดินรถ</p>}
-        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setDeleteConfirmation(false) }} /></AdminField>
         {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
         {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
+        {deleteConfirmation && <p className="admin-warning">กดลบอีกครั้งเพื่อยืนยัน ข้อมูล{noun}นี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)</p>}
+        {previous?.used && <p className="admin-muted">{noun}นี้เคยใช้ในงานรับส่งแล้ว จึงลบไม่ได้ หากไม่ใช้แล้วให้ปิดสถานะแทน</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
-        <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+        <div className="admin-form-actions">{previous && previous.used === false && <AdminButton secondary danger className="admin-delete-button" onClick={() => void remove()}>{deleteConfirmation ? `ยืนยันลบ${noun}` : `ลบ${noun}`}</AdminButton>}<AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
       </fieldset>
     </form>
   </BookingModal>

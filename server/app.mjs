@@ -11,7 +11,7 @@ import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminSummary, saveAccount } from './admin.mjs'
-import { listWindows, saveDailyHours, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
+import { deleteResource, listWindows, saveDailyHours, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
 import { notificationFailures,reviewNotification } from './notification-review.mjs'
@@ -206,6 +206,8 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(path==='/api/admin/accounts') return saveAccount(client,user,body,now)
           const accountMatch=path.match(/^\/api\/admin\/accounts\/([^/]+)$/)
           if(accountMatch) return saveAccount(client,user,body,now,accountMatch[1])
+          const deleteMatch=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/delete$/)
+          if(deleteMatch) return deleteResource(client,user,deleteMatch[1],deleteMatch[2],body,now)
           const masterMatch=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)(?:\/([^/]+))?$/)
           if(masterMatch) return saveResource(client,user,masterMatch[1],body,now,masterMatch[2])
           const newWindow=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/windows$/)

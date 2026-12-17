@@ -88,6 +88,31 @@ export async function saveResource(client,user,kind,body,now,id) {
   return after
 }
 
+// A vehicle or driver added by mistake can be deleted only while nothing in operations refers to it:
+// no schedule (proposed, committed or released) and no readiness hold. Anything used stays, and is
+// turned off instead (FR-044). Its availability windows and position confirmations go with it; the
+// audit keeps the deleted record. A driver's login account is not deleted, only unlinked.
+export async function deleteResource(client,user,kind,id,body,now) {
+  check(user.role==='admin',403,'Administrator authority required')
+  const key=kindKey(kind)
+  fields(body,['expectedRevision','reason'],['expectedRevision','reason'])
+  const reason=text(body.reason,'reason',1000)
+  const previous=await resourceRow(client,kind,id,true)
+  check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(previous.revision),409,'Resource changed; reload revision')
+  const {rowCount:used}=await client.query(`SELECT 1 FROM patient_transfer.schedules WHERE ${key}=$1
+    UNION ALL SELECT 1 FROM patient_transfer.resource_holds WHERE ${key}=$1 LIMIT 1`,[previous.id])
+  check(!used,409,'Resource has booking history; turn it off instead',{code:'RESOURCE_IN_USE'})
+  await client.query(`DELETE FROM patient_transfer.availability_windows WHERE ${key}=$1`,[previous.id])
+  await client.query(`DELETE FROM patient_transfer.resource_position_updates WHERE ${key}=$1`,[previous.id])
+  await client.query(`DELETE FROM patient_transfer.${kind} WHERE id=$1`,[previous.id])
+  if(kind==='drivers') {
+    await client.query('UPDATE patient_transfer.auth_sessions SET revoked_at=coalesce(revoked_at,$2) WHERE user_id=$1',[previous.user_id,now])
+    await client.query('UPDATE patient_transfer.users SET access_version=access_version+1 WHERE id=$1',[previous.user_id])
+  }
+  await audit(client,user,'DELETE_RESOURCE',kind,previous.id,snapshot(previous,kind),null,reason,now)
+  return {id:previous.id,deleted:true}
+}
+
 // pg reads a date column as local midnight; keep the calendar day as written.
 const localDate=value=>value?`${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`:null
 function windowSnapshot(row) {return {id:row.id,vehicleId:row.vehicle_id,driverId:row.driver_id,startsAt:iso(row.starts_at),endsAt:iso(row.ends_at),retiredAt:iso(row.retired_at)??null,revision:Number(row.revision),dailyOn:localDate(row.daily_on)}}

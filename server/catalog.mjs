@@ -15,15 +15,17 @@ export async function catalog(client,user) {
     Object.assign(result,{vehicles,drivers,locations,depotLocationId:settings?.depot_location_id??null,configurationRevision:Number(settings?.revision??0),closures})
     if(user.role==='admin') {
       result.locations=locations.filter(location=>['depot','hospital'].includes(location.kind))
-      const {rows:links}=await client.query(`SELECT id,user_id,active,phone,revision,location_id,available_at,to_char(daily_starts,'HH24:MI') AS daily_start,to_char(daily_ends,'HH24:MI') AS daily_end FROM patient_transfer.drivers`)
+      const {rows:links}=await client.query(`SELECT id,user_id,active,
+        EXISTS(SELECT 1 FROM patient_transfer.schedules s WHERE s.driver_id=drivers.id) OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.driver_id=drivers.id) AS used,phone,revision,location_id,available_at,to_char(daily_starts,'HH24:MI') AS daily_start,to_char(daily_ends,'HH24:MI') AS daily_end FROM patient_transfer.drivers`)
       result.drivers=drivers.map(driver=>{
         const row=links.find(link=>link.id===driver.id)
-        return {...driver,accountId:row.user_id,rosterActive:row.active,phone:row.phone,revision:Number(row.revision),locationId:row.location_id,availableAt:row.available_at,dailyStartTime:row.daily_start,dailyEndTime:row.daily_end}
+        return {...driver,accountId:row.user_id,rosterActive:row.active,used:row.used,phone:row.phone,revision:Number(row.revision),locationId:row.location_id,availableAt:row.available_at,dailyStartTime:row.daily_start,dailyEndTime:row.daily_end}
       })
-      const {rows:vehicleRows}=await client.query('SELECT id,revision,vehicle_type,location_id,available_at FROM patient_transfer.vehicles')
+      const {rows:vehicleRows}=await client.query(`SELECT id,revision,vehicle_type,location_id,available_at,
+        EXISTS(SELECT 1 FROM patient_transfer.schedules s WHERE s.vehicle_id=vehicles.id) OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.vehicle_id=vehicles.id) AS used FROM patient_transfer.vehicles`)
       result.vehicles=vehicles.map(vehicle=>{
         const row=vehicleRows.find(row=>row.id===vehicle.id)
-        return {...vehicle,revision:Number(row.revision),vehicleType:row.vehicle_type,locationId:row.location_id,availableAt:row.available_at}
+        return {...vehicle,revision:Number(row.revision),vehicleType:row.vehicle_type,used:row.used,locationId:row.location_id,availableAt:row.available_at}
       })
       const {rows:[configuration]}=await client.query(`SELECT s.depot_name AS center,ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude,
         to_char(s.opens_at,'HH24:MI') AS "opensAt",to_char(s.closes_at,'HH24:MI') AS "closesAt"

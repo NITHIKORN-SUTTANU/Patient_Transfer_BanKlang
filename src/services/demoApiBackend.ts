@@ -521,6 +521,11 @@ function roleFromToken(token?: string): 'citizen' | 'dispatcher' | 'driver' | 'a
   return 'citizen'
 }
 
+function demoResourceUsed(db: DemoDatabase, kind: 'vehicles' | 'drivers', id: string): boolean {
+  const field = kind === 'vehicles' ? 'vehicleId' : 'driverId'
+  return mergeWithOverlayBookings(db).some(b => b[field] === id || (b.proposedSchedule as Record<string, unknown> | null | undefined)?.[field] === id)
+}
+
 function driverIdFromToken(token: string | undefined, db: DemoDatabase): string {
   if (token?.startsWith('demo-token-driver:')) {
     const requested = token.slice('demo-token-driver:'.length).trim()
@@ -846,8 +851,8 @@ export async function handleDemoApiRequest<T>(
     return {
       hospitals: activeHospitals.map(h => ({ id: h.id, name: h.name, location_id: h.location_id })),
       villages: activeVillages.map(v => ({ id: v.id, number: v.number, name: v.name })),
-      vehicles: db.vehicles,
-      drivers: db.drivers,
+      vehicles: db.vehicles.map(v => ({ ...v, used: demoResourceUsed(db, 'vehicles', v.id) })),
+      drivers: db.drivers.map(d => ({ ...d, used: demoResourceUsed(db, 'drivers', d.id) })),
       locations,
       depotLocationId: db.settings.id,
       configurationRevision: db.configurationRevision,
@@ -1396,6 +1401,20 @@ export async function handleDemoApiRequest<T>(
       driver.revision = (driver.revision ?? 1) + 1
       saveDb(db)
       return { driverId: resourceId, [remove ? 'removed' : 'added']: done, blocked: [], skipped, resourceRevision: driver.revision } as T
+    }
+
+    // Mirrors POST /api/admin/resources/:kind/:id/delete: only a record never used in a booking.
+    if (sub === 'delete' && resourceId) {
+      const list = kind === 'vehicles' ? db.vehicles : db.drivers
+      const item = list.find(r => r.id === resourceId)
+      if (!item) throw new ApiError(404)
+      if (demoResourceUsed(db, kind, resourceId)) throw new ApiError(409, undefined, 'RESOURCE_IN_USE')
+      if (kind === 'vehicles') db.vehicles = db.vehicles.filter(r => r.id !== resourceId)
+      else { db.drivers = db.drivers.filter(r => r.id !== resourceId); db.daysOff = (db.daysOff ?? []).filter(off => off.driverId !== resourceId) }
+      db.windows = db.windows.filter(w => w.vehicleId !== resourceId && w.driverId !== resourceId)
+      recordAudit(db, { action: 'DELETE_RESOURCE', entityType: kind, entityId: resourceId, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), before: item })
+      saveDb(db)
+      return { id: resourceId, deleted: true } as T
     }
 
     if (sub === 'windows' && resourceId) {
