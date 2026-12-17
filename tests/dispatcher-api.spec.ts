@@ -15,6 +15,8 @@ async function operationFixture(page: Page, row: ReturnType<typeof requestRow>, 
     vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: row.resourceHold }],
     drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: row.resourceHold }],
     locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }, { id: 'hospital-location', name: 'โรงพยาบาลทดสอบ', kind: 'hospital' }], depotLocationId: 'depot',
+    holds: row.resourceHold ? [{ bookingId: row.id, reference: row.reference, status: row.status, since: '2026-11-11T01:30:00Z', vehicleIds: ['vehicle'], driverIds: ['driver'],
+      event: { command: 'REPORT_INCIDENT', reason: 'รถเสียระหว่างทาง', role: 'dispatcher', name: 'เจ้าหน้าที่ทดสอบ', at: '2026-11-11T01:30:00Z' } }] : [],
   } }))
   await page.route('**/api/bookings**', route => route.request().method() === 'GET' ? route.fulfill({ json: { bookings: [row] } }) : write(route))
   await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
@@ -585,7 +587,7 @@ test('after-start modification requires verified handoff and preserves input on 
   await expect(page.locator('.dispatch-notice')).toContainText('บันทึกการดำเนินการแล้ว')
 })
 
-test('incident and ABORTED preserve holds; resource readiness requires position and server acceptance', async ({ page }) => {
+test('incident and ABORTED preserve holds; one press releases both after server acceptance', async ({ page }) => {
   const row = { ...requestRow(), status: 'PICKED_UP', vehicleId: 'vehicle', driverId: 'driver', startedAt: '2026-11-11T01:00:00Z', schedule: { ...schedule } as typeof schedule | null }
   const commands: string[] = []
   await operationFixture(page, row, async route => {
@@ -624,20 +626,20 @@ test('incident and ABORTED preserve holds; resource readiness requires position 
   await expect(page.getByRole('cell', { name: 'ยุติการเดินทางโดยไม่ส่งถึงโรงพยาบาล', exact: true })).toBeVisible()
   expect(row.resourceHold).toBe(true)
   let blocked = true
-  await page.route('**/api/resources/**/readiness', route => {
-    expect(route.request().postDataJSON()).toEqual({ locationId: 'depot', reason: 'ตรวจสอบรถและตำแหน่งแล้ว' })
+  await page.route('**/api/resources/ready', route => {
+    expect(route.request().postDataJSON()).toEqual({ resources: [{ kind: 'vehicles', id: 'vehicle' }, { kind: 'drivers', id: 'driver' }] })
+    if (!blocked) row.resourceHold = false
     return route.fulfill({ status: blocked ? 409 : 200, json: {} })
   })
-  await page.getByText('ยืนยันตำแหน่งและความพร้อมรถหรือคนขับ', { exact: true }).click()
-  await page.getByLabel('ทรัพยากรที่ตรวจสอบ').selectOption('vehicles/vehicle')
-  await page.getByLabel('ตำแหน่งปัจจุบันที่ยืนยันแล้ว').selectOption('depot')
-  await page.getByLabel('เหตุผลและผลตรวจสอบ').fill('ตรวจสอบรถและตำแหน่งแล้ว')
-  await page.getByLabel('ยืนยันตำแหน่งจริงและความพร้อมของทรัพยากรนี้แล้ว').check()
-  await page.getByRole('button', { name: 'ยืนยันความพร้อมทรัพยากรนี้' }).click()
-  await expect(page.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
+  const list = page.getByRole('region', { name: 'รอยืนยันความพร้อม' })
+  await expect(list).toContainText('เหตุขัดข้อง: “รถเสียระหว่างทาง”')
+  await list.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  const dialog = page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' })
+  await dialog.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
   blocked = false
-  await page.getByRole('button', { name: 'ยืนยันความพร้อมทรัพยากรนี้' }).click()
-  await expect(page.locator('.dispatch-notice')).toContainText('ยืนยันความพร้อมทรัพยากรแล้ว')
+  await dialog.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await expect(page.locator('.dispatch-notice')).toContainText('ยืนยันพร้อมรับงานแล้ว')
   expect(commands).toEqual(['REPORT_INCIDENT', 'ABORT'])
 })
 
@@ -667,4 +669,66 @@ test('incident resolution precedes a safe milestone correction with physical con
   await page.getByLabel('ตรวจสอบสถานการณ์จริงและยืนยันการดำเนินการนี้แล้ว').check()
   await page.getByRole('button', { name: 'ยืนยันการดำเนินการ' }).click()
   await expect(page.getByRole('cell', { name: 'รับผู้ป่วยขึ้นรถแล้ว', exact: true })).toBeVisible()
+})
+
+test('one press releases the held vehicle and driver from the dashboard, showing what was reported (FR-019/FR-020)', async ({ page }) => {
+  const held = { vehicle: true, driver: true }
+  const posted: unknown[] = []
+  let fail = true
+  const hold = { bookingId: 'ended', reference: 'BK-ENDED', status: 'ABORTED', since: '2026-12-01T02:00:00Z', vehicleIds: ['vehicle'], driverIds: ['driver'],
+    event: { command: 'REPORT_INCIDENT', reason: 'ยางแตกระหว่างทาง', role: 'driver', name: 'คนขับทดสอบ', at: '2026-12-01T02:40:00Z' } }
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
+    vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: held.vehicle, capabilities: ['standard'] }],
+    drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: held.driver }],
+    locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot',
+    holds: held.vehicle ? [hold] : [],
+  } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [] } }))
+  await page.route('**/api/resources/ready', route => {
+    posted.push(route.request().postDataJSON())
+    if (fail) { fail = false; return route.fulfill({ status: 409, json: { error: 'Turnaround not complete', details: { code: 'TURNAROUND_PENDING' } } }) }
+    held.vehicle = false; held.driver = false
+    return route.fulfill({ json: { confirmed: [] } })
+  })
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  await page.getByRole('button', { name: /ยืนยันความพร้อม →/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' })
+  await expect(dialog).toContainText('รถ รถทดสอบ (กข 1234) และ คนขับ คนขับทดสอบ พร้อมรับงานต่อ?')
+  await expect(dialog).toContainText('เหตุขัดข้อง: “ยางแตกระหว่างทาง”')
+  await expect(dialog).toContainText('คนขับ คนขับทดสอบ')
+  await expect(dialog).toContainText('ยืนยันเมื่อรถและคนขับกลับถึงศูนย์รถแล้ว')
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+  await expect(dialog.getByRole('textbox')).toHaveCount(0)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('ยังไม่ครบเวลาเตรียมรถ 30 นาที')
+  await dialog.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.dispatch-notice')).toContainText('ยืนยันพร้อมรับงานแล้ว')
+  expect(posted).toEqual(Array(2).fill({ resources: [{ kind: 'vehicles', id: 'vehicle' }, { kind: 'drivers', id: 'driver' }] }))
+  await page.getByRole('link', { name: 'ติดตามงานรับส่ง' }).first().click()
+  await expect(page.getByRole('heading', { name: 'รอยืนยันความพร้อม' })).toHaveCount(0)
+})
+
+test('tracking lists every held trip, including a driver held alone, each with its own button', async ({ page }) => {
+  const posted: unknown[] = []
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
+    vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false }],
+    drivers: [{ id: 'driver', name: 'คนขับเดิม', active: true, held: true }],
+    holds: [{ bookingId: 'b1', reference: 'BK-ONE', status: 'COMPLETED', since: '2026-12-01T02:00:00Z', vehicleIds: [], driverIds: ['driver'],
+      event: { command: 'CONFIRM_HANDOVER', reason: null, role: 'driver', name: 'คนขับเดิม', at: '2026-12-01T02:00:00Z' } }],
+  } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [] } }))
+  await page.route('**/api/resources/ready', route => { posted.push(route.request().postDataJSON()); return route.fulfill({ json: { confirmed: [] } }) })
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page, '/dispatcher/tracking')
+  const list = page.getByRole('region', { name: 'รอยืนยันความพร้อม' })
+  await expect(list).toContainText('คนขับ คนขับเดิม')
+  await expect(list).toContainText('ส่งถึงโรงพยาบาลแล้ว')
+  await list.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' }).getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
+  await expect.poll(() => posted).toEqual([{ resources: [{ kind: 'drivers', id: 'driver' }] }])
 })

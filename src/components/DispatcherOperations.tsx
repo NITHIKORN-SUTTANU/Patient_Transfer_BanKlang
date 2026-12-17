@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import type { ApiBooking, Catalog } from '../services/dispatcherApi'
+import type { ApiBooking, Catalog, ResourceHold } from '../services/dispatcherApi'
+import { HoldEvent } from './ResourceReady'
 import { dispatcherError } from '../services/dispatcherApi'
 import { staffRequest } from '../services/staffSession'
 import { DispatchButton } from './DispatcherUI'
@@ -9,7 +10,7 @@ import { DestinationRevisionForm } from './DestinationRevisionForm'
 import { DestinationRevisionSummary } from './DestinationRevisionSummary'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 
-export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBusyChange }: { booking: ApiBooking; catalog: Catalog; bookings: ApiBooking[]; onSaved: () => void; onBusyChange: (busy: boolean) => void }) {
+export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBusyChange, onReady }: { booking: ApiBooking; catalog: Catalog; bookings: ApiBooking[]; onSaved: () => void; onReady?: (hold: ResourceHold) => void; onBusyChange: (busy: boolean) => void }) {
   const [action, setAction] = useState('')
   const [reason, setReason] = useState('')
   const [endedDate, setEndedDate] = useState('')
@@ -43,7 +44,11 @@ export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBu
     } catch (error) { setError(dispatcherError(error)) }
     finally { pending.current = false; setBusy(false); onBusyChange(false) }
   }
-  if (!actions.length) return booking.resourceHold ? <p className="dispatch-alert">งานจบแล้ว แต่ทรัพยากรยังไม่พร้อม กรุณายืนยันตำแหน่งและความพร้อมรถกับคนขับในหน้าติดตามงาน</p> : null
+  const hold = catalog.holds?.find(item => item.bookingId === booking.id)
+  if (!actions.length) return booking.resourceHold ? <section className="dispatch-detail-section"><h3>รอยืนยันความพร้อม</h3>
+    <p className="dispatch-alert">งานจบแล้ว รถและคนขับยังไม่รับงานใหม่จนกว่าจะยืนยันว่ากลับถึงศูนย์รถและพร้อมแล้ว</p>
+    {hold && <HoldEvent hold={hold} />}
+    {hold && onReady && <DispatchButton onClick={() => onReady(hold)}>ยืนยันพร้อมรับงาน</DispatchButton>}</section> : null
   return <section className="dispatch-detail-section"><h3>ดำเนินการโดยเจ้าหน้าที่จัดรถ</h3><DestinationRevisionSummary revision={booking.destinationRevision} />
     {!!booking.destinationHistory?.length && <details><summary>ประวัติการเปลี่ยนโรงพยาบาล</summary>{booking.destinationHistory.map(leg=><p key={leg.version}>ครั้งที่ {leg.version} · {leg.hospitalName} · คาดถึง {dispatchDate(leg.arrivalAt)} {dispatchTime(leg.arrivalAt)} น. · {leg.reason}</p>)}</details>}
     <label className="booking-field">การดำเนินการ<select disabled={busy} value={action} onChange={event => { setAction(event.target.value); setConfirmed(false); setError('') }}><option value="">เลือกการดำเนินการ</option>{actions.map(item => <option value={item.value} key={item.value}>{item.label}</option>)}</select></label>
@@ -57,26 +62,3 @@ export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBu
   </section>
 }
 
-export function ResourceReadiness({ catalog, onSaved }: { catalog: Catalog; onSaved: () => void }) {
-  const [resource, setResource] = useState('')
-  const [locationId, setLocationId] = useState('')
-  const [reason, setReason] = useState('')
-  const [confirmed, setConfirmed] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const pending = useRef(false)
-  const [error, setError] = useState('')
-  const resources = [...catalog.vehicles.filter(v => v.held).map(v => ({ value: `vehicles/${v.id}`, label: `รถ: ${v.name}` })), ...catalog.drivers.filter(d => d.held).map(d => ({ value: `drivers/${d.id}`, label: `คนขับ: ${d.name}` }))]
-  async function submit() {
-    if (pending.current || !resources.some(item => item.value === resource) || !confirmed) return
-    pending.current = true; setBusy(true); setError('')
-    try { await staffRequest(`/resources/${resource}/readiness`, { locationId, reason: reason.trim() }); onSaved() }
-    catch (error) { setError(dispatcherError(error)) }
-    finally { pending.current = false; setBusy(false) }
-  }
-  if (!resources.length) return null
-  return <details className="dispatch-panel"><summary>ยืนยันตำแหน่งและความพร้อมรถหรือคนขับ</summary><p>ยืนยันแยกแต่ละทรัพยากร ระบบจะตรวจงานที่ยังดำเนินอยู่ก่อนปล่อยการระงับ</p><form onSubmit={event => { event.preventDefault(); void submit() }}><fieldset disabled={busy}>
-    <label className="booking-field">ทรัพยากรที่ตรวจสอบ<select required value={resource} onChange={event => setResource(event.target.value)}><option value="">เลือกทรัพยากร</option>{resources.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-    <label className="booking-field">ตำแหน่งปัจจุบันที่ยืนยันแล้ว<select required value={locationId} onChange={event => setLocationId(event.target.value)}><option value="">เลือกตำแหน่ง</option>{catalog.locations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    <label className="booking-field">เหตุผลและผลตรวจสอบ<textarea required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></label><label className="booking-checkbox"><input required type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /><span>ยืนยันตำแหน่งจริงและความพร้อมของทรัพยากรนี้แล้ว</span></label></fieldset>
-    {error && <p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton type="submit" disabled={busy || !confirmed || !reason.trim() || !resource || !locationId}>{busy ? 'กำลังบันทึก…' : 'ยืนยันความพร้อมทรัพยากรนี้'}</DispatchButton></form></details>
-}

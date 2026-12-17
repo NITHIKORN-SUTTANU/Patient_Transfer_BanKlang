@@ -868,3 +868,16 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 
 .dispatch-ended-at { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 600px) { .dispatch-ended-at { grid-template-columns: minmax(0, 1fr); } }
+
+/* Held vehicles/drivers waiting for one-press readiness (FR-019/FR-020). */
+.dispatch-held { padding: 18px 20px; display: grid; gap: 12px; }
+.dispatch-held h2 { margin: 0; }
+.dispatch-held-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.dispatch-held-list .booking-button { width: auto; flex: 0 0 auto; }
+@media (max-width: 560px) { .dispatch-held-list .booking-button { width: 100%; } }
+.dispatch-held-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--line, #d8e3df); border-radius: 12px; }
+.dispatch-held-list li > div { min-width: 0; flex: 1 1 260px; }
+.dispatch-held-list small { margin-left: 6px; color: var(--muted, #5b6b66); }
+.dispatch-hold-event { margin: 6px 0 0; overflow-wrap: anywhere; }
+.dispatch-hold-event small { margin-left: 0; color: var(--muted, #5b6b66); }
+.dispatch-ready-question { font-size: 1.05rem; margin: 0 0 6px; }

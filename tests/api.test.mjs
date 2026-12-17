@@ -526,7 +526,25 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       now=stamp('17','08:05');booking=await command(booking,'FAILED_PICKUP',{reason:'Synthetic patient absent'},'driver')
       assert.equal(booking.status,'CANCELLED')
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL',[booking.id])).rows[0].count,2)
-      await readyAll('17','08:30')
+      // FR-019/FR-020 (17 December 2026): the dispatcher sees what happened and releases both with one press, at the depot.
+      const hold=(await request('/catalog','officer')).holds.find(item=>item.bookingId===booking.id)
+      assert.deepEqual({vehicles:hold.vehicleIds,drivers:hold.driverIds,command:hold.event.command,reason:hold.event.reason,role:hold.event.role},
+        {vehicles:[ids.vehicle],drivers:[ids.roster],command:'FAILED_PICKUP',reason:'Synthetic patient absent',role:'driver'})
+      assert.equal((await request('/catalog','admin')).holds,undefined,'only dispatchers get the hold list')
+      const both={resources:[{kind:'vehicles',id:ids.vehicle},{kind:'drivers',id:ids.roster}]}
+      now=stamp('17','08:30')
+      await request('/resources/ready','driver',both,403)
+      for(const bad of [{},{resources:[]},{resources:[{kind:'boats',id:ids.vehicle}]},{resources:[both.resources[0],both.resources[0]]},{...both,locationId:ids.pickup},{...both,reason:'x'}])
+        await request('/resources/ready','officer',bad,400)
+      await request('/resources/ready','officer',{resources:[...both.resources,{kind:'vehicles',id:ids.vehicle2}]},409)
+      assert.equal((await pool.query('SELECT count(*)::int AS count FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL',[booking.id])).rows[0].count,2,'all or nothing')
+      await request('/resources/ready','officer',both)
+      assert.equal((await pool.query('SELECT count(*)::int AS count FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL',[booking.id])).rows[0].count,0)
+      const {rows:positions}=await pool.query('SELECT location_id,reason FROM patient_transfer.resource_position_updates WHERE confirmed_at=$1 ORDER BY vehicle_id NULLS LAST',[now])
+      assert.deepEqual(positions,[{location_id:ids.depot,reason:'ยืนยันความพร้อม'},{location_id:ids.depot,reason:'ยืนยันความพร้อม'}])
+      assert.equal((await request('/catalog','officer')).holds.some(item=>item.bookingId===booking.id),false)
+      await request('/resources/ready','officer',both,409)
+      await readyAll('17','08:31')
     })
     await t.test('after-departure reassignment validates handoff, old holds and stale driver',async()=>{
       let booking=await assigned('18')

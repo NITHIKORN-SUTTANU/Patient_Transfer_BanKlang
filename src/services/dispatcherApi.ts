@@ -27,6 +27,7 @@ export interface Catalog {
   villages?: { id: string; name: string; number: number }[];
   vehicles: { id: string; name: string; plate: string; active: boolean; held: boolean; deleted?: boolean; capabilities?: string[] }[];
   drivers: { id: string; name: string; active: boolean; held: boolean; deleted?: boolean; capabilities?: string[] }[];
+  holds?: ResourceHold[];
   locations: { id: string; name: string; kind: string; latitude?: number; longitude?: number }[]; depotLocationId: string | null;
   configurationRevision?: number;
 }
@@ -38,6 +39,18 @@ export const statusLabels: Record<string, string> = {
   REQUESTED: 'รอตรวจสอบ', APPROVED: 'อนุมัติแล้ว · รอจัดตาราง', SCHEDULED: 'ยืนยันตารางแล้ว · รอมอบหมาย',
   ASSIGNED: 'มอบหมายแล้ว', PICKING_UP: 'กำลังไปรับผู้ป่วย', PICKED_UP: 'รับผู้ป่วยขึ้นรถแล้ว',
   IN_TRANSIT: 'กำลังเดินทางไปโรงพยาบาล', COMPLETED: 'ส่งถึงโรงพยาบาลแล้ว', CANCELLED: 'ยกเลิกแล้ว', REJECTED: 'ปฏิเสธแล้ว', ABORTED: 'ยุติการเดินทางโดยไม่ส่งถึงโรงพยาบาล',
+}
+// A trip that still holds its vehicle/driver, with the last thing that happened (message as written).
+export interface ResourceHold {
+  bookingId: string | null; reference: string | null; status: string | null; since: string; vehicleIds: string[]; driverIds: string[]
+  event: { command: string; reason: string | null; role: string; name: string; at: string } | null
+}
+export function readyError(error: unknown) {
+  const code = error instanceof ApiError ? error.code : undefined
+  if (code === 'TURNAROUND_PENDING') return 'ยังไม่ครบเวลาเตรียมรถ 30 นาทีหลังส่งถึงโรงพยาบาล กรุณายืนยันอีกครั้งภายหลัง'
+  if (code === 'RESOURCE_ACTIVE_TRIP') return 'รถหรือคนขับยังมีงานที่กำลังดำเนินอยู่ ยืนยันความพร้อมไม่ได้'
+  if (code === 'RESOURCE_NOT_HELD') return 'รายการนี้ได้รับการยืนยันความพร้อมไปแล้ว'
+  return dispatcherError(error)
 }
 export function dispatcherError(error: unknown) {
   if (error instanceof ApiError) {

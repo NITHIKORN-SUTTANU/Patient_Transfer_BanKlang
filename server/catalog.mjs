@@ -13,6 +13,22 @@ export async function catalog(client,user) {
     const {rows:[settings]}=await client.query('SELECT depot_location_id,revision FROM patient_transfer.service_settings')
     const {rows:closures}=await client.query("SELECT to_char(closed_on,'YYYY-MM-DD') AS date,reason FROM patient_transfer.service_closures WHERE active ORDER BY closed_on")
     Object.assign(result,{vehicles,drivers,locations,depotLocationId:settings?.depot_location_id??null,configurationRevision:Number(settings?.revision??0),closures})
+    if(user.role==='dispatcher') {
+      // One entry per trip that still holds a vehicle or driver, with what happened (the last
+      // incident, failed pickup, cancellation or stop and the message written then; for a stopped
+      // trip, the incident report that led to it), so the
+      // dispatcher can release both from one pop-up.
+      const {rows:holds}=await client.query(`SELECT h.booking_id AS "bookingId",b.reference,b.status,min(h.starts_at) AS since,
+          coalesce(array_agg(DISTINCT h.vehicle_id) FILTER (WHERE h.vehicle_id IS NOT NULL),'{}') AS "vehicleIds",
+          coalesce(array_agg(DISTINCT h.driver_id) FILTER (WHERE h.driver_id IS NOT NULL),'{}') AS "driverIds",
+          (SELECT json_build_object('command',e.command,'reason',e.command_data->>'reason','role',e.actor_role,'name',u.display_name,'at',e.recorded_at)
+            FROM patient_transfer.trip_events e JOIN patient_transfer.users u ON u.id=e.actor_id
+            WHERE e.booking_id=h.booking_id AND e.command IN ('REPORT_INCIDENT','FAILED_PICKUP','CANCEL','ABORT','CONFIRM_HANDOVER')
+            ORDER BY (b.status='ABORTED' AND e.command='REPORT_INCIDENT') DESC,e.sequence DESC LIMIT 1) AS event
+        FROM patient_transfer.resource_holds h LEFT JOIN patient_transfer.bookings b ON b.id=h.booking_id
+        WHERE h.ends_at IS NULL GROUP BY h.booking_id,b.reference,b.status ORDER BY min(h.starts_at)`)
+      result.holds=holds
+    }
     if(user.role==='admin') {
       result.locations=locations.filter(location=>['depot','hospital'].includes(location.kind))
       const {rows:links}=await client.query(`SELECT id,user_id,active,

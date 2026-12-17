@@ -11,7 +11,7 @@ export async function requireHandoverTurnaround(client, now, { bookingId = null,
       AND (h.booking_id=$1 OR h.vehicle_id=$2 OR h.driver_id=$3)
       AND greatest(coalesce(r.ready_at,s.ready_at),s.handover_at+$5::integer*interval '1 minute')>$4::timestamptz
     LIMIT 1`, [bookingId,vehicleId,driverId,now,HOSPITAL_TURNAROUND_MINUTES])
-  check(!rowCount,409,'Turnaround not complete')
+  check(!rowCount,409,'Turnaround not complete',{code:'TURNAROUND_PENDING'})
 }
 
 export async function requireChainedOrigin(client, row, now) {

@@ -857,6 +857,15 @@ export async function handleDemoApiRequest<T>(
       drivers: db.drivers.map(d => ({ ...d, used: demoResourceUsed(db, 'drivers', d.id), busy: demoResourceUse(db, 'drivers', d.id, true) })),
       locations,
       depotLocationId: db.settings.id,
+      // Mirrors the server's dispatcher hold list (FR-019/FR-020).
+      holds: mergeWithOverlayBookings(db).filter(b => b.resourceHold).map(b => {
+        const raw = b as typeof b & { incidentReason?: string | null; incidentReportedAt?: string | null }
+        const vehicleIds = b.vehicleId && db.vehicles.find(v => v.id === b.vehicleId)?.held ? [b.vehicleId] : []
+        const driverIds = b.driverId && db.drivers.find(d => d.id === b.driverId)?.held ? [b.driverId] : []
+        const at = raw.incidentReportedAt ?? new Date().toISOString()
+        return { bookingId: b.id, reference: b.reference, status: b.status, since: at, vehicleIds, driverIds,
+          event: raw.incidentReason ? { command: b.status === 'CANCELLED' ? 'FAILED_PICKUP' : 'REPORT_INCIDENT', reason: raw.incidentReason, role: 'driver', name: db.drivers.find(d => d.id === b.driverId)?.name ?? '', at } : null }
+      }).filter(hold => hold.vehicleIds.length || hold.driverIds.length),
       configurationRevision: db.configurationRevision,
       closures: db.closures.filter(c => c.active).map(c => ({ date: c.date, reason: c.reason })),
       settings: {
@@ -1281,15 +1290,12 @@ export async function handleDemoApiRequest<T>(
     } as T
   }
 
-  if (pathname.startsWith('/resources/') && pathname.endsWith('/readiness') && isPost) {
-    const parts = pathname.split('/')
-    const kind = parts[2]
-    const id = decodeURIComponent(parts[3] || '')
+  const releaseResource = (kind: string, id: string, locationId?: unknown) => {
     const list = kind === 'vehicles' ? db.vehicles : db.drivers
     const res = list.find(item => item.id === id)
     if (res) {
       res.held = false
-      if (typeof body?.locationId === 'string') res.locationId = body.locationId
+      if (typeof locationId === 'string') res.locationId = locationId
       res.revision += 1
       for (const b of db.bookings) {
         if (!b.resourceHold) continue
@@ -1302,8 +1308,17 @@ export async function handleDemoApiRequest<T>(
           b.revision += 1
         }
       }
-      saveDb(db)
     }
+  }
+  if (pathname === '/resources/ready' && isPost) {
+    for (const item of (body?.resources as { kind: string; id: string }[] | undefined) ?? []) releaseResource(item.kind, item.id, db.settings.id)
+    saveDb(db)
+    return { confirmed: [] } as T
+  }
+  if (pathname.startsWith('/resources/') && pathname.endsWith('/readiness') && isPost) {
+    const parts = pathname.split('/')
+    releaseResource(parts[2], decodeURIComponent(parts[3] || ''), body?.locationId)
+    saveDb(db)
     return { ok: true } as T
   }
 

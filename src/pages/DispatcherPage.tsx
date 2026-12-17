@@ -11,7 +11,9 @@ import { ApiDispatchAssignment } from '../components/ApiDispatchAssignment'
 import {CapacityEvidence} from '../components/CapacityEvidence'
 import { MonthlyReportExport } from '../components/MonthlyReportExport'
 import {DailyManifestExport} from '../components/DailyManifestExport'
-import { DispatcherOperations, ResourceReadiness } from '../components/DispatcherOperations'
+import { DispatcherOperations } from '../components/DispatcherOperations'
+import { HeldTrips, ResourceReadyDialog } from '../components/ResourceReady'
+import type { ResourceHold } from '../services/dispatcherApi'
 import { bookingCommand, dispatcherError, statusLabels, useDispatcherData } from '../services/dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
@@ -180,6 +182,7 @@ export function DispatcherPage() {
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
   const [notice, setNotice] = useState<{ message: string; assignmentId?: string } | null>(null)
+  const [readyHold, setReadyHold] = useState<ResourceHold | null>(null)
   const [error, setError] = useState('')
   const [quickApprovalError, setQuickApprovalError] = useState<{ bookingId: string; message: string } | null>(null)
   const [undoableApproval, setUndoableApproval] = useState<{ booking: Booking; endsAt: number } | null>(null)
@@ -509,6 +512,7 @@ export function DispatcherPage() {
       id: v.id,
       label: v.label || v.id,
       needsIncidentResolution: !!incidentTrip,
+      incidentTripId: incidentTrip?.id,
       capabilities,
       driverName: driverLabelFor(referenceTrip?.driverId) || 'ยังไม่ระบุคนขับ',
       statusKind,
@@ -613,7 +617,13 @@ export function DispatcherPage() {
                     <button
                       type="button"
                       className="dispatch-fleet-action-btn is-incident"
-                      onClick={() => navigate(`/dispatcher/tracking?focus=readiness&resource=${encodeURIComponent(`vehicles/${unit.id}`)}`)}
+                      onClick={() => {
+                        // An incident on a running trip is resolved in that trip; a held vehicle is released in one pop-up.
+                        const hold = remote.data?.catalog.holds?.find(item => item.vehicleIds.includes(unit.id))
+                        if (unit.needsIncidentResolution && unit.incidentTripId) navigate(`/dispatcher/tracking?booking=${encodeURIComponent(unit.incidentTripId)}&dialog=tracking`)
+                        else if (hold) setReadyHold(hold)
+                        else navigate('/dispatcher/tracking')
+                      }}
                     >
                       {unit.needsIncidentResolution ? 'คลี่คลายเหตุ / ยืนยันความพร้อม →' : 'ยืนยันความพร้อม →'}
                     </button>
@@ -859,7 +869,7 @@ export function DispatcherPage() {
           )}
         </div>
       )}
-      {screen === 'tracking' && <>{remote.data && <ResourceReadiness key={remote.data.rows.map(row => row.revision).join(':') + remote.data.catalog.vehicles.filter(v => v.held).length + ':' + remote.data.catalog.drivers.filter(d => d.held).length} catalog={remote.data.catalog} onSaved={() => { remote.reload(); setNotice({ message: 'ยืนยันความพร้อมทรัพยากรแล้ว' }) }} />}
+      {screen === 'tracking' && <>{remote.data && <HeldTrips catalog={remote.data.catalog} onOpen={setReadyHold} />}
         <section className="dispatch-tracking-metrics" aria-label="ภาพรวมการรับส่ง">
           {([
             { key: 'today', label: 'งานวันนี้', value: todaysJobs.length, hint: dispatchDate(new Date(now).toISOString()), tone: 'neutral', pressed: !date && !filter && effectiveTrackingScope === 'today', disabled: false, apply: () => { setTrackingScope('today'); setFilter('') } },
@@ -932,6 +942,7 @@ export function DispatcherPage() {
         </section>
       </>}
     </main>
+    {readyHold && remote.data && <ResourceReadyDialog hold={readyHold} catalog={remote.data.catalog} onClose={() => setReadyHold(null)} onSaved={() => { setReadyHold(null); remote.reload(); setNotice({ message: 'ยืนยันพร้อมรับงานแล้ว' }) }} />}
     {dialog && !modalBooking && <DispatchModal title="ไม่พบคำขอนี้" onClose={closeModal}><p>รายการนี้ไม่มีอยู่แล้ว กรุณาตรวจสอบรายการล่าสุด</p><DispatchButton secondary onClick={closeModal}>กลับไปตรวจสอบ</DispatchButton></DispatchModal>}
     {bookingDialogOpen && !modalIsTrip && modalBooking && <DispatchModal
       title="รายละเอียดงาน" kind="dispatch-details-modal dispatch-booking-review" onClose={closeModal}
@@ -1040,7 +1051,7 @@ export function DispatcherPage() {
         <ScheduleSummary booking={modalBooking} schedule={modalBooking.schedule} showAppointment={false} />
       </section>}
       {pickupAndContactSections(modalBooking)}
-      {remote.data && <DispatcherOperations key={`${modalBooking.id}:${modalBooking.revision}`} booking={remote.data.rows.find(row => row.id === modalBooking.id)!} catalog={remote.data.catalog} bookings={remote.data.rows} onBusyChange={value => { submitting.current = value; setBusy(value) }} onSaved={() => { submitting.current = false; setBusy(false); closeModal(); remote.reload(); setNotice({ message: 'บันทึกการดำเนินการแล้ว' }) }} />}
+      {remote.data && <DispatcherOperations onReady={hold => { closeModal(); setReadyHold(hold) }} key={`${modalBooking.id}:${modalBooking.revision}`} booking={remote.data.rows.find(row => row.id === modalBooking.id)!} catalog={remote.data.catalog} bookings={remote.data.rows} onBusyChange={value => { submitting.current = value; setBusy(value) }} onSaved={() => { submitting.current = false; setBusy(false); closeModal(); remote.reload(); setNotice({ message: 'บันทึกการดำเนินการแล้ว' }) }} />}
     </DispatchModal>}
   </div>
 }

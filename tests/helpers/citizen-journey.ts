@@ -128,27 +128,25 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
     control.now = schedule.ready_at.toISOString()
     // Intake and execution are days apart; the original staff session has expired.
     dispatch = await staff('dispatcher', 'dispatcher/tracking')
-    for (const resource of [`vehicles/${ids.vehicle}`, `drivers/${ids.driver}`]) {
-      await dispatch.getByText('ยืนยันตำแหน่งและความพร้อมรถหรือคนขับ', { exact: true }).click()
-      await dispatch.getByLabel('ทรัพยากรที่ตรวจสอบ').selectOption(resource)
-      await dispatch.getByLabel('ตำแหน่งปัจจุบันที่ยืนยันแล้ว').selectOption(outcome === 'handover' ? '20000000-0000-4000-8000-000000000002' : ids.depot)
-      await dispatch.getByLabel('เหตุผลและผลตรวจสอบ', { exact: true }).fill('ตรวจตำแหน่งและความพร้อมจริงแล้ว')
-      await dispatch.getByRole('checkbox', { name: 'ยืนยันตำแหน่งจริงและความพร้อมของทรัพยากรนี้แล้ว', exact: true }).check()
-      const response = dispatch.waitForResponse(r => r.url().includes('/readiness') && r.request().method() === 'POST')
-      const refreshed = dispatch.waitForResponse(r => r.url().endsWith('/catalog'))
-      await dispatch.getByRole('button', { name: 'ยืนยันความพร้อมทรัพยากรนี้', exact: true }).click()
-      expect((await response).status()).toBe(200)
-      await refreshed
-      await expect(dispatch.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
-      if (resource.startsWith('vehicles')) expect((await state()).resource_hold).toBe(true)
-      if (outcome === 'aborted') {
-        expect((await state()).incident_open).toBe(resource.startsWith('vehicles'))
-        const incident = (await pool.query('SELECT * FROM patient_transfer.trip_incidents WHERE booking_id=$1', [bookingId])).rows
-        expect(incident).toHaveLength(1)
-        expect(incident[0].reason).toBe('รถขัดข้องหลังรับผู้ป่วย ต้องจัดการรับช่วงต่อ')
-        expect(!!incident[0].resolved_at).toBe(resource.startsWith('drivers'))
-      }
+    // FR-019/FR-020: one press on the held trip releases the vehicle and the driver at the depot.
+    const held = dispatch.getByRole('region', { name: 'รอยืนยันความพร้อม' })
+    if (outcome === 'aborted') await expect(held).toContainText('รถขัดข้องหลังรับผู้ป่วย ต้องจัดการรับช่วงต่อ')
+    await held.getByRole('button', { name: 'ยืนยันพร้อมรับงาน', exact: true }).click()
+    const response = dispatch.waitForResponse(r => r.url().endsWith('/resources/ready') && r.request().method() === 'POST')
+    const refreshed = dispatch.waitForResponse(r => r.url().endsWith('/catalog'))
+    await dispatch.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' }).getByRole('button', { name: 'ยืนยันพร้อมรับงาน', exact: true }).click()
+    expect((await response).status()).toBe(200)
+    await refreshed
+    await expect(dispatch.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
+    if (outcome === 'aborted') {
+      expect((await state()).incident_open).toBe(false)
+      const incident = (await pool.query('SELECT * FROM patient_transfer.trip_incidents WHERE booking_id=$1', [bookingId])).rows
+      expect(incident).toHaveLength(1)
+      expect(incident[0].reason).toBe('รถขัดข้องหลังรับผู้ป่วย ต้องจัดการรับช่วงต่อ')
+      expect(incident[0].resolution).toBe('ยืนยันความพร้อม')
     }
+    const positions = (await pool.query('SELECT location_id,reason FROM patient_transfer.resource_position_updates WHERE (vehicle_id=$1 OR driver_id=$2) AND confirmed_at=$3::timestamptz', [ids.vehicle, ids.driver, control.now])).rows
+    expect(positions).toEqual([{ location_id: ids.depot, reason: 'ยืนยันความพร้อม' }, { location_id: ids.depot, reason: 'ยืนยันความพร้อม' }])
     expect((await state()).resource_hold).toBe(false)
     const commands = (await pool.query('SELECT command FROM patient_transfer.trip_events WHERE booking_id=$1 ORDER BY sequence', [bookingId])).rows.map(row => row.command)
     expect(commands).toEqual(outcome === 'handover'

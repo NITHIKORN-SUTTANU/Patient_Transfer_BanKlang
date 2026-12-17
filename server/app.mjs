@@ -4,7 +4,7 @@ import { newToken, tokenHash, verifyPassword } from './auth.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { authorizeBooking, bookingRow, createBooking, previewConfiguration, schedulingAction, transaction } from './repository.mjs'
 import { applyCommand } from './commands.mjs'
-import { requireHandoverTurnaround } from './readiness.mjs'
+import { confirmOneReady, confirmReady } from './resource-ready.mjs'
 import { osrmRouting } from './routing.mjs'
 import { lineIdentityVerifier, linePushSender } from './line.mjs'
 import { deliverNotifications } from './notifications.mjs'
@@ -220,43 +220,9 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(daysOff) return saveDaysOff(client,user,body,now,{kind:daysOff[1],resourceId:daysOff[2],remove:!!daysOff[3]})
           const windowMatch=path.match(/^\/api\/admin\/availability\/([^/]+)(\/retire)?$/)
           if(windowMatch) return saveWindow(client,user,body,now,{id:windowMatch[1],retire:!!windowMatch[2]})
+          if(path==='/api/resources/ready') return confirmReady(client,user,body,now)
           const resourceMatch=path.match(/^\/api\/resources\/(vehicles|drivers)\/([^/]+)\/readiness$/)
-          if(resourceMatch) {
-            check(user.role==='dispatcher',403,'Dispatcher authority required')
-            fields(body,['locationId','reason'],['locationId','reason'])
-            const key=resourceMatch[1]==='vehicles'?'vehicle_id':'driver_id'
-            const id=uuid(resourceMatch[2]);uuid(body.locationId);text(body.reason,'readiness reason')
-            const {rows:[resource]}=await client.query(`SELECT id FROM patient_transfer.${resourceMatch[1]} WHERE id=$1 FOR UPDATE`,[id])
-            check(resource,404,'Resource not found')
-            const {rows:busy}=await client.query(`SELECT 1 FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id
-              WHERE s.${key}=$1 AND s.committed AND s.released_at IS NULL AND b.started_at IS NOT NULL
-              AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED') LIMIT 1`,[id])
-            check(!busy.length,409,'Resource still executing an active trip')
-            await requireHandoverTurnaround(client,now,{[key==='vehicle_id'?'vehicleId':'driverId']:id})
-            const {rows:equal}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds WHERE ${key}=$1 AND ends_at IS NULL AND starts_at >= $2 LIMIT 1`,[id,now])
-            check(!equal.length,409,'Readiness must follow hold event')
-            // Serialize finalization across independently confirmed resources.
-            // Active trips and their incidents must never be closed by resource readiness.
-            const {rows:ended}=await client.query(`SELECT b.id FROM patient_transfer.bookings b
-              WHERE b.status IN ('COMPLETED','CANCELLED','REJECTED','ABORTED') AND EXISTS(
-                SELECT 1 FROM patient_transfer.resource_holds h WHERE h.booking_id=b.id AND h.${key}=$1 AND h.ends_at IS NULL)
-              ORDER BY b.id FOR UPDATE OF b`,[id])
-            await client.query(`UPDATE patient_transfer.resource_holds SET ends_at=$2 WHERE ${key}=$1 AND ends_at IS NULL`,[id,now])
-            for(const booking of ended) {
-              const {rowCount:finalized}=await client.query(`UPDATE patient_transfer.bookings b SET incident_open=false,revision=revision+1
-                WHERE b.id=$1 AND b.incident_open AND NOT EXISTS(
-                  SELECT 1 FROM patient_transfer.resource_holds h WHERE h.booking_id=b.id AND h.ends_at IS NULL)`,[booking.id])
-              if(finalized) {
-                await client.query(`UPDATE patient_transfer.trip_incidents SET resolved_by=$2,resolved_at=$3,resolution=$4
-                  WHERE booking_id=$1 AND resolved_at IS NULL`,[booking.id,user.id,now,body.reason])
-                await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at)
-                  VALUES($1,'CONFIRM_TERMINAL_READY','booking',$2,$3,$4)`,[user.id,booking.id,body.reason,now])
-              }
-            }
-            await client.query(`INSERT INTO patient_transfer.resource_position_updates(${key},location_id,confirmed_by,confirmed_at,reason) VALUES($1,$2,$3,$4,$5)`,[id,body.locationId,user.id,now,body.reason])
-            await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at) VALUES($1,'CONFIRM_RESOURCE_READY',$2,$3,$4,$5)`,[user.id,resourceMatch[1],id,body.reason,now])
-            return {id,ready:true,locationId:body.locationId}
-          }
+          if(resourceMatch) return confirmOneReady(client,user,resourceMatch[1],resourceMatch[2],body,now)
           const match=path.match(/^\/api\/bookings\/([^/]+)\/(commands|schedule|assignment|modification|configuration-preview|destination-preview|destination)$/)
           check(match,404,'Endpoint not found')
           const row=await bookingRow(client,uuid(match[1]),true)
