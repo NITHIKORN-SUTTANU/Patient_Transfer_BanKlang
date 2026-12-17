@@ -3,8 +3,7 @@ import type { Catalog, ResourceHold } from '../services/dispatcherApi'
 import { readyError, statusLabels } from '../services/dispatcherApi'
 import { staffRequest } from '../services/staffSession'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
-import { BookingModal } from './BookingUI'
-import { DispatchButton } from './DispatcherUI'
+import { DispatchButton, DispatchModal } from './DispatcherUI'
 
 // FR-019/FR-020 (revised 17 December 2026): one press confirms that the held vehicle and driver
 // of a trip are back at the depot and ready. No position or typed reason; the message written when
@@ -43,14 +42,30 @@ export function ResourceReadyDialog({ hold, catalog, onClose, onSaved }: { hold:
     } catch (failure) { setError(readyError(failure)) }
     finally { pending.current = false; setBusy(false) }
   }
-  return <BookingModal title="ยืนยันพร้อมรับงาน" className="dispatch-ready-modal" onClose={() => { if (!pending.current) onClose() }}
-    footer={<><DispatchButton secondary disabled={busy} onClick={onClose}>ยกเลิก</DispatchButton><DispatchButton disabled={busy} onClick={() => void confirm()}>{busy ? 'กำลังบันทึก…' : 'ยืนยันพร้อมรับงาน'}</DispatchButton></>}>
-    <p className="dispatch-ready-question"><strong>{names.join(' และ ')}</strong> พร้อมรับงานต่อ?</p>
-    {hold.reference && <p className="dispatch-muted">งาน {hold.reference}{hold.status ? ` · ${statusLabels[hold.status] ?? hold.status}` : ''}</p>}
-    <HoldEvent hold={hold} />
-    <p className="dispatch-muted">ยืนยันเมื่อรถและคนขับกลับถึงศูนย์รถแล้ว ระบบจะวางแผนงานถัดไปโดยเริ่มจากศูนย์รถ</p>
+  const vehicles = hold.vehicleIds.map(id => catalog.vehicles.find(v => v.id === id)).filter(Boolean).map(v => `${v!.name} (${v!.plate})`)
+  const drivers = hold.driverIds.map(id => catalog.drivers.find(d => d.id === id)?.name).filter(Boolean)
+  const event = hold.event
+  return <DispatchModal title="ยืนยันพร้อมรับงาน" kind="dispatch-release-modal" onClose={() => { if (!pending.current) onClose() }}
+    footer={<div className="dispatch-dialog-actions">
+      <DispatchButton secondary disabled={busy} onClick={onClose}>ยกเลิก</DispatchButton>
+      <DispatchButton disabled={busy} onClick={() => void confirm()}>{busy ? 'กำลังบันทึก…' : 'ยืนยันพร้อมรับงาน'}</DispatchButton>
+    </div>}>
+    <div className="dispatch-ready-body">
+    <p className="dispatch-ready-question">{names.length > 1 ? 'รถและคนขับต่อไปนี้พร้อมรับงานต่อ?' : `${names[0]} พร้อมรับงานต่อ?`}</p>
+    <dl className="dispatch-ready-facts">
+      {vehicles.length > 0 && <div><dt>รถ</dt><dd>{vehicles.join(', ')}</dd></div>}
+      {drivers.length > 0 && <div><dt>คนขับ</dt><dd>{drivers.join(', ')}</dd></div>}
+      {hold.reference && <div><dt>งาน</dt><dd>{hold.reference}{hold.status ? <small>{statusLabels[hold.status] ?? hold.status}</small> : null}</dd></div>}
+    </dl>
+    {event && <div className={`dispatch-ready-event ${event.command === 'CONFIRM_HANDOVER' ? 'is-done' : ''}`}>
+      <strong>{eventLabels[event.command] ?? event.command}</strong>
+      {event.reason && <p>“{event.reason}”</p>}
+      <small>{roleLabels[event.role] ?? event.role} {event.name} · {dispatchDate(event.at)} {dispatchTime(event.at)} น.</small>
+    </div>}
+    <p className="dispatch-ready-note">ยืนยันเมื่อรถและคนขับกลับถึงศูนย์รถแล้ว ระบบจะวางแผนงานถัดไปโดยเริ่มจากศูนย์รถ</p>
     {error && <p role="alert" className="dispatch-alert">{error}</p>}
-  </BookingModal>
+    </div>
+  </DispatchModal>
 }
 
 // Tracking page: every trip that still holds a vehicle or driver, each with its own button.
