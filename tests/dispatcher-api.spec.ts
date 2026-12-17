@@ -225,6 +225,13 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   let conflict = false
   let routingDown = true
   let shiftConflict = true
+  // Refusals that used to show only the general message now name their reason.
+  const refusals: { error: string; details?: unknown[] }[] = [
+    { error: 'Origin or hospital unavailable' },
+    { error: 'Invalid operation', details: [{ code: 'HOLD', message: 'Resource readiness hold blocks assignment' }] },
+    { error: 'Invalid operation', details: [{ code: 'DATABASE_RULE', rule: 'schedules_some_rule' }] },
+    { error: 'A brand new rule' },
+  ]
   const mutations: string[] = []
   await mockDispatcherLogin(page)
   await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, villages: [{ id: 'village', name: 'หมู่บ้านทดสอบ' }], hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false }, { id: 'vehicle-2', name: 'รถสำรอง', plate: 'DEMO-ONLY-01', active: true, held: false }], drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false }], locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot' } }))
@@ -238,6 +245,7 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
     if (conflict) return route.fulfill({ status: 409, json: { error: 'Changed' } })
     if (endpoint === 'schedule' && routingDown) return route.fulfill({ status: 503, json: { error: 'Routing unavailable' } })
     if (endpoint === 'schedule' && shiftConflict) return route.fulfill({ status: 409, json: { error: 'Schedule unavailable', details: [{ code: 'SHIFT' }] } })
+    if (endpoint === 'schedule' && refusals.length) return route.fulfill({ status: 422, json: refusals.shift() })
     mutations.push(endpoint)
     if (endpoint === 'commands') { expect(body.command).toEqual({ type: 'APPROVE' }); row.status = 'APPROVED' }
     if (endpoint === 'schedule') { expect(body).not.toHaveProperty('originToPickup'); row.status = 'SCHEDULED'; row.proposedSchedule = { ...schedule, vehicleId: body.vehicleId, driverId: body.driverId } }
@@ -335,6 +343,12 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   await expect(page.getByRole('alert')).toContainText('เวลานัดอยู่นอกเวลาทำงานของคนขับ')
   expect(row.status).toBe('APPROVED')
   shiftConflict = false
+  for (const expected of ['โรงพยาบาลหรือศูนย์รถของงานนี้ถูกปิดหรือย้ายตำแหน่งแล้ว', 'รถหรือคนขับยังไม่ผ่านการยืนยันความพร้อม',
+    'ข้อมูลไม่ผ่านเงื่อนไขของระบบ (schedules_some_rule)', 'ข้อมูลไม่ผ่านเงื่อนไข (A brand new rule)']) {
+    await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText(expected)
+  }
+  expect(row.status).toBe('APPROVED')
   await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
   await expect(page.getByText('ยืนยันตารางแล้ว ยังไม่จองรถหรือคนขับจนกว่าจะยืนยันการมอบหมาย')).toBeVisible()
   await expect(page.getByText('รอคำนวณเวลาเดินทาง', { exact: true })).toHaveCount(0)

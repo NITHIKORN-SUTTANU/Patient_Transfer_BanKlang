@@ -70,6 +70,13 @@ function publicBooking(row,user) {
   return result
 }
 
+const DATABASE_GUARDS=[
+  ['Trip outside resource availability','SHIFT'],['Trip outside active resource availability','SHIFT'],
+  ['Resource readiness hold blocks assignment','HOLD'],['Service closed on trip date','CLOSED'],
+  ['Resources inactive or missing required capability','RESOURCE'],['Schedule snapshot does not match booking','STALE'],
+  ['Appointment outside service hours','HOURS'],['Invalid chained resource departure','CHAIN'],
+  ['Continuation requires hospital turnaround','CHAIN'],['Released occupancy requires recorded hospital handover','CONFLICT'],
+]
 export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRouting(process.env.OSRM_URL),noticeVersion=process.env.PRIVACY_NOTICE_VERSION??'development-v1',allowedOrigin=process.env.FRONTEND_ORIGIN,onError=()=>{},
   verifyLine=lineIdentityVerifier(process.env.LINE_LOGIN_CHANNEL_ID),liffId=process.env.LINE_LIFF_ID??'',noticeText=process.env.PRIVACY_NOTICE_TEXT??'',contactPhone=process.env.MUNICIPAL_CONTACT_PHONE??'',municipality=municipalityProfile()}={}) {
   const attempts=new Map()
@@ -283,6 +290,13 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         throw new ApiError(404,'Endpoint not found')
       } finally {client.release()}
     } catch(error) {
+      // A database guard that refuses a change names its rule, so the screen can say which one
+      // (fixed texts from our migrations; no patient data).
+      if(error.code==='23514'&&!(error instanceof ApiError)) {
+        const guard=DATABASE_GUARDS.find(([text])=>error.message===text)
+        const rule=guard?null:error.constraint??error.message
+        send(422,{error:'Invalid operation',details:[guard?{code:guard[1],message:error.message}:{code:'DATABASE_RULE',rule}]});return
+      }
       const conflict=['23505','23P01','40001','40P01','55P03'].includes(error.code)
       const invalid=error.code?.startsWith('22')||['23514','23503','23502'].includes(error.code)
       const domain=error instanceof Error&&!(error instanceof ApiError)&&!error.code&&['required','permitted','changed','confirmation','preceding','rollback','identifier','already','before','forbidden','pickup','authority','resources'].some(word=>error.message.toLowerCase().includes(word))

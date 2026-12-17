@@ -6,6 +6,8 @@ export class ApiError extends Error {
     public readonly serverMessage?: string,
     public readonly alternativeTimes?: string[],
     public readonly details?: unknown,
+    /** The server's short English reason (`error` field), for staff diagnostics only. */
+    public readonly reason?: string,
   ) {
     super(`API request failed (${status})`)
   }

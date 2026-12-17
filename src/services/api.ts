@@ -20,6 +20,7 @@ async function request(path: string, options: { token?: string; body?: unknown; 
       typeof failure?.message === 'string' ? failure.message : undefined,
       Array.isArray(failure?.details?.alternativeTimes) ? failure.details.alternativeTimes : undefined,
       failure?.details,
+      typeof failure?.error === 'string' ? failure.error : undefined,
     )
   }
   return response

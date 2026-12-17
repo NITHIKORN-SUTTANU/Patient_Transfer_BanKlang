@@ -52,6 +52,15 @@ export function readyError(error: unknown) {
   if (code === 'RESOURCE_NOT_HELD') return 'รายการนี้ได้รับการยืนยันความพร้อมไปแล้ว'
   return dispatcherError(error)
 }
+// Thai wording for the server refusals a dispatcher can meet when scheduling or assigning.
+const reasonText = new Map([
+  ['Origin or hospital unavailable', 'โรงพยาบาลหรือศูนย์รถของงานนี้ถูกปิดหรือย้ายตำแหน่งแล้ว กรุณาตรวจสอบการเปลี่ยนแปลงในการตั้งค่าระบบ'],
+  ['Origin is not the booking depot snapshot', 'ศูนย์รถเปลี่ยนตำแหน่งหลังจากรับคำขอนี้ กรุณาตรวจสอบและยอมรับการเปลี่ยนแปลงการตั้งค่าก่อนจัดตาราง'],
+  ['Verify pickup coordinates before routing', 'งานนี้ยังไม่มีพิกัดจุดรับที่ตรวจสอบแล้ว จึงคำนวณเส้นทางไม่ได้'],
+  ['Chained origin must be a hospital', 'ต้นทางต่องานต้องเป็นโรงพยาบาลของงานก่อนหน้า'],
+  ['Current verified handoff required', 'ต้องยืนยันจุดรับช่วงต่อภายใน 5 นาทีล่าสุด'],
+  ['Changed destination or pickup is outside service scope', 'จุดรับหรือโรงพยาบาลที่เปลี่ยนอยู่นอกเขตบริการ'],
+])
 export function dispatcherError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 409) return 'ข้อมูลหรือความพร้อมเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุดและตรวจสอบอีกครั้ง'
@@ -59,7 +68,14 @@ export function dispatcherError(error: unknown) {
     if (error.status === 401) return 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง'
     if (error.status === 403) return 'ไม่มีสิทธิ์ดำเนินการนี้'
     if (error.status === 404) return 'ไม่พบรายการนี้ กรุณาตรวจสอบรายการล่าสุด'
-    if (error.status === 422 || error.status === 400) return 'ข้อมูลไม่ผ่านเงื่อนไข กรุณาตรวจสอบข้อมูลและความพร้อมของทรัพยากร'
+    if (error.status === 422 || error.status === 400) {
+      const known = error.reason ? reasonText.get(error.reason) : undefined
+      if (known) return known
+      // Name the server's rule so the dispatcher can act on it or report it, instead of a general message.
+      return error.reason && error.reason !== 'Invalid operation'
+        ? `ข้อมูลไม่ผ่านเงื่อนไข (${error.reason}) กรุณาตรวจสอบข้อมูล หรือแจ้งผู้ดูแลระบบพร้อมข้อความนี้`
+        : 'ข้อมูลไม่ผ่านเงื่อนไข กรุณาตรวจสอบข้อมูลและความพร้อมของทรัพยากร'
+    }
   }
   return 'เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่และตรวจสอบสถานะล่าสุดก่อนทำรายการซ้ำ'
 }
@@ -78,7 +94,7 @@ const scheduleIssueText = new Map([
 ])
 
 export function dispatcherScheduleError(error: unknown) {
-  if (!(error instanceof ApiError) || error.status !== 409 || !Array.isArray(error.details)) return dispatcherError(error)
+  if (!(error instanceof ApiError) || ![409, 422].includes(error.status) || !Array.isArray(error.details)) return dispatcherError(error)
   const messages = new Set<string>()
   for (const issue of error.details) {
     const message = issue?.code === 'HOURS' && issue.message === 'Cannot confirm a departure in the past'
@@ -86,7 +102,10 @@ export function dispatcherScheduleError(error: unknown) {
       : scheduleIssueText.get(issue?.code)?.replace('{hours}', `${getServiceHours().opensAt}–${getServiceHours().closesAt}`)
     if (message) messages.add(message)
   }
-  return messages.size ? [...messages].join(' · ') : dispatcherError(error)
+  if (messages.size) return [...messages].join(' · ')
+  // A database rule without its own wording: name it so the dispatcher can report it.
+  const rule = error.details.find(issue => issue?.code === 'DATABASE_RULE' && typeof issue.rule === 'string')?.rule
+  return rule ? `ข้อมูลไม่ผ่านเงื่อนไขของระบบ (${rule}) กรุณาแจ้งผู้ดูแลระบบพร้อมข้อความนี้` : dispatcherError(error)
 }
 
 export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {

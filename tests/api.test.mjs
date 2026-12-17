@@ -868,6 +868,35 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       now=stamp('12','06:00')
       await setHours('06:00','16:00')
     })
+    await t.test('a database guard that refuses a schedule names its rule (no general message)',async()=>{
+      const day='29'
+      const {rows:[{depot}]}=await pool.query('SELECT depot_location_id AS depot FROM patient_transfer.service_settings')
+      now=stamp('27','10:00')
+      for(const [kind,id] of [['vehicles',ids.vehicle],['drivers',ids.roster]]) await request(`/resources/${kind}/${id}/readiness`,'officer',{locationId:depot,reason:'Synthetic readiness at the current depot'})
+      let booking=await intake(day)
+      booking=await command(booking,'APPROVE')
+      const body=()=>({...scheduleBody(booking),originLocationId:depot})
+      const refuse=async(sql)=>{
+        await pool.query(`CREATE FUNCTION patient_transfer.test_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${sql} END $$`)
+        await pool.query('CREATE TRIGGER test_refuse BEFORE INSERT OR UPDATE ON patient_transfer.schedules FOR EACH ROW EXECUTE FUNCTION patient_transfer.test_refuse()')
+      }
+      const drop=()=>pool.query('DROP TRIGGER IF EXISTS test_refuse ON patient_transfer.schedules; DROP FUNCTION IF EXISTS patient_transfer.test_refuse()')
+      try {
+        await refuse(`RAISE EXCEPTION 'Trip outside resource availability' USING ERRCODE='23514';`)
+        let response=await request(`/bookings/${booking.id}/schedule`,'officer',body(),422)
+        assert.deepEqual(response.details,[{code:'SHIFT',message:'Trip outside resource availability'}],JSON.stringify(response))
+        await drop()
+        await refuse(`RAISE EXCEPTION 'Some other rule' USING ERRCODE='23514', CONSTRAINT='schedules_test_rule';`)
+        response=await request(`/bookings/${booking.id}/schedule`,'officer',body(),422)
+        assert.deepEqual(response.details,[{code:'DATABASE_RULE',rule:'schedules_test_rule'}])
+        assert.equal(JSON.stringify(response).includes('Synthetic'),false,'no patient data in the reply')
+      } finally { await drop() }
+      // Plain server checks name their reason too (here an old depot sent as the origin).
+      const old=await request(`/bookings/${booking.id}/schedule`,'officer',{...body(),originLocationId:ids.depot},422)
+      assert.equal(old.error,'Origin is not the booking depot snapshot')
+      const scheduled=await request(`/bookings/${booking.id}/schedule`,'officer',body())
+      assert.equal(scheduled.status,'SCHEDULED')
+    })
     await t.test('Section 3.1: administrators list trips with reference, village, hospital, resources and status, never patient details',async()=>{
       now=stamp('12','06:00')
       for(const role of ['officer','office','citizen']) await request('/admin/trips?month=2030-01',role,undefined,403)
