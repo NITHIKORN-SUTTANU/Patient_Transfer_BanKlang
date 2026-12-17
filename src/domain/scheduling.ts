@@ -215,10 +215,10 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
           }
           if (record.completed) continue
           if (kind === 'vehicles' && !resource.capabilities.includes(input.request.mobility)) add('CAPABILITY', schedule.tripId, 'Required assistance capability unavailable', id)
-          // An already onboard continuation may overrun its planned interval;
-          // retain the original window proof and independently check all later work.
-          const plannedEnd = time(record.plannedReadyAt)
-          if (kind === 'drivers' && !windows.some(window => window.start <= start && window.end >= plannedEnd)) add('SHIFT', schedule.tripId, 'Full trip must fit the driver’s working window', id)
+          // FR-055: like the service hours, the driver's working hours bound the appointment time;
+          // the trip may leave before and return after them (a day off leaves no window that day).
+          const appointment = time(input.request.appointmentAt)
+          if (kind === 'drivers' && !windows.some(window => window.start <= appointment && window.end >= appointment)) add('SHIFT', schedule.tripId, 'Appointment must fall within the driver’s working hours', id)
           if (holds.some((hold, index) => resource.holds[index].tripId !== schedule.tripId && overlap(start, end, hold.start, hold.end))) add('HOLD', schedule.tripId, 'Resource has an operational hold', id)
           if (record.legacy && schedule.origin.kind !== 'handoff') continue
           const previous = timeline[index - 1]?.schedule

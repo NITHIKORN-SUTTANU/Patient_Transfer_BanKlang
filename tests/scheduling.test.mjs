@@ -167,7 +167,14 @@ test('capabilities, shifts, inactive resources and readiness holds are enforced'
   const ctx = context()
   const request = input(); request.request.mobility = 'stretcher'
   assert.ok(codes(confirmReservation(ctx, request, now)).includes('CAPABILITY'))
+  // FR-055: hours bound the appointment. 08:00-16:00 accepts a 09:00 appointment although the trip leaves before 08:00.
   ctx.drivers[0].windows = [{ from: stamp('08:00'), until: stamp('16:00') }]
+  const early = confirmReservation(ctx, input(), now)
+  assert.ok(!(early.issues ?? []).some(issue => issue.code === 'SHIFT'))
+  assert.ok(Date.parse(calculateSchedule(input(), calendar).departureAt) < Date.parse(stamp('08:00')))
+  ctx.drivers[0].windows = [{ from: stamp('09:00'), until: stamp('16:00') }]
+  assert.ok(!(confirmReservation(ctx, input(), now).issues ?? []).some(issue => issue.code === 'SHIFT'), 'appointment exactly at the start')
+  ctx.drivers[0].windows = [{ from: stamp('09:30'), until: stamp('16:00') }]
   assert.ok(codes(confirmReservation(ctx, input(), now)).includes('SHIFT'))
   ctx.drivers[0] = resource('driver')
   ctx.vehicles[0].holds = [{ from: stamp('06:00'), reason: 'Readiness unconfirmed' }]

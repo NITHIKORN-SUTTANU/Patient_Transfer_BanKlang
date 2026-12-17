@@ -1490,6 +1490,16 @@ export async function handleDemoApiRequest<T>(
       availableAt: new Date().toISOString(),
     }
     list.push(created)
+    if (kind === 'drivers') {
+      // FR-055: every driver works the service hours.
+      created.dailyStartTime = db.settings.opensAt; created.dailyEndTime = db.settings.closesAt
+      const now = Date.now(), today = new Date(now + 7 * 3600000).toISOString().slice(0, 10)
+      for (let index = 0; index < 60; index++) {
+        const day = new Date(Date.parse(today) + index * 86400000).toISOString().slice(0, 10)
+        const startsAt = `${day}T${db.settings.opensAt}:00+07:00`, endsAt = `${day}T${db.settings.closesAt}:00+07:00`
+        if (Date.parse(endsAt) > now) db.windows.push({ id: `win-demo-${db.seq++}`, vehicleId: null, driverId: created.id, startsAt, endsAt, revision: 1, dailyOn: day })
+      }
+    }
     recordAudit(db, { action: 'CREATE_RESOURCE', entityType: kind, entityId: created.id, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), after: created })
     saveDb(db)
     return { [kind === 'vehicles' ? 'vehicle' : 'driver']: created } as T

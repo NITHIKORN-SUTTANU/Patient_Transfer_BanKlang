@@ -41,7 +41,7 @@ export async function saveResource(client,user,kind,body,now,id) {
   const previous=id?await resourceRow(client,kind,id,true):null
   // FR-020: every vehicle and driver starts each day at the depot; the scheduler reads the current
   // depot from the service settings, so the stored base is only filled in here (and kept on edit).
-  let locationId,availableAt
+  let locationId,availableAt,hours
   if(previous) {
     check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(previous.revision),409,'Resource changed; reload revision')
     const identityChanged=kind==='vehicles'?plate!==previous.plate:body.userId!==previous.user_id
@@ -58,9 +58,9 @@ export async function saveResource(client,user,kind,body,now,id) {
     }
     locationId=previous.location_id;availableAt=previous.available_at
   } else {
-    const {rows:[settings]}=await client.query('SELECT depot_location_id FROM patient_transfer.service_settings')
+    const {rows:[settings]}=await client.query('SELECT depot_location_id,opens_at,closes_at FROM patient_transfer.service_settings')
     check(settings?.depot_location_id,422,'Set up the depot before adding vehicles or drivers',{code:'DEPOT_REQUIRED'})
-    locationId=settings.depot_location_id;availableAt=now
+    locationId=settings.depot_location_id;availableAt=now;hours=settings
   }
   let saved
   if(kind==='vehicles') {
@@ -81,7 +81,9 @@ export async function saveResource(client,user,kind,body,now,id) {
     check(/^0[0-9]{8,9}$/.test(phone),400,'Invalid driver contact phone')
     const values=[userId,phone,body.active]
     const result=id?await client.query('UPDATE patient_transfer.drivers SET user_id=$1,phone=$2,active=$3,location_id=$5,available_at=$6 WHERE id=$4 RETURNING id',[...values,id,locationId,availableAt])
-      :await client.query('INSERT INTO patient_transfer.drivers(user_id,phone,active,location_id,available_at) VALUES($1,$2,$3,$4,$5) RETURNING id',[...values,locationId,availableAt])
+      :await client.query('INSERT INTO patient_transfer.drivers(user_id,phone,active,location_id,available_at,daily_starts,daily_ends) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[...values,locationId,availableAt,hours.opens_at,hours.closes_at])
+    // FR-055: a new driver works the service hours from the moment it is saved.
+    if(!id) await ensureDailyWindows(client,now,{driverId:result.rows[0].id})
     await client.query('UPDATE patient_transfer.users SET display_name=$2 WHERE id=$1 AND display_name<>$2',[userId,name])
     saved=await resourceRow(client,kind,result.rows[0].id)
   }
@@ -146,47 +148,6 @@ export async function listWindows(client,user,now) {
 // the driver's generated windows that have not started yet, keeps closed days (days off) closed
 // and keeps any day an unfinished assignment still needs, then creates the days ahead.
 // Clearing removes the open generated days, so setting hours again creates them anew.
-function clockTime(value,label) {
-  check(typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value),400,`Invalid ${label}`)
-  return value
-}
-export async function saveDailyHours(client,user,body,now,{kind,resourceId}) {
-  check(user.role==='admin',403,'Administrator authority required')
-  check(kind==='drivers',404,'Daily working hours apply to drivers only')
-  const clear=body?.clear===true
-  fields(body,['expectedResourceRevision','startTime','endTime','clear','reason'],['expectedResourceRevision','reason',...(clear?['clear']:['startTime','endTime'])])
-  check(!clear||(body.startTime===undefined&&body.endTime===undefined),400,'Clearing takes no times')
-  check(body.clear===undefined||typeof body.clear==='boolean',400,'Invalid clear flag')
-  const reason=text(body.reason,'reason',1000)
-  const startTime=clear?null:clockTime(body.startTime,'start time'),endTime=clear?null:clockTime(body.endTime,'end time')
-  if(!clear) check(endTime>startTime,400,'Daily end must follow start',{code:'DAILY_TIME_ORDER'})
-  const resource=await resourceRow(client,kind,resourceId,true)
-  check(Number.isSafeInteger(body.expectedResourceRevision)&&body.expectedResourceRevision===Number(resource.revision),409,'Resource changed; reload revision')
-  const hhmm=value=>value?String(value).slice(0,5):null
-  const before={startTime:hhmm(resource.daily_starts),endTime:hhmm(resource.daily_ends)}
-  await client.query('UPDATE patient_transfer.drivers SET daily_starts=$2,daily_ends=$3 WHERE id=$1',[resourceId,startTime,endTime])
-  const {rows:upcoming}=await client.query(`SELECT id,daily_on FROM patient_transfer.availability_windows
-    WHERE driver_id=$1 AND daily_on IS NOT NULL AND retired_at IS NULL AND starts_at>$2 ORDER BY daily_on`,[resourceId,now])
-  let changed=0,kept=0
-  for(const row of upcoming) {
-    await client.query('SAVEPOINT daily_window')
-    try {
-      if(clear) await client.query('DELETE FROM patient_transfer.availability_windows WHERE id=$1',[row.id])
-      else await client.query(`UPDATE patient_transfer.availability_windows SET starts_at=($2::date+$3::time) AT TIME ZONE 'Asia/Bangkok',
-        ends_at=($2::date+$4::time) AT TIME ZONE 'Asia/Bangkok' WHERE id=$1`,[row.id,row.daily_on,startTime,endTime])
-      await client.query('RELEASE SAVEPOINT daily_window');changed++
-    } catch(error) {
-      await client.query('ROLLBACK TO SAVEPOINT daily_window')
-      if(error.code!=='23514') throw error
-      kept++
-    }
-  }
-  const created=clear?0:await ensureDailyWindows(client,now,{driverId:resourceId})
-  const after={startTime,endTime,changed,created,kept}
-  await audit(client,user,'SET_DAILY_HOURS',kind,resourceId,before,after,reason,now)
-  const current=await resourceRow(client,kind,resourceId)
-  return {driverId:resourceId,...after,resourceRevision:Number(current.revision)}
-}
 // FR-055 days off: the administrator picks Bangkok dates (today to the end of the 60-day horizon).
 // Adding closes each date's generated window, so it is never re-created; removing reopens it with
 // the current daily hours. A date an unfinished assignment still needs is refused and named in

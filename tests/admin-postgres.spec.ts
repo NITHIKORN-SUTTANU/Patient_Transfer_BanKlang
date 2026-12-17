@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test'
 import { startAdminTestApi, syntheticPassword } from './helpers/admin-postgres.mjs'
-import { pickTime } from './helpers/time'
 
 test.use({ actionTimeout: 10000 })
 
@@ -70,19 +69,10 @@ test('original admin screens manage resources, windows and driver revocation thr
     expect(login.status).toBe(200)
     const driverRow = page.getByRole('row').filter({ hasText: 'คนขับสังเคราะห์ใหม่' })
     const driver = (await api.pool.query('SELECT id FROM patient_transfer.drivers WHERE user_id=$1', [account.id])).rows[0]
-    // FR-055: standing daily hours are the only way to add hours (no single-range option).
-    await driverRow.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
-    dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveCount(0)
-    await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveCount(0)
-    await pickTime(dialog, 'เวลาเริ่มงาน (เวลาไทย)', '04:30')
-    await pickTime(dialog, 'เวลาเลิกงาน (เวลาไทย)', '18:00')
-    await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เวลาทำงานประจำวัน')
-    await dialog.getByRole('button', { name: 'บันทึกเวลาประจำวัน', exact: true }).click()
-    await expect(dialog).toHaveCount(0)
+    // FR-055: a new driver works the service hours at once; there are no per-driver hours to set.
     const tomorrow = '2030-01-13' // the test API clock is 2030-01-12 07:00 Bangkok
     const daily = (await api.pool.query("SELECT starts_at,ends_at FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on=$2::date AND retired_at IS NULL", [driver.id, tomorrow])).rows
-    expect(daily.map(row => [row.starts_at.toISOString(), row.ends_at.toISOString()])).toEqual([[new Date(`${tomorrow}T04:30:00+07:00`).toISOString(), new Date(`${tomorrow}T18:00:00+07:00`).toISOString()]])
+    expect(daily.map(row => [row.starts_at.toISOString(), row.ends_at.toISOString()])).toEqual([[new Date(`${tomorrow}T06:00:00+07:00`).toISOString(), new Date(`${tomorrow}T16:00:00+07:00`).toISOString()]])
     const generated = (await api.pool.query('SELECT count(*)::int AS count FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on IS NOT NULL', [driver.id])).rows[0].count
     expect(generated).toBe(60)
     // FR-055 days off: picked on the calendar (the browser clock follows the API clock), listed, removed.
@@ -90,7 +80,8 @@ test('original admin screens manage resources, windows and driver revocation thr
     const window = (await api.pool.query("SELECT * FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on='2030-01-15'", [driver.id])).rows[0]
     await driverRow.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
     dialog = page.getByRole('dialog', { name: 'ช่วงเวลาปฏิบัติงาน' })
-    await expect(dialog.getByText('เวลาทำงานประจำวันปัจจุบัน 04:30–18:00 น.', { exact: true })).toBeVisible()
+    await expect(dialog.getByText(/เวลาทำงาน: ตามเวลาให้บริการ 06:00–16:00 น\./)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /เวลาเริ่มงาน/ })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'เพิ่มวันหยุด', exact: true }).click()
     const picker = page.getByRole('dialog', { name: 'เลือกวันหยุด' })
     const calendar = picker.getByRole('group', { name: 'วันหยุด' })
@@ -102,12 +93,12 @@ test('original admin screens manage resources, windows and driver revocation thr
     await expect(list.locator('tbody tr')).toHaveCount(2)
     await expect(list.locator('tbody tr').first()).toContainText('ลาพักร้อนทดสอบ')
     expect((await api.pool.query('SELECT retired_at FROM patient_transfer.availability_windows WHERE id=$1', [window.id])).rows[0].retired_at).not.toBeNull()
-    // Removing a day off reopens that same generated day with the daily hours.
+    // Removing a day off reopens that same generated day with the service hours.
     await list.getByRole('button', { name: /^ยกเลิกวันหยุด .* 15 / }).click()
     await list.getByRole('button', { name: /^ยืนยันยกเลิกวันหยุด .* 15 / }).click()
     await expect(list.locator('tbody tr')).toHaveCount(1)
     const reopened = (await api.pool.query('SELECT starts_at,ends_at,retired_at FROM patient_transfer.availability_windows WHERE id=$1', [window.id])).rows[0]
-    expect([reopened.starts_at.toISOString(), reopened.ends_at.toISOString(), reopened.retired_at]).toEqual(['2030-01-14T21:30:00.000Z', '2030-01-15T11:00:00.000Z', null])
+    expect([reopened.starts_at.toISOString(), reopened.ends_at.toISOString(), reopened.retired_at]).toEqual(['2030-01-14T23:00:00.000Z', '2030-01-15T09:00:00.000Z', null])
     await dialog.getByRole('button', { name: 'ปิด', exact: true }).click()
     await driverRow.getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
     dialog = page.getByRole('dialog')

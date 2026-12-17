@@ -47,7 +47,8 @@ export async function applyCommand(client,row,user,body,now,route) {
     check(!held.length,409,'Resource readiness hold blocks trip start')
     const localDay=value=>new Date(Date.parse(value)+7*3600000).toISOString().slice(0,10)
     check(row.departure_at && localDay(now)===localDay(row.departure_at) && Date.parse(now)<row.ready_at.getTime(),409,'Trip cannot start outside its planned service day')
-    const {rows:shift}=await client.query(`SELECT 1 FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL AND starts_at<=$2 AND ends_at>$2`,[row.driver_id,now])
+    // FR-055: the driver's hours cover the appointment, so the trip may start before they begin.
+    const {rows:shift}=await client.query(`SELECT 1 FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL AND starts_at<=$2 AND ends_at>=$2`,[row.driver_id,row.appointment_at])
     check(shift.length,409,'Driver is outside an active shift')
     const {rows:busy}=await client.query(`SELECT 1 FROM patient_transfer.bookings b JOIN patient_transfer.schedules s ON s.booking_id=b.id
       WHERE b.id<>$1 AND b.started_at IS NOT NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')

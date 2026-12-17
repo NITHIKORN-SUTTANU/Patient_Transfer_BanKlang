@@ -11,7 +11,7 @@ import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminSummary, deleteAccount, saveAccount } from './admin.mjs'
-import { deleteResource, listWindows, saveDailyHours, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
+import { deleteResource, listWindows, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
 import { notificationFailures,reviewNotification } from './notification-review.mjs'
@@ -44,7 +44,9 @@ export async function authenticate(client,request,now,lock=false) {
   check(/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization),401,'Authentication required')
   const hash=tokenHash(authorization.slice(7))
   const {rows:[user]}=await client.query(`SELECT u.id,u.role,u.display_name,d.id AS driver_id,s.id AS session_id,
-    EXISTS(SELECT 1 FROM patient_transfer.availability_windows w WHERE w.driver_id=d.id AND w.retired_at IS NULL AND w.starts_at<=$2 AND w.ends_at>$2) AS in_shift,
+    EXISTS(SELECT 1 FROM patient_transfer.availability_windows w WHERE w.driver_id=d.id AND w.retired_at IS NULL
+      AND w.starts_at<(($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date+1) AT TIME ZONE 'Asia/Bangkok'
+      AND w.ends_at>(($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date) AT TIME ZONE 'Asia/Bangkok') AS in_shift,
     to_char($2::timestamptz AT TIME ZONE 'Asia/Bangkok','YYYY-MM-DD') AS service_day
     FROM patient_transfer.auth_sessions s JOIN patient_transfer.users u ON u.id=s.user_id
     LEFT JOIN patient_transfer.drivers d ON d.user_id=u.id AND d.active
@@ -214,8 +216,6 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(masterMatch) return saveResource(client,user,masterMatch[1],body,now,masterMatch[2])
           const newWindow=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/windows$/)
           if(newWindow) return saveWindow(client,user,body,now,{kind:newWindow[1],resourceId:newWindow[2]})
-          const dailyHours=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/daily-hours$/)
-          if(dailyHours) return saveDailyHours(client,user,body,now,{kind:dailyHours[1],resourceId:dailyHours[2]})
           const daysOff=path.match(/^\/api\/admin\/resources\/(vehicles|drivers)\/([^/]+)\/days-off(\/remove)?$/)
           if(daysOff) return saveDaysOff(client,user,body,now,{kind:daysOff[1],resourceId:daysOff[2],remove:!!daysOff[3]})
           const windowMatch=path.match(/^\/api\/admin\/availability\/([^/]+)(\/retire)?$/)

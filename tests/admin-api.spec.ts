@@ -256,42 +256,21 @@ test('days off are picked on a calendar (several at once), listed in a table, an
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test('standing daily working hours are set and cleared without dates (FR-055)', async ({ page }) => {
+test('driver hours are the service hours; the hours dialog only manages days off (FR-055)', async ({ page }) => {
   const fixture = await resources(page)
-  const daily: Record<string, unknown>[] = []
-  await page.route('**/api/admin/resources/drivers/driver/daily-hours', route => {
-    const body = route.request().postDataJSON(); daily.push(body)
-    const driver = fixture.catalog.drivers[0] as Record<string, unknown>
-    Object.assign(driver, { dailyStartTime: body.clear ? null : body.startTime, dailyEndTime: body.clear ? null : body.endTime, revision: 5 })
-    return route.fulfill({ json: { driverId: 'driver', startTime: driver.dailyStartTime, endTime: driver.dailyEndTime, changed: 0, created: 60, kept: 0, resourceRevision: 5 } })
-  })
+  const daily: unknown[] = []
+  await page.route('**/api/admin/resources/drivers/driver/daily-hours', route => { daily.push(route.request().postDataJSON()); return route.fulfill({ status: 404, json: {} }) })
+  Object.assign(fixture.catalog.drivers[0], { dailyStartTime: '06:00', dailyEndTime: '16:00' })
   await enterAdmin(page, '/admin/drivers')
   await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('combobox', { name: 'รูปแบบช่วงเวลา', exact: true })).toHaveCount(0)
-  await expect(dialog.getByText('ยังไม่ได้กำหนดเวลาทำงานประจำวัน', { exact: true })).toBeVisible()
-  await expect(dialog.getByLabel('เริ่มช่วงเวลา (เวลาไทย)', { exact: true })).toHaveCount(0)
-  await expect(dialog.getByLabel('ตั้งแต่วันที่', { exact: true })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'ยกเลิกเวลาทำงานประจำวัน', exact: true })).toHaveCount(0)
-  await pickTime(dialog, 'เวลาเริ่มงาน (เวลาไทย)', '18:00')
-  await pickTime(dialog, 'เวลาเลิกงาน (เวลาไทย)', '04:30')
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เวลาทำงานประจำวัน')
-  await dialog.getByRole('button', { name: 'บันทึกเวลาประจำวัน', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toContainText('เวลาเลิกงานต้องหลังเวลาเริ่มงาน')
-  expect(daily).toHaveLength(0)
-  await pickTime(dialog, 'เวลาเริ่มงาน (เวลาไทย)', '04:30')
-  await pickTime(dialog, 'เวลาเลิกงาน (เวลาไทย)', '18:00')
-  await dialog.getByRole('button', { name: 'บันทึกเวลาประจำวัน', exact: true }).click()
+  await expect(dialog.getByText(/เวลาทำงาน: ตามเวลาให้บริการ 06:00–16:00 น\. ทุกวัน ยกเว้นวันหยุดด้านล่าง เปลี่ยนเวลาได้ที่การตั้งค่าระบบ/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /เวลาเริ่มงาน|เวลาเลิกงาน/ })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'บันทึกเวลาประจำวัน', exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'เพิ่มวันหยุด', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'ปิด', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(daily).toEqual([{ expectedResourceRevision: 4, startTime: '04:30', endTime: '18:00', reason: 'เวลาทำงานประจำวัน' }])
-  // The saved standing hours are shown and prefilled, and can be cleared.
-  await page.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
-  await expect(dialog.getByText('เวลาทำงานประจำวันปัจจุบัน 04:30–18:00 น.', { exact: true })).toBeVisible()
-  await expect(timeButton(dialog, 'เวลาเริ่มงาน (เวลาไทย)')).toContainText('04:30 น.')
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ยกเลิกเวลาประจำ')
-  await dialog.getByRole('button', { name: 'ยกเลิกเวลาทำงานประจำวัน', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  expect(daily[1]).toEqual({ expectedResourceRevision: 5, clear: true, reason: 'ยกเลิกเวลาประจำ' })
+  expect(daily).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -615,12 +594,12 @@ test('admin deletes a staff account unless it is linked to a driver; used accoun
   expect(fixture.writes).toEqual([])
 })
 
-test('edit form has no position or ready time; driver edit shows working hours with a shortcut', async ({ page }) => {
+test('edit form has no position or ready time; driver forms show the service hours with a shortcut to days off', async ({ page }) => {
   const fixture = await setup(page)
   const catalog = { vehicles: [{ id: 'car', name: 'รถทดสอบ', plate: 'CAR-1', vehicleType: 'ทั่วไป', active: true, capabilities: ['standard'], revision: 3, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: true, busy: false, deleted: false }],
-    drivers: [{ id: 'driver', name: 'คนขับไม่มีเวลางาน', active: true, capabilities: ['standard'], revision: 4, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: false, busy: false, deleted: false, accountId: 'managed', phone: '0800000000', dailyStartTime: null, dailyEndTime: null },
+    drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, capabilities: ['standard'], revision: 4, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: false, busy: false, deleted: false, accountId: 'managed', phone: '0800000000', dailyStartTime: null, dailyEndTime: null },
       { id: 'driver2', name: 'คนขับมีเวลางาน', active: true, capabilities: ['standard'], revision: 2, locationId: 'depot', availableAt: '2030-01-12T01:00:00Z', held: false, used: false, busy: false, deleted: false, accountId: 'managed2', phone: '0800000001', dailyStartTime: '04:30', dailyEndTime: '18:00' }],
-    villages: [], hospitals: [], locations: [{ id: 'depot', name: 'ศูนย์รถทดสอบ', kind: 'depot' }], settings: null }
+    villages: [], hospitals: [], locations: [{ id: 'depot', name: 'ศูนย์รถทดสอบ', kind: 'depot' }], settings: { center: 'ศูนย์รถทดสอบ', latitude: 18.59, longitude: 99.05, opensAt: '06:00', closesAt: '16:00' } }
   await page.route('**/api/catalog', route => route.fulfill({ json: catalog }))
   const saves: Record<string, unknown>[] = []
   await page.route('**/api/admin/resources/vehicles/*', route => { saves.push(route.request().postDataJSON()); return route.fulfill({ json: catalog.vehicles[0] }) })
@@ -635,14 +614,16 @@ test('edit form has no position or ready time; driver edit shows working hours w
   await expect(dialog).toHaveCount(0)
   for (const field of ['locationId', 'availableAt', 'initialPositionConfirmed']) expect(saves[0]).not.toHaveProperty(field)
   await page.getByRole('link', { name: 'คนขับ', exact: true }).click()
-  await page.getByRole('row', { name: /คนขับมีเวลางาน/ }).getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
-  await expect(page.getByRole('dialog').getByText('เวลาทำงานประจำวัน: 04:30–18:00 น.')).toBeVisible()
+  // FR-055: drivers work the service hours; adding one asks for no times.
+  await page.getByRole('button', { name: '+ เพิ่มคนขับ', exact: true }).click()
+  await expect(page.getByRole('dialog').getByText(/เวลาทำงาน: ตามเวลาให้บริการ 06:00–16:00 น\. ทุกวัน/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('button', { name: /เวลาเริ่มงาน/ })).toHaveCount(0)
   await page.getByRole('dialog').getByRole('button', { name: 'ยกเลิก', exact: true }).click()
-  await page.getByRole('row', { name: /คนขับไม่มีเวลางาน/ }).getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
+  await page.getByRole('row', { name: /คนขับทดสอบ/ }).getByRole('button', { name: 'จัดการคนขับ', exact: true }).click()
   dialog = page.getByRole('dialog')
-  await expect(dialog.getByText('ยังไม่ได้ตั้งเวลาทำงาน จึงยังมอบหมายงานให้คนขับนี้ไม่ได้')).toBeVisible()
+  await expect(dialog.getByText(/เวลาทำงาน: ตามเวลาให้บริการ 06:00–16:00 น\. ทุกวัน/)).toBeVisible()
   await dialog.getByRole('button', { name: 'ช่วงเวลาคนขับ', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(1)
-  await expect(page.getByRole('dialog').getByText('เวลาทำงานประจำวัน (ทุกวัน)')).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'เพิ่มวันหยุด', exact: true })).toBeVisible()
   expect(fixture.writes).toEqual([])
 })

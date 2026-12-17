@@ -330,7 +330,7 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   expect(row.status).toBe('APPROVED')
   routingDown = false
   await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('ช่วงเวลาปฏิบัติงานของคนขับไม่ครอบคลุมงานนี้')
+  await expect(page.getByRole('alert')).toContainText('เวลานัดอยู่นอกเวลาทำงานของคนขับ')
   expect(row.status).toBe('APPROVED')
   shiftConflict = false
   await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()

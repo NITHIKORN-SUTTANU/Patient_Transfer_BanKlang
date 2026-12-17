@@ -2,7 +2,7 @@ import pg from 'pg'
 import { createApi } from './app.mjs'
 import { linePushSender } from './line.mjs'
 import { deliverNotifications } from './notifications.mjs'
-import { ensureDailyWindows } from './daily-hours.mjs'
+import { syncDriverHours } from './daily-hours.mjs'
 import { transaction } from './repository.mjs'
 
 if(!process.env.DATABASE_URL) throw new Error('DATABASE_URL required')
@@ -29,8 +29,8 @@ if(process.env.ALLOW_LINE_DELIVERY==='true'&&process.env.LINE_CHANNEL_ACCESS_TOK
   deliveryTimer.unref()
 }
 
-// FR-055: keep the days ahead of standing daily driver hours created (also on wake-up).
-const runDailyHours=()=>transaction(pool,client=>ensureDailyWindows(client,new Date().toISOString()))
+// FR-055: drivers work the service hours; keep their days ahead created and aligned (also on wake-up).
+const runDailyHours=()=>transaction(pool,client=>syncDriverHours(client,new Date().toISOString()))
   .catch(err=>process.stderr.write(`Daily hours error: ${err.message}\n`))
 runDailyHours()
 const dailyHoursTimer=setInterval(runDailyHours,3600000)

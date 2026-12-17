@@ -6,6 +6,10 @@ Migration `013_dispatch_review` preserves existing verification IDs, outcomes (i
 
 Migration `029_hidden_records` adds `deleted_at` to vehicles, drivers and users (a hidden record must be inactive) and limits plate, driver-account and username uniqueness to records that are not hidden, so a record with only finished work can be hidden (FR-044) and its plate, account link or username used again. Additive: code from before it keeps working, so apply it before deploying code that reads `deleted_at`.
 
+Migration `030_driver_hours_bound_appointment` changes the three driver-window guards (`guard_schedule_commit`, `protect_assignment_windows`, `guard_active_schedule_windows`) so an active driver window must contain the appointment time instead of the whole trip (FR-055). Its down migration restores the whole-trip rule.
+
+Since 17 December 2026 `drivers.daily_starts`/`daily_ends` always hold a copy of the service hours (`service_settings.opens_at`/`closes_at`); the server (`syncDriverHours`) copies them when the service hours change, when a driver is added and hourly. There is no API to set them per driver.
+
 Migration `012_assignment_labels` adds immutable driver-account/name, vehicle/name/plate, verified-origin name and hospital-name snapshots to newly inserted schedules. It does not backfill historical names or alter old IDs, positions, timings or holds. Existing assignment labels remain NULL/unknown and daily exports mark any current-label fallback explicitly. Applied migrations 001–011 are unchanged. Run migration 012 before using daily exports.
 
 The project now has a PostgreSQL 17/PostGIS development database, a versioned SQL migration runner, and synthetic fixtures. The browser prototype still uses localStorage; no existing browser data is converted, deleted, or sent to PostgreSQL.

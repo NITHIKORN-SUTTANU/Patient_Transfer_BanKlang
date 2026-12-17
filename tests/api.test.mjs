@@ -321,46 +321,36 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal((await pool.query("SELECT before_data->>'username' AS username FROM patient_transfer.audit_logs WHERE action='DELETE_STAFF_ACCOUNT' AND entity_id=$1",[typo.id])).rows[0].username,'typo-account')
       const spareListed=(await request('/admin/accounts','admin')).accounts.find(row=>row.id===spareAccount.id)
       assert.equal(spareListed.linkedDriver,false)
-      // FR-055: standing daily hours (no end date) become one generated window per Bangkok day,
-      // 60 days ahead; covered days are skipped, closed days stay closed, changes reshape days not yet started.
+      // FR-055: every driver works the service hours. Adding a driver creates one generated window per
+      // Bangkok day, 60 days ahead; there are no per-driver hours to set; changing the service hours
+      // reshapes the days not yet started, and closed days (days off) stay closed.
       now=stamp('12','06:00')
-      const hoursPath=`/admin/resources/drivers/${roster.id}/daily-hours`
-      const daily={expectedResourceRevision:roster.revision,startTime:'04:30',endTime:'18:00',reason:'Synthetic daily hours'}
-      await request(hoursPath,'officer',daily,403)
-      for(const bad of [{endTime:'04:30'},{startTime:'4:30'},{endTime:'24:00'},{clear:true},{clear:'yes'},{extra:true}])
-        await request(hoursPath,'admin',{...daily,...bad},400)
-      await request(`/admin/resources/vehicles/${resource.id}/daily-hours`,'admin',daily,404)
-      await request(hoursPath,'admin',{...daily,expectedResourceRevision:roster.revision-1},409)
-      const covering=await request(`/admin/resources/drivers/${roster.id}/windows`,'admin',{expectedResourceRevision:roster.revision,startsAt:'2030-01-14T00:00:00+07:00',endsAt:'2030-01-14T23:59:00+07:00',reason:'Synthetic covering window'},201)
-      const first=await request(hoursPath,'admin',{...daily,expectedResourceRevision:covering.resourceRevision})
-      assert.deepEqual({startTime:first.startTime,endTime:first.endTime,changed:first.changed,created:first.created,kept:first.kept},{startTime:'04:30',endTime:'18:00',changed:0,created:59,kept:0})
+      await request(`/admin/resources/drivers/${roster.id}/daily-hours`,'admin',{expectedResourceRevision:roster.revision,startTime:'04:30',endTime:'18:00',reason:'Synthetic'},404)
       const generated=async()=>(await pool.query(`SELECT id,to_char(daily_on,'YYYY-MM-DD') AS day,starts_at,ends_at,retired_at FROM patient_transfer.availability_windows
         WHERE driver_id=$1 AND daily_on IS NOT NULL ORDER BY daily_on`,[roster.id])).rows
+      const dayRow=async day=>(await generated()).find(row=>row.day===day)
       let rows=await generated()
-      assert.equal(rows.length,59);assert.equal(rows[0].day,'2030-01-12');assert.equal(rows.at(-1).day,'2030-03-12')
-      assert.equal(rows.some(row=>row.day==='2030-01-14'),false)
-      assert.deepEqual([rows[1].starts_at.toISOString(),rows[1].ends_at.toISOString()],['2030-01-12T21:30:00.000Z','2030-01-13T11:00:00.000Z'])
+      assert.ok(rows.length>=59,`generated days: ${rows.length}`)
+      assert.deepEqual([(await dayRow('2030-01-13')).starts_at.toISOString(),(await dayRow('2030-01-13')).ends_at.toISOString()],['2030-01-12T23:00:00.000Z','2030-01-13T09:00:00.000Z'])
       const catalogDriver=(await request('/catalog','admin')).drivers.find(driver=>driver.id===roster.id)
-      assert.deepEqual([catalogDriver.dailyStartTime,catalogDriver.dailyEndTime],['04:30','18:00'])
-      const leaveDay=rows.find(row=>row.day==='2030-01-16')
+      assert.deepEqual([catalogDriver.dailyStartTime,catalogDriver.dailyEndTime],['06:00','16:00'])
+      const leaveDay=await dayRow('2030-01-16')
       const listed=(await request('/admin/availability','admin')).windows.find(row=>row.id===leaveDay.id)
       assert.equal(listed.dailyOn,'2030-01-16')
-      await request(`/admin/availability/${leaveDay.id}/retire`,'admin',{expectedRevision:listed.revision,expectedResourceRevision:first.resourceRevision,reason:'Synthetic leave day'})
-      const revision=Number((await pool.query('SELECT revision FROM patient_transfer.drivers WHERE id=$1',[roster.id])).rows[0].revision)
-      const changed=await request(hoursPath,'admin',{...daily,startTime:'05:00',endTime:'17:00',expectedResourceRevision:revision})
-      assert.deepEqual({changed:changed.changed,created:changed.created,kept:changed.kept},{changed:57,created:0,kept:0})
-      rows=await generated()
-      assert.ok(rows.find(row=>row.day==='2030-01-16').retired_at)
-      assert.deepEqual([rows[1].starts_at.toISOString(),rows[1].ends_at.toISOString()],['2030-01-12T22:00:00.000Z','2030-01-13T10:00:00.000Z'])
-      assert.equal(rows[0].starts_at.toISOString(),'2030-01-11T21:30:00.000Z')
-      assert.equal(await ensureDailyWindows(pool,new Date(now).toISOString(),{untilDate:'2030-03-20'}),8)
-      assert.equal(await ensureDailyWindows(pool,new Date(now).toISOString(),{untilDate:'2030-03-20'}),0)
-      const {rows:audits}=await pool.query(`SELECT reason,before_data,after_data FROM patient_transfer.audit_logs WHERE action='SET_DAILY_HOURS' AND entity_id=$1 ORDER BY recorded_at,id`,[roster.id])
-      assert.deepEqual(audits.map(row=>[row.before_data.startTime,row.after_data.startTime,row.after_data.changed]).sort(),[[null,'04:30',0],['04:30','05:00',57]])
-      // FR-055 days off by date: several at once; a day covered by an administrator-added window is cut
-      // out of it; removing reopens the same day with the current daily hours.
-      const offPath=`/admin/resources/drivers/${roster.id}/days-off`
       const driverRevision=async()=>Number((await pool.query('SELECT revision FROM patient_transfer.drivers WHERE id=$1',[roster.id])).rows[0].revision)
+      await request(`/admin/availability/${leaveDay.id}/retire`,'admin',{expectedRevision:listed.revision,expectedResourceRevision:await driverRevision(),reason:'Synthetic leave day'})
+      const setHours=async(opensAt,closesAt)=>{const {settings}=await request('/admin/service-data','admin');return request('/admin/service-hours','admin',{opensAt,closesAt,reason:'Synthetic service hours',expectedRevision:settings.revision})}
+      // Narrower hours (still inside the fixture drivers' own windows, so they gain no extra days).
+      const moved=await setHours('06:00','15:00')
+      assert.ok(moved.drivers.changed>=57,`reshaped: ${moved.drivers.changed}`)
+      assert.deepEqual([(await dayRow('2030-01-13')).starts_at.toISOString(),(await dayRow('2030-01-13')).ends_at.toISOString()],['2030-01-12T23:00:00.000Z','2030-01-13T08:00:00.000Z'])
+      assert.ok((await dayRow('2030-01-16')).retired_at,'a day off stays closed')
+      assert.deepEqual(Object.values((await pool.query('SELECT to_char(daily_starts,\'HH24:MI\') AS s,to_char(daily_ends,\'HH24:MI\') AS e FROM patient_transfer.drivers WHERE id=$1',[roster.id])).rows[0]),['06:00','15:00'])
+      await setHours('06:00','16:00')
+      assert.equal(await ensureDailyWindows(pool,new Date(now).toISOString(),{driverId:roster.id,untilDate:'2030-03-20'})>0,true)
+      assert.equal(await ensureDailyWindows(pool,new Date(now).toISOString(),{driverId:roster.id,untilDate:'2030-03-20'}),0)
+      // FR-055 days off by date: several at once; removing reopens the same day with the service hours.
+      const offPath=`/admin/resources/drivers/${roster.id}/days-off`
       const off={dates:['2030-01-21','2030-01-20','2030-01-14'],reason:'Synthetic days off'}
       await request(offPath,'officer',{...off,expectedResourceRevision:await driverRevision()},403)
       for(const dates of [[],['2030-01-11'],['2030-03-13'],['2030-02-30'],['2030-01-20','2030-01-20'],'2030-01-20'])
@@ -369,35 +359,16 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await request(offPath,'admin',{...off,expectedResourceRevision:await driverRevision()-1},409)
       const added=await request(offPath,'admin',{...off,expectedResourceRevision:await driverRevision()})
       assert.deepEqual([added.added,added.blocked,added.skipped],[['2030-01-14','2030-01-20','2030-01-21'],[],[]])
-      assert.ok((await pool.query('SELECT retired_at FROM patient_transfer.availability_windows WHERE id=$1',[covering.id])).rows[0].retired_at)
-      assert.equal((await generated()).find(row=>row.day==='2030-01-14').retired_at!==null,true)
+      assert.ok((await dayRow('2030-01-14')).retired_at)
       const listedOff=(await request('/admin/availability','admin')).daysOff.filter(day=>day.driverId===roster.id)
       assert.deepEqual(listedOff.map(day=>[day.date,day.reason]),[['2030-01-14','Synthetic days off'],['2030-01-16','Synthetic leave day'],['2030-01-20','Synthetic days off'],['2030-01-21','Synthetic days off']])
       const removed=await request(`${offPath}/remove`,'admin',{dates:['2030-01-21','2030-01-22'],reason:'Synthetic back to work',expectedResourceRevision:await driverRevision()})
       assert.deepEqual([removed.removed,removed.skipped],[['2030-01-21'],['2030-01-22']])
-      rows=await generated()
-      const back=rows.find(row=>row.day==='2030-01-21')
+      const back=await dayRow('2030-01-21')
       assert.equal(back.retired_at,null)
-      assert.deepEqual([back.starts_at.toISOString(),back.ends_at.toISOString()],['2030-01-20T22:00:00.000Z','2030-01-21T10:00:00.000Z'])
+      assert.deepEqual([back.starts_at.toISOString(),back.ends_at.toISOString()],['2030-01-20T23:00:00.000Z','2030-01-21T09:00:00.000Z'])
       const {rows:offAudits}=await pool.query(`SELECT action,count(*)::int AS count FROM patient_transfer.audit_logs WHERE action IN ('SET_DAY_OFF','REMOVE_DAY_OFF') GROUP BY action ORDER BY action`)
       assert.deepEqual(offAudits.map(row=>[row.action,row.count]),[['REMOVE_DAY_OFF',1],['SET_DAY_OFF',3]])
-      const cleared=await request(hoursPath,'admin',{expectedResourceRevision:Number((await pool.query('SELECT revision FROM patient_transfer.drivers WHERE id=$1',[roster.id])).rows[0].revision),clear:true,reason:'Synthetic clear'})
-      assert.deepEqual({startTime:cleared.startTime,changed:cleared.changed,created:cleared.created},{startTime:null,changed:64,created:0})
-      // Clearing removes the open generated days; days off stay closed.
-      assert.equal((await generated()).filter(row=>!row.retired_at&&row.day>='2030-01-13').length,0)
-      assert.deepEqual((await generated()).filter(row=>row.retired_at).map(row=>row.day),['2030-01-14','2030-01-16','2030-01-20'])
-      assert.equal(await ensureDailyWindows(pool,new Date(now).toISOString(),{driverId:roster.id}),0)
-      // A day off set before daily hours exist stays off once they are set; removing one while there
-      // are still no hours deletes it.
-      const early=await request(offPath,'admin',{dates:['2030-02-01','2030-02-02'],reason:'Synthetic early leave',expectedResourceRevision:await driverRevision()})
-      assert.deepEqual([early.added,early.skipped],[['2030-02-01','2030-02-02'],[]])
-      const earlyRemoved=await request(`${offPath}/remove`,'admin',{dates:['2030-02-02'],reason:'Synthetic early leave removed',expectedResourceRevision:await driverRevision()})
-      assert.deepEqual(earlyRemoved.removed,['2030-02-02'])
-      await request(hoursPath,'admin',{...daily,expectedResourceRevision:await driverRevision()})
-      rows=await generated()
-      assert.ok(rows.find(row=>row.day==='2030-02-01').retired_at)
-      assert.equal(rows.find(row=>row.day==='2030-02-02').retired_at,null)
-      await request(hoursPath,'admin',{expectedResourceRevision:await driverRevision(),clear:true,reason:'Synthetic clear again'})
       await pool.query(`UPDATE patient_transfer.availability_windows SET retired_at=$2 WHERE driver_id=$1 AND retired_at IS NULL AND starts_at>='2030-01-01'`,[roster.id,new Date(now).toISOString()])
     })
     await t.test('staff login, hashed sessions, scoped access, unknown-field rejection',async()=>{
@@ -753,13 +724,13 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.ok(messages.every(message=>!message.text.includes('Synthetic patient')&&!message.text.includes('0800000000')&&!message.text.includes('18.59')))
       assert.equal(messages.filter(message=>message.retryKey===retryId).length,2)
     })
-    await t.test('FR-055 standing daily hours let an early appointment beyond the 60-day horizon be scheduled',async()=>{
+    await t.test('FR-055 service-hour driver days let an opening-time appointment beyond the 60-day horizon be scheduled',async()=>{
       const {rows:[{depot}]}=await pool.query('SELECT depot_location_id AS depot FROM patient_transfer.service_settings')
       now=stamp('31','10:00')
       for(const [kind,id] of [['vehicles',ids.vehicle],['drivers',ids.roster]]) await request(`/resources/${kind}/${id}/readiness`,'officer',{locationId:depot,reason:'Synthetic readiness at the current depot'})
-      const revision=async()=>Number((await pool.query('SELECT revision FROM patient_transfer.drivers WHERE id=$1',[ids.roster])).rows[0].revision)
       now=stamp('12','06:00')
-      await request(`/admin/resources/drivers/${ids.roster}/daily-hours`,'admin',{expectedResourceRevision:await revision(),startTime:'04:30',endTime:'18:00',reason:'Synthetic standing hours'})
+      // The hourly sync gives every driver the service hours (06:00-16:00 here).
+      await pool.query("UPDATE patient_transfer.drivers SET daily_starts='06:00',daily_ends='16:00' WHERE id=$1",[ids.roster])
       const day='2030-03-20'
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on=$2',[ids.roster,day])).rows[0].count,0)
       let booking=await intake('20',{appointmentAt:`${day}T06:00:00+07:00`})
@@ -768,7 +739,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const {rows:[schedule]}=await pool.query('SELECT departure_at FROM patient_transfer.schedules WHERE booking_id=$1',[booking.id])
       assert.ok(schedule.departure_at<new Date(`${day}T06:00:00+07:00`)&&schedule.departure_at>=new Date(`${day}T04:30:00+07:00`))
       const {rows:[generated]}=await pool.query('SELECT starts_at,ends_at FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on=$2 AND retired_at IS NULL',[ids.roster,day])
-      assert.deepEqual([generated.starts_at.toISOString(),generated.ends_at.toISOString()],['2030-03-19T21:30:00.000Z','2030-03-20T11:00:00.000Z'])
+      assert.deepEqual([generated.starts_at.toISOString(),generated.ends_at.toISOString()],['2030-03-19T23:00:00.000Z','2030-03-20T09:00:00.000Z'])
     })
     await t.test('FR-044 delete: current or future work blocks; only finished work hides the record and frees plate, account link and username',async()=>{
       const {rows:[{depot}]}=await pool.query('SELECT depot_location_id AS depot FROM patient_transfer.service_settings')
@@ -780,7 +751,6 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       vehicle.revision=Number((await pool.query('UPDATE patient_transfer.vehicles SET location_id=$1 WHERE id=$2 RETURNING revision',[ids.depot,vehicle.id])).rows[0].revision)
       let driver=await request('/admin/resources/drivers','admin',{name:account.name,userId:account.id,phone:'0800000008',capabilities:['standard'],active:true,reason:'Synthetic driver'},201)
       await request(`/admin/resources/vehicles/${vehicle.id}/windows`,'admin',{expectedResourceRevision:vehicle.revision,startsAt:stamp('22','05:00'),endsAt:stamp('22','17:00'),reason:'Synthetic window'},201)
-      await request(`/admin/resources/drivers/${driver.id}/daily-hours`,'admin',{expectedResourceRevision:driver.revision,startTime:'05:00',endTime:'17:00',reason:'Synthetic hours'})
       const body=booking=>({eventId:randomUUID(),expectedRevision:booking.revision,vehicleId:vehicle.id,driverId:driver.id,originLocationId:depot})
       let booking=await command(await intake('22'),'APPROVE')
       booking=await request(`/bookings/${booking.id}/schedule`,'officer',body(booking))
@@ -839,6 +809,37 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       tokens.reused=(await request('/auth/login',null,{username:'leaving-driver',password})).token
       assert.equal((await request('/auth/me','reused')).id,reused.id)
       assert.equal((await request(`/bookings/${booking.id}`)).status,'COMPLETED')
+    })
+    await t.test('FR-055 driver hours are the service hours and bound the appointment: with 08:00-16:00 a driver leaves before 08:00 for a 09:00 appointment',async()=>{
+      const {rows:[{depot}]}=await pool.query('SELECT depot_location_id AS depot FROM patient_transfer.service_settings')
+      const setHours=async(opensAt,closesAt)=>{const {settings}=await request('/admin/service-data','admin');return request('/admin/service-hours','admin',{opensAt,closesAt,reason:'Synthetic service hours',expectedRevision:settings.revision})}
+      now=stamp('12','06:00')
+      const account=await request('/admin/accounts','admin',{name:'Synthetic office-hours driver',username:'office-driver',role:'driver',active:true,password,reason:'Synthetic account'},201)
+      const base={name:account.name,userId:account.id,phone:'0800000007',capabilities:['standard'],active:true,reason:'Synthetic driver'}
+      await request('/admin/resources/drivers','admin',{...base,dailyStartTime:'08:00',dailyEndTime:'16:00'},400)
+      const driver=await request('/admin/resources/drivers','admin',base,201)
+      await setHours('08:00','16:00')
+      const {rows:[window]}=await pool.query("SELECT starts_at,ends_at FROM patient_transfer.availability_windows WHERE driver_id=$1 AND daily_on='2030-01-24' AND retired_at IS NULL",[driver.id])
+      assert.deepEqual([window.starts_at.toISOString(),window.ends_at.toISOString()],['2030-01-24T01:00:00.000Z','2030-01-24T09:00:00.000Z'])
+      const vehicle=await request('/admin/resources/vehicles','admin',{name:'Synthetic office-hours vehicle',plate:'SYNTHETIC-OFFICE',vehicleType:'Synthetic transport',active:true,capabilities:['standard'],reason:'Synthetic vehicle'},201)
+      await request(`/admin/resources/vehicles/${vehicle.id}/windows`,'admin',{expectedResourceRevision:vehicle.revision,startsAt:stamp('24','04:00'),endsAt:stamp('24','20:00'),reason:'Synthetic window'},201)
+      const body=booking=>({eventId:randomUUID(),expectedRevision:booking.revision,vehicleId:vehicle.id,driverId:driver.id,originLocationId:depot})
+      // A citizen cannot book before the service hours, which are also the driver's hours.
+      await intake('24',{appointmentAt:stamp('24','07:30')},422)
+      let booking=await command(await intake('24'),'APPROVE')
+      booking=await request(`/bookings/${booking.id}/schedule`,'officer',body(booking))
+      booking=await request(`/bookings/${booking.id}/assignment`,'officer',body(booking))
+      const {rows:[planned]}=await pool.query('SELECT departure_at FROM patient_transfer.schedules WHERE booking_id=$1 AND committed',[booking.id])
+      assert.ok(planned.departure_at<new Date(stamp('24','08:00')),'departs before the hours begin')
+      // Before 08:00 the driver already sees the day's trip and can start it at the planned departure.
+      now=new Date(planned.departure_at.getTime()-15*60000).toISOString()
+      tokens.office=(await request('/auth/login',null,{username:'office-driver',password})).token
+      assert.ok((await request('/bookings','office')).bookings.some(item=>item.id===booking.id))
+      now=planned.departure_at.toISOString()
+      booking=await command(booking,'START_TRIP',{},'office')
+      assert.ok(booking.startedAt,'trip started before the hours begin')
+      now=stamp('12','06:00')
+      await setHours('06:00','16:00')
     })
   } finally {
     if(server) {server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}

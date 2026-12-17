@@ -1,3 +1,4 @@
+import { syncDriverHours } from './daily-hours.mjs'
 import { check, fields, text, uuid } from './errors.mjs'
 import { validServiceHours } from '../src/domain/appointmentHours.ts'
 import { normalizeMunicipalPhone } from './service-hours.mjs'
@@ -133,8 +134,10 @@ export async function saveServiceHours(client,user,body,now) {
   if(before.opensAt===after.opensAt&&before.closesAt===after.closesAt) return {...after,affectedCount:0}
   await client.query('UPDATE patient_transfer.service_settings SET opens_at=$1::time,closes_at=$2::time',[after.opensAt,after.closesAt])
   const affected=await configurationChange(client,user,'hours',`${after.opensAt}-${after.closesAt}`,after,now)
-  await audit(client,user,'UPDATE_SERVICE_HOURS','hours',null,before,after,reason,now)
-  return {...after,affectedCount:affected}
+  // FR-055: the service hours are every driver's working hours.
+  const drivers=await syncDriverHours(client,now)
+  await audit(client,user,'UPDATE_SERVICE_HOURS','hours',null,before,{...after,drivers},reason,now)
+  return {...after,affectedCount:affected,drivers}
 }
 // FR-054: the municipal contact phone citizens see (consent refusal and booking
 // screens). No booking is affected, so no configuration review is created.

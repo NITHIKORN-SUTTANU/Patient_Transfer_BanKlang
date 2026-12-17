@@ -230,9 +230,9 @@ async function addShowcase() {
     for (const [index, name] of DRIVERS.entries()) {
       const username = `${PREFIX}driver-${index + 1}`
       const account = await call('/admin/accounts', 'admin', { name, username, role: 'driver', active: true, password: randomBytes(18).toString('base64url'), reason: 'ข้อมูลสาธิตระบบทดลอง' })
-      let driver = await call('/admin/resources/drivers', 'admin', { name, userId: account.id, phone: `08000001${index + 1}0`, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง' })
-      driver = await call(`/admin/resources/drivers/${driver.id}/daily-hours`, 'admin', { expectedResourceRevision: driver.revision, startTime: '04:30', endTime: '18:00', reason: 'เวลาทำงานประจำวันของคนขับ' })
-      drivers.push({ id: driver.driverId, userId: account.id, username, name, role: `driver${index}` })
+      // FR-055: drivers work the service hours; nothing to set per driver.
+      const driver = await call('/admin/resources/drivers', 'admin', { name, userId: account.id, phone: `08000001${index + 1}0`, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง' })
+      drivers.push({ id: driver.id, userId: account.id, username, name, role: `driver${index}` })
       showcaseUsers.push(account.id)
       await session(`driver${index}`, account.id)
     }
