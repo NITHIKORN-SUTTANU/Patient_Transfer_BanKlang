@@ -71,8 +71,10 @@ export function authorizeBooking(user, row) {
     (user.role === 'driver' && !terminal.includes(row.status) && row.driver_id === user.driver_id && (driverActive||(user.in_shift&&tripDay===user.service_day))),403,'Booking access denied')
 }
 export async function hydrateTrip(client, row) {
+  // An account can have a hidden earlier driver record as well as its current one: take one, current first.
   const { rows } = await client.query(`SELECT e.*,d.id AS actor_driver_id FROM patient_transfer.trip_events e
-    LEFT JOIN patient_transfer.drivers d ON d.user_id=e.actor_id WHERE e.booking_id=$1 ORDER BY e.sequence`, [row.id])
+    LEFT JOIN LATERAL (SELECT id FROM patient_transfer.drivers WHERE user_id=e.actor_id ORDER BY deleted_at IS NOT NULL,deleted_at DESC LIMIT 1) d ON true
+    WHERE e.booking_id=$1 ORDER BY e.sequence`, [row.id])
   const {rows:[last]}=row.vehicle_id&&row.driver_id?{rows:[row]}:await client.query(`SELECT vehicle_id,driver_id FROM patient_transfer.schedules
     WHERE booking_id=$1 AND committed ORDER BY created_at DESC,id DESC LIMIT 1`,[row.id])
   const { rows: holds } = await client.query(`SELECT 1 FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL

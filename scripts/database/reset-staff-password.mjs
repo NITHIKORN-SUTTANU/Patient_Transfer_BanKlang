@@ -29,7 +29,7 @@ try {
   await client.connect()
   try {
     const { rowCount } = await client.query(`UPDATE patient_transfer.users SET password_hash=$1, access_version=access_version+1
-      WHERE lower(username)=lower($2) AND role IN ('admin','dispatcher','driver')`, [hash, username])
+      WHERE lower(username)=lower($2) AND role IN ('admin','dispatcher','driver') AND deleted_at IS NULL`, [hash, username])
     if (!rowCount) throw new Error('No staff account with that username; nothing changed')
   } finally { await client.end() }
   process.stdout.write(`Password updated for ${username}. Existing sessions were signed out.\n`)

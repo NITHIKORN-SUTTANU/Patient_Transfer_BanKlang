@@ -45,8 +45,8 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
     finally { pending.current = false; setBusy(false) }
   }
   const own = previous?.id === session.user?.id
-  const deletable = Boolean(previous && previous.used === false && !previous.linkedDriver && !own && !(previous.role === 'Admin' && previous.active && activeAdminsCount <= 1))
-  // Only an account no record refers to can be deleted; anything else is suspended.
+  const deletable = Boolean(previous && previous.used !== undefined && !previous.linkedDriver && !own && !(previous.role === 'Admin' && previous.active && activeAdminsCount <= 1))
+  // FR-044: never used → removed; used before → hidden with its history kept and the username freed.
   async function remove() {
     if (pending.current || !previous) return
     if (!reason.trim()) { setError('กรุณาระบุเหตุผลในการลบ'); return }
@@ -70,9 +70,8 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
         <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setDeleteConfirmation(false) }} /></AdminField>
         {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
         {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}
-        {deleteConfirmation && <p className="admin-warning">กดลบอีกครั้งเพื่อยืนยัน บัญชีนี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)</p>}
-        {previous?.linkedDriver && <p className="admin-muted">บัญชีนี้ผูกกับข้อมูลคนขับ หากเพิ่มผิด ให้ลบข้อมูลคนขับก่อน จึงจะลบบัญชีได้</p>}
-        {previous?.used && !previous.linkedDriver && <p className="admin-muted">บัญชีนี้เคยใช้งานในระบบแล้ว จึงลบไม่ได้ หากไม่ใช้แล้วให้ระงับบัญชีแทน</p>}
+        {deleteConfirmation && <p className="admin-warning">{previous?.used ? 'กดลบอีกครั้งเพื่อยืนยัน บัญชีนี้จะหายจากรายการและเข้าสู่ระบบไม่ได้อีก ประวัติการทำงานยังคงอยู่' : 'กดลบอีกครั้งเพื่อยืนยัน บัญชีนี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)'} ถ้าต้องการแก้ชื่อหรือรหัสผ่าน ให้แก้ไขแทนการลบ</p>}
+        {previous?.linkedDriver && <p className="admin-muted">บัญชีนี้ผูกกับข้อมูลคนขับ ต้องลบข้อมูลคนขับก่อน จึงจะลบบัญชีได้</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
         <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit" disabled={busy || lastActiveAdminBlocked}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
         {deletable && <button type="button" className="admin-delete-link" onClick={() => void remove()}>{deleteConfirmation ? 'ยืนยันลบบัญชี' : 'ลบบัญชี'}</button>}

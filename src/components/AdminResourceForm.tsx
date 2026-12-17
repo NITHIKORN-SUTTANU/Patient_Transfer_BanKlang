@@ -52,7 +52,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
     } catch (error) { setError(adminError(error)) }
     finally { pending.current = false; setBusy(false) }
   }
-  // Only a record never used in a booking can be deleted; anything else is turned off (FR-044).
+  // FR-044: blocked while it has current or future work; never used → removed; only finished work → hidden, history kept.
   async function remove() {
     if (pending.current || !previous) return
     if (!reason.trim()) { setError('กรุณาระบุเหตุผลในการลบ'); return }
@@ -99,11 +99,11 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
         <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => { setReason(event.target.value); setDeleteConfirmation(false) }} /></AdminField>
         {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
         {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
-        {deleteConfirmation && <p className="admin-warning">กดลบอีกครั้งเพื่อยืนยัน ข้อมูล{noun}นี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)</p>}
-        {previous?.used && <p className="admin-muted">{noun}นี้เคยใช้ในงานรับส่งแล้ว จึงลบไม่ได้ หากไม่ใช้แล้วให้ปิดสถานะแทน</p>}
+        {deleteConfirmation && <p className="admin-warning">{previous?.used ? `กดลบอีกครั้งเพื่อยืนยัน ${noun}นี้จะหายจากรายการ ประวัติงานที่เสร็จแล้วยังคงอยู่` : `กดลบอีกครั้งเพื่อยืนยัน ข้อมูล${noun}นี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)`} ถ้าต้องการแก้{kind === 'vehicles' ? 'ชื่อหรือทะเบียน' : 'ชื่อหรือเบอร์'} ให้แก้ไขแทนการลบ</p>}
+        {previous?.busy && <p className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน</p>}
         {error && <p role="alert" className="admin-error">{error}</p>}
         <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
-        {previous && previous.used === false && <button type="button" className="admin-delete-link" onClick={() => void remove()}>{deleteConfirmation ? `ยืนยันลบ${noun}` : `ลบ${noun}`}</button>}
+        {previous && previous.busy === false && <button type="button" className="admin-delete-link" onClick={() => void remove()}>{deleteConfirmation ? `ยืนยันลบ${noun}` : `ลบ${noun}`}</button>}
       </fieldset>
     </form>
   </BookingModal>

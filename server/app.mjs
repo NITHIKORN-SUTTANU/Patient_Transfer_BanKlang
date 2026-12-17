@@ -122,7 +122,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         const entry=attempts.get(key)??{since:timestamp,count:0}
         check(entry.count<10,429,'Too many login attempts; retry later')
         entry.count++;attempts.set(key,entry)
-        const {rows:[account]}=await pool.query('SELECT id,role,active,password_hash,access_version FROM patient_transfer.users WHERE lower(username)=lower($1)',[username])
+        const {rows:[account]}=await pool.query('SELECT id,role,active,password_hash,access_version FROM patient_transfer.users WHERE lower(username)=lower($1) AND deleted_at IS NULL',[username])
         const valid=await verifyPassword(body.password,account?.password_hash)
         check(valid&&account?.active&&account.role!=='citizen',401,'Invalid credentials')
         const token=newToken()

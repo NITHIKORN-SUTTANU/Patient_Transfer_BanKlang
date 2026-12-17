@@ -521,10 +521,12 @@ function roleFromToken(token?: string): 'citizen' | 'dispatcher' | 'driver' | 'a
   return 'citizen'
 }
 
-function demoResourceUsed(db: DemoDatabase, kind: 'vehicles' | 'drivers', id: string): boolean {
+function demoResourceUse(db: DemoDatabase, kind: 'vehicles' | 'drivers', id: string, onlyOpen = false): boolean {
   const field = kind === 'vehicles' ? 'vehicleId' : 'driverId'
-  return mergeWithOverlayBookings(db).some(b => b[field] === id || (b.proposedSchedule as Record<string, unknown> | null | undefined)?.[field] === id)
+  return mergeWithOverlayBookings(db).some(b => (!onlyOpen || !['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED', 'completed', 'cancelled', 'rejected', 'aborted'].includes(String(b.status)))
+    && (b[field] === id || (b.proposedSchedule as Record<string, unknown> | null | undefined)?.[field] === id))
 }
+const demoResourceUsed = (db: DemoDatabase, kind: 'vehicles' | 'drivers', id: string) => demoResourceUse(db, kind, id)
 
 function driverIdFromToken(token: string | undefined, db: DemoDatabase): string {
   if (token?.startsWith('demo-token-driver:')) {
@@ -851,8 +853,8 @@ export async function handleDemoApiRequest<T>(
     return {
       hospitals: activeHospitals.map(h => ({ id: h.id, name: h.name, location_id: h.location_id })),
       villages: activeVillages.map(v => ({ id: v.id, number: v.number, name: v.name })),
-      vehicles: db.vehicles.map(v => ({ ...v, used: demoResourceUsed(db, 'vehicles', v.id) })),
-      drivers: db.drivers.map(d => ({ ...d, used: demoResourceUsed(db, 'drivers', d.id) })),
+      vehicles: db.vehicles.map(v => ({ ...v, used: demoResourceUsed(db, 'vehicles', v.id), busy: demoResourceUse(db, 'vehicles', v.id, true) })),
+      drivers: db.drivers.map(d => ({ ...d, used: demoResourceUsed(db, 'drivers', d.id), busy: demoResourceUse(db, 'drivers', d.id, true) })),
       locations,
       depotLocationId: db.settings.id,
       configurationRevision: db.configurationRevision,
@@ -1308,7 +1310,8 @@ export async function handleDemoApiRequest<T>(
   // --- Admin Endpoints ---
   if (pathname === '/admin/accounts' && !isPost) {
     // Seeded demo accounts count as used; ones added in the demo can be deleted until linked to a driver.
-    return { accounts: db.accounts.map(a => ({ ...a, used: !a.id.startsWith('USR-DEMO-') || db.drivers.some(d => d.accountId === a.id), linkedDriver: db.drivers.some(d => d.accountId === a.id) })) } as T
+    const linked = (id: string) => db.drivers.some(d => d.accountId === id && !d.deleted)
+    return { accounts: db.accounts.filter(a => !a.deleted).map(a => ({ ...a, used: !a.id.startsWith('USR-DEMO-') || db.drivers.some(d => d.accountId === a.id), linkedDriver: linked(a.id) })) } as T
   }
 
   // Mirrors POST /api/admin/accounts/:id/delete.
@@ -1316,12 +1319,13 @@ export async function handleDemoApiRequest<T>(
     const id = decodeURIComponent(pathname.slice('/admin/accounts/'.length, -'/delete'.length))
     const acc = db.accounts.find(a => a.id === id)
     if (!acc) throw new ApiError(404)
-    if (db.drivers.some(d => d.accountId === id)) throw new ApiError(409, undefined, 'ACCOUNT_LINKED_DRIVER')
-    if (!id.startsWith('USR-DEMO-')) throw new ApiError(409, undefined, 'ACCOUNT_IN_USE')
-    db.accounts = db.accounts.filter(a => a.id !== id)
+    if (acc.deleted) throw new ApiError(404)
+    if (db.drivers.some(d => d.accountId === id && !d.deleted)) throw new ApiError(409, undefined, 'ACCOUNT_LINKED_DRIVER')
+    const historyKept = !id.startsWith('USR-DEMO-') || db.drivers.some(d => d.accountId === id)
+    if (historyKept) { acc.deleted = true; acc.active = false } else db.accounts = db.accounts.filter(a => a.id !== id)
     recordAudit(db, { action: 'DELETE_STAFF_ACCOUNT', entityType: 'staff_account', entityId: id, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), before: acc })
     saveDb(db)
-    return { id, deleted: true } as T
+    return { id, deleted: true, historyKept } as T
   }
 
   if ((pathname === '/admin/accounts' || pathname.startsWith('/admin/accounts/')) && isPost) {
@@ -1422,13 +1426,16 @@ export async function handleDemoApiRequest<T>(
       const list = kind === 'vehicles' ? db.vehicles : db.drivers
       const item = list.find(r => r.id === resourceId)
       if (!item) throw new ApiError(404)
-      if (demoResourceUsed(db, kind, resourceId)) throw new ApiError(409, undefined, 'RESOURCE_IN_USE')
-      if (kind === 'vehicles') db.vehicles = db.vehicles.filter(r => r.id !== resourceId)
-      else { db.drivers = db.drivers.filter(r => r.id !== resourceId); db.daysOff = (db.daysOff ?? []).filter(off => off.driverId !== resourceId) }
+      if (demoResourceUse(db, kind, resourceId, true)) throw new ApiError(409, undefined, 'RESOURCE_UNFINISHED_WORK')
+      const historyKept = demoResourceUsed(db, kind, resourceId)
+      if (historyKept) { item.deleted = true; item.active = false; if (kind === 'drivers') item.rosterActive = false }
+      else if (kind === 'vehicles') db.vehicles = db.vehicles.filter(r => r.id !== resourceId)
+      else db.drivers = db.drivers.filter(r => r.id !== resourceId)
+      if (kind === 'drivers') db.daysOff = (db.daysOff ?? []).filter(off => off.driverId !== resourceId)
       db.windows = db.windows.filter(w => w.vehicleId !== resourceId && w.driverId !== resourceId)
       recordAudit(db, { action: 'DELETE_RESOURCE', entityType: kind, entityId: resourceId, actor: 'ผู้ดูแลระบบ (สาธิต)', reason: String(body?.reason ?? ''), before: item })
       saveDb(db)
-      return { id: resourceId, deleted: true } as T
+      return { id: resourceId, deleted: true, historyKept } as T
     }
 
     if (sub === 'windows' && resourceId) {

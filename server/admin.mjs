@@ -6,9 +6,9 @@ const snapshot=row=>({id:row.id,name:row.display_name,username:row.username,role
 export async function adminAccounts(client,user) {
   check(user.role==='admin',403,'Administrator authority required')
   const {rows}=await client.query(`SELECT id,display_name,username,role,active,revision FROM patient_transfer.users
-    WHERE role IN ('admin','dispatcher','driver') ORDER BY display_name,id`)
+    WHERE role IN ('admin','dispatcher','driver') AND deleted_at IS NULL ORDER BY display_name,id`)
   const used=await usedAccounts(client,rows.map(row=>row.id))
-  const {rows:links}=await client.query('SELECT user_id FROM patient_transfer.drivers')
+  const {rows:links}=await client.query('SELECT user_id FROM patient_transfer.drivers WHERE deleted_at IS NULL')
   const linked=new Set(links.map(row=>row.user_id))
   return {accounts:rows.map(row=>({...snapshot(row),used:used.has(row.id),linkedDriver:linked.has(row.id)}))}
 }
@@ -20,7 +20,7 @@ export async function saveAccount(client,user,body,now,id) {
   check(staffRoles.includes(body.role)&&typeof body.active==='boolean',400,'Valid staff role and account status required')
   let previous
   if(id) {
-    const {rows:[row]}=await client.query('SELECT * FROM patient_transfer.users WHERE id=$1 FOR UPDATE',[uuid(id)])
+    const {rows:[row]}=await client.query('SELECT * FROM patient_transfer.users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[uuid(id)])
     check(row&&staffRoles.includes(row.role),404,'Staff account not found')
     check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(row.revision),409,'Account changed; reload current revision')
     previous=row
@@ -28,7 +28,7 @@ export async function saveAccount(client,user,body,now,id) {
       const {rowCount}=await client.query("SELECT 1 FROM patient_transfer.users WHERE role='admin' AND active AND id<>$1",[row.id])
       check(rowCount>0,409,'At least one active administrator must remain',{code:'LAST_ACTIVE_ADMIN'})
     }
-    const {rows:drivers}=await client.query('SELECT id FROM patient_transfer.drivers WHERE user_id=$1',[row.id])
+    const {rows:drivers}=await client.query('SELECT id FROM patient_transfer.drivers WHERE user_id=$1 AND deleted_at IS NULL',[row.id])
     check(!drivers.length||body.role==='driver',409,'Linked driver account must keep its driver role',{code:'LINKED_DRIVER_ROLE'})
     if(row.active&&!body.active&&drivers.length) {
       const {rowCount}=await client.query(`SELECT 1 FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id
@@ -37,7 +37,7 @@ export async function saveAccount(client,user,body,now,id) {
       check(!rowCount,409,'Driver has unfinished operational work',{code:'UNFINISHED_DRIVER_WORK'})
     }
   }
-  const {rowCount:duplicate}=await client.query('SELECT 1 FROM patient_transfer.users WHERE lower(username)=lower($1) AND ($2::uuid IS NULL OR id<>$2)',[username,id??null])
+  const {rowCount:duplicate}=await client.query('SELECT 1 FROM patient_transfer.users WHERE lower(username)=lower($1) AND deleted_at IS NULL AND ($2::uuid IS NULL OR id<>$2)',[username,id??null])
   check(!duplicate,409,'Username already in use',{code:'USERNAME_IN_USE'})
   let passwordHash=previous?.password_hash
   if(Object.hasOwn(body,'password')) {
@@ -72,28 +72,31 @@ async function usedAccounts(client,ids) {
   const {rows}=await client.query(`SELECT u.id FROM patient_transfer.users u WHERE u.id=ANY($1::uuid[]) AND (${checks.join(' OR ')||'false'})`,[ids])
   return new Set(rows.map(row=>row.id))
 }
-// A staff account made by mistake can be deleted only while no record refers to it (no driver link,
-// no booking, trip, audit or other action). Anything else is suspended instead. Audit keeps the record.
+// FR-044 delete: refused for the admin's own account, the last active admin and an account linked to a
+// driver still on the roster (delete the driver first). No record refers to it: removed. Otherwise
+// (it booked, drove, approved or changed something): hidden, so history keeps the name, and the
+// username is freed. A hidden account can never sign in. Audit keeps the record.
 export async function deleteAccount(client,user,id,body,now) {
   check(user.role==='admin',403,'Administrator authority required')
   fields(body,['expectedRevision','reason'],['expectedRevision','reason'])
   const reason=text(body.reason,'reason',1000)
-  const {rows:[row]}=await client.query('SELECT * FROM patient_transfer.users WHERE id=$1 FOR UPDATE',[uuid(id)])
+  const {rows:[row]}=await client.query('SELECT * FROM patient_transfer.users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[uuid(id)])
   check(row&&staffRoles.includes(row.role),404,'Staff account not found')
   check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(row.revision),409,'Account changed; reload current revision')
   check(row.id!==user.id,409,'You cannot delete your own account',{code:'OWN_ACCOUNT'})
-  const {rowCount:linked}=await client.query('SELECT 1 FROM patient_transfer.drivers WHERE user_id=$1',[row.id])
+  const {rowCount:linked}=await client.query('SELECT 1 FROM patient_transfer.drivers WHERE user_id=$1 AND deleted_at IS NULL',[row.id])
   check(!linked,409,'Account is linked to a driver; delete or relink the driver first',{code:'ACCOUNT_LINKED_DRIVER'})
   if(row.role==='admin'&&row.active) {
     const {rowCount}=await client.query("SELECT 1 FROM patient_transfer.users WHERE role='admin' AND active AND id<>$1",[row.id])
     check(rowCount>0,409,'At least one active administrator must remain',{code:'LAST_ACTIVE_ADMIN'})
   }
-  check(!(await usedAccounts(client,[row.id])).size,409,'Account has history; suspend it instead',{code:'ACCOUNT_IN_USE'})
+  const used=(await usedAccounts(client,[row.id])).size>0
   await client.query('DELETE FROM patient_transfer.auth_sessions WHERE user_id=$1',[row.id])
-  await client.query('DELETE FROM patient_transfer.users WHERE id=$1',[row.id])
+  if(used) await client.query('UPDATE patient_transfer.users SET active=false,deleted_at=$2,access_version=access_version+1 WHERE id=$1',[row.id,now])
+  else await client.query('DELETE FROM patient_transfer.users WHERE id=$1',[row.id])
   await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at,before_data,after_data)
-    VALUES($1,'DELETE_STAFF_ACCOUNT','staff_account',$2,$3,$4,$5,NULL)`,[user.id,row.id,reason,now,snapshot(row)])
-  return {id:row.id,deleted:true}
+    VALUES($1,'DELETE_STAFF_ACCOUNT','staff_account',$2,$3,$4,$5,$6)`,[user.id,row.id,reason,now,snapshot(row),used?{deletedAt:new Date(now).toISOString(),historyKept:true}:null])
+  return {id:row.id,deleted:true,historyKept:used}
 }
 
 export async function adminSummary(client,user) {

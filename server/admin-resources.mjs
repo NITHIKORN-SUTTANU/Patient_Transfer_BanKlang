@@ -11,8 +11,8 @@ function snapshot(row,kind) {
 export async function resourceRow(client,kind,id,lock=false) {
   kindKey(kind)
   const {rows:[row]}=await client.query(kind==='vehicles'
-    ?`SELECT v.*,to_json(v.capabilities) AS capabilities FROM patient_transfer.vehicles v WHERE id=$1 ${lock?'FOR UPDATE':''}`
-    :`SELECT d.*,to_json(d.capabilities) AS capabilities,u.display_name AS name FROM patient_transfer.drivers d JOIN patient_transfer.users u ON u.id=d.user_id WHERE d.id=$1 ${lock?'FOR UPDATE OF d':''}`,[uuid(id)])
+    ?`SELECT v.*,to_json(v.capabilities) AS capabilities FROM patient_transfer.vehicles v WHERE id=$1 AND deleted_at IS NULL ${lock?'FOR UPDATE':''}`
+    :`SELECT d.*,to_json(d.capabilities) AS capabilities,u.display_name AS name FROM patient_transfer.drivers d JOIN patient_transfer.users u ON u.id=d.user_id WHERE d.id=$1 AND d.deleted_at IS NULL ${lock?'FOR UPDATE OF d':''}`,[uuid(id)])
   check(row,404,'Resource not found')
   return row
 }
@@ -61,7 +61,7 @@ export async function saveResource(client,user,kind,body,now,id) {
   }
   let saved
   if(kind==='vehicles') {
-    const {rowCount:duplicate}=await client.query('SELECT 1 FROM patient_transfer.vehicles WHERE lower(plate)=lower($1) AND ($2::uuid IS NULL OR id<>$2)',[plate,id??null])
+    const {rowCount:duplicate}=await client.query('SELECT 1 FROM patient_transfer.vehicles WHERE lower(plate)=lower($1) AND deleted_at IS NULL AND ($2::uuid IS NULL OR id<>$2)',[plate,id??null])
     check(!duplicate,409,'Vehicle plate already in use',{code:'PLATE_IN_USE'})
     const values=[name,plate,vehicleType,capabilities,body.active]
     const result=id?await client.query(`UPDATE patient_transfer.vehicles SET name=$1,plate=$2,vehicle_type=$3,capabilities=$4,active=$5 WHERE id=$6 RETURNING *,to_json(capabilities) AS capabilities`,[...values,id])
@@ -69,9 +69,9 @@ export async function saveResource(client,user,kind,body,now,id) {
     saved=result.rows[0]
   } else {
     const userId=uuid(body.userId)
-    const {rows:[account]}=await client.query('SELECT id,role,active FROM patient_transfer.users WHERE id=$1 FOR SHARE',[userId])
+    const {rows:[account]}=await client.query('SELECT id,role,active FROM patient_transfer.users WHERE id=$1 AND deleted_at IS NULL FOR SHARE',[userId])
     check(account?.role==='driver'&&(!body.active||account.active),422,'An eligible driver account is required')
-    const {rowCount:linked}=await client.query('SELECT 1 FROM patient_transfer.drivers WHERE user_id=$1 AND ($2::uuid IS NULL OR id<>$2)',[userId,id??null])
+    const {rowCount:linked}=await client.query('SELECT 1 FROM patient_transfer.drivers WHERE user_id=$1 AND deleted_at IS NULL AND ($2::uuid IS NULL OR id<>$2)',[userId,id??null])
     check(!linked,409,'Account already linked to another driver',{code:'DRIVER_ALREADY_LINKED'})
     check(typeof body.phone==='string',400,'Driver contact phone required')
     const phone=body.phone.replace(/[\s-]/g,'').replace(/^\+66/,'0')
@@ -88,10 +88,19 @@ export async function saveResource(client,user,kind,body,now,id) {
   return after
 }
 
-// A vehicle or driver added by mistake can be deleted only while nothing in operations refers to it:
-// no schedule (proposed, committed or released) and no readiness hold. Anything used stays, and is
-// turned off instead (FR-044). Its availability windows and position confirmations go with it; the
-// audit keeps the deleted record. A driver's login account is not deleted, only unlinked.
+// Work a vehicle or driver still has: an unreleased schedule (proposed or committed) of a booking
+// that has not ended, or a readiness hold not yet confirmed.
+export async function unfinishedWork(client,kind,id) {
+  const key=kindKey(kind)
+  const {rowCount}=await client.query(`SELECT 1 FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id
+      WHERE s.${key}=$1 AND s.released_at IS NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')
+    UNION ALL SELECT 1 FROM patient_transfer.resource_holds WHERE ${key}=$1 AND ends_at IS NULL LIMIT 1`,[id])
+  return rowCount>0
+}
+// FR-044 delete: refused while the vehicle or driver has current or future work. Never used in any
+// booking: removed with its windows and position confirmations. Only finished work: hidden (turned off,
+// marked deleted, future windows removed) so trip history keeps it, and its plate or account link is
+// freed for a new record. A driver's login account is kept either way. Audit keeps the record.
 export async function deleteResource(client,user,kind,id,body,now) {
   check(user.role==='admin',403,'Administrator authority required')
   const key=kindKey(kind)
@@ -99,18 +108,23 @@ export async function deleteResource(client,user,kind,id,body,now) {
   const reason=text(body.reason,'reason',1000)
   const previous=await resourceRow(client,kind,id,true)
   check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(previous.revision),409,'Resource changed; reload revision')
+  check(!(await unfinishedWork(client,kind,previous.id)),409,'Resource has current or future work; reassign it first',{code:'RESOURCE_UNFINISHED_WORK'})
   const {rowCount:used}=await client.query(`SELECT 1 FROM patient_transfer.schedules WHERE ${key}=$1
     UNION ALL SELECT 1 FROM patient_transfer.resource_holds WHERE ${key}=$1 LIMIT 1`,[previous.id])
-  check(!used,409,'Resource has booking history; turn it off instead',{code:'RESOURCE_IN_USE'})
-  await client.query(`DELETE FROM patient_transfer.availability_windows WHERE ${key}=$1`,[previous.id])
-  await client.query(`DELETE FROM patient_transfer.resource_position_updates WHERE ${key}=$1`,[previous.id])
-  await client.query(`DELETE FROM patient_transfer.${kind} WHERE id=$1`,[previous.id])
+  if(used) {
+    await client.query(`DELETE FROM patient_transfer.availability_windows WHERE ${key}=$1 AND ends_at>$2`,[previous.id,now])
+    await client.query(`UPDATE patient_transfer.${kind} SET active=false,deleted_at=$2 WHERE id=$1`,[previous.id,now])
+  } else {
+    await client.query(`DELETE FROM patient_transfer.availability_windows WHERE ${key}=$1`,[previous.id])
+    await client.query(`DELETE FROM patient_transfer.resource_position_updates WHERE ${key}=$1`,[previous.id])
+    await client.query(`DELETE FROM patient_transfer.${kind} WHERE id=$1`,[previous.id])
+  }
   if(kind==='drivers') {
     await client.query('UPDATE patient_transfer.auth_sessions SET revoked_at=coalesce(revoked_at,$2) WHERE user_id=$1',[previous.user_id,now])
     await client.query('UPDATE patient_transfer.users SET access_version=access_version+1 WHERE id=$1',[previous.user_id])
   }
-  await audit(client,user,'DELETE_RESOURCE',kind,previous.id,snapshot(previous,kind),null,reason,now)
-  return {id:previous.id,deleted:true}
+  await audit(client,user,'DELETE_RESOURCE',kind,previous.id,snapshot(previous,kind),used?{deletedAt:new Date(now).toISOString(),historyKept:true}:null,reason,now)
+  return {id:previous.id,deleted:true,historyKept:!!used}
 }
 
 // pg reads a date column as local midnight; keep the calendar day as written.

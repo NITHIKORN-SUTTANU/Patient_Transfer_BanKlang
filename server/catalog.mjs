@@ -4,9 +4,9 @@ export async function catalog(client,user) {
   const {rows:villages}=await client.query('SELECT id,village_number AS number,name FROM patient_transfer.service_villages WHERE active ORDER BY village_number')
   const result={hospitals,villages}
   if(['dispatcher','admin'].includes(user.role)) {
-    const {rows:vehicles}=await client.query(`SELECT v.id,v.name,v.plate,v.active,to_json(v.capabilities) AS capabilities,
+    const {rows:vehicles}=await client.query(`SELECT v.id,v.name,v.plate,v.active,v.deleted_at IS NOT NULL AS deleted,to_json(v.capabilities) AS capabilities,
       EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.vehicle_id=v.id AND h.ends_at IS NULL) AS held FROM patient_transfer.vehicles v ORDER BY v.name`)
-    const {rows:drivers}=await client.query(`SELECT d.id,u.display_name AS name,d.active AND u.active AND u.role='driver' AS active,to_json(d.capabilities) AS capabilities,
+    const {rows:drivers}=await client.query(`SELECT d.id,u.display_name AS name,d.active AND u.active AND u.role='driver' AS active,d.deleted_at IS NOT NULL AS deleted,to_json(d.capabilities) AS capabilities,
       EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.driver_id=d.id AND h.ends_at IS NULL) AS held
       FROM patient_transfer.drivers d JOIN patient_transfer.users u ON u.id=d.user_id ORDER BY u.display_name`)
     const {rows:locations}=await client.query('SELECT id,name,kind,ST_Y(point::geometry) AS latitude,ST_X(point::geometry) AS longitude FROM patient_transfer.locations WHERE active ORDER BY kind,name')
@@ -16,16 +16,20 @@ export async function catalog(client,user) {
     if(user.role==='admin') {
       result.locations=locations.filter(location=>['depot','hospital'].includes(location.kind))
       const {rows:links}=await client.query(`SELECT id,user_id,active,
-        EXISTS(SELECT 1 FROM patient_transfer.schedules s WHERE s.driver_id=drivers.id) OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.driver_id=drivers.id) AS used,phone,revision,location_id,available_at,to_char(daily_starts,'HH24:MI') AS daily_start,to_char(daily_ends,'HH24:MI') AS daily_end FROM patient_transfer.drivers`)
+        EXISTS(SELECT 1 FROM patient_transfer.schedules s WHERE s.driver_id=drivers.id) OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.driver_id=drivers.id) AS used,
+        EXISTS(SELECT 1 FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id WHERE s.driver_id=drivers.id AND s.released_at IS NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED'))
+          OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.driver_id=drivers.id AND h.ends_at IS NULL) AS busy,phone,revision,location_id,available_at,to_char(daily_starts,'HH24:MI') AS daily_start,to_char(daily_ends,'HH24:MI') AS daily_end FROM patient_transfer.drivers`)
       result.drivers=drivers.map(driver=>{
         const row=links.find(link=>link.id===driver.id)
-        return {...driver,accountId:row.user_id,rosterActive:row.active,used:row.used,phone:row.phone,revision:Number(row.revision),locationId:row.location_id,availableAt:row.available_at,dailyStartTime:row.daily_start,dailyEndTime:row.daily_end}
+        return {...driver,accountId:row.user_id,rosterActive:row.active,used:row.used,busy:row.busy,phone:row.phone,revision:Number(row.revision),locationId:row.location_id,availableAt:row.available_at,dailyStartTime:row.daily_start,dailyEndTime:row.daily_end}
       })
       const {rows:vehicleRows}=await client.query(`SELECT id,revision,vehicle_type,location_id,available_at,
-        EXISTS(SELECT 1 FROM patient_transfer.schedules s WHERE s.vehicle_id=vehicles.id) OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.vehicle_id=vehicles.id) AS used FROM patient_transfer.vehicles`)
+        EXISTS(SELECT 1 FROM patient_transfer.schedules s WHERE s.vehicle_id=vehicles.id) OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.vehicle_id=vehicles.id) AS used,
+        EXISTS(SELECT 1 FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id WHERE s.vehicle_id=vehicles.id AND s.released_at IS NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED'))
+          OR EXISTS(SELECT 1 FROM patient_transfer.resource_holds h WHERE h.vehicle_id=vehicles.id AND h.ends_at IS NULL) AS busy FROM patient_transfer.vehicles`)
       result.vehicles=vehicles.map(vehicle=>{
         const row=vehicleRows.find(row=>row.id===vehicle.id)
-        return {...vehicle,revision:Number(row.revision),vehicleType:row.vehicle_type,used:row.used,locationId:row.location_id,availableAt:row.available_at}
+        return {...vehicle,revision:Number(row.revision),vehicleType:row.vehicle_type,used:row.used,busy:row.busy,locationId:row.location_id,availableAt:row.available_at}
       })
       const {rows:[configuration]}=await client.query(`SELECT s.depot_name AS center,ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude,
         to_char(s.opens_at,'HH24:MI') AS "opensAt",to_char(s.closes_at,'HH24:MI') AS "closesAt"

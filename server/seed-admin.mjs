@@ -224,7 +224,7 @@ export async function adminAnalytics(client, user) {
           FROM patient_transfer.bookings b LEFT JOIN patient_transfer.hospitals h ON h.id = b.hospital_id GROUP BY 1) hs) AS hospitals,
       (SELECT count(DISTINCT (appointment_at AT TIME ZONE 'Asia/Bangkok')::date)::int FROM patient_transfer.bookings) AS active_days,
       (SELECT count(*)::int FROM patient_transfer.vehicles WHERE active) AS active_vehicles,
-      (SELECT count(*)::int FROM patient_transfer.vehicles) AS total_vehicles
+      (SELECT count(*)::int FROM patient_transfer.vehicles WHERE deleted_at IS NULL) AS total_vehicles
   `)
   return agg
 }

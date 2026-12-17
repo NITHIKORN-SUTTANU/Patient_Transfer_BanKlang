@@ -445,7 +445,7 @@ export function DispatcherPage() {
 
   // Compute compact fleet capacity & per-date conflict lookup once for rendered rows.
   const fleetVehiclesForCap: CapacityVehicleInput[] = remote.data?.catalog.vehicles?.length
-    ? remote.data.catalog.vehicles.map(v => ({ ...v, label: `${v.name} · ${v.plate}` }))
+    ? remote.data.catalog.vehicles.filter(v => !v.deleted).map(v => ({ ...v, label: `${v.name} · ${v.plate}` }))
     : state.vehicles
   const totalFleetCount = fleetVehiclesForCap.length
   const activeFleetVehicles = fleetVehiclesForCap.filter(v => v.active && !v.held)
