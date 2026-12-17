@@ -94,3 +94,62 @@
 .driver-modal .driver-arrow { margin:12px 0; }
 .driver-modal h3 { margin:0 0 24px; }
 .driver-failed textarea { width: 100%; min-height: 120px; padding: 14px 16px; border: 1.5px solid #96ada6; border-radius: 12px; background: white; color: var(--color-ink); font: inherit; resize: vertical; }
+
+/* Trip details: summary of who and what to prepare, the route as one timeline, then the contact. */
+.driver-sheet { display:grid; gap:20px; grid-template-areas:'summary' 'route' 'contact'; }
+.driver-sheet > section { min-width:0; background:white; border:1px solid #d9e8e3; border-radius:16px; padding:20px; }
+.driver-sheet-summary { grid-area:summary; }
+.driver-sheet-route { grid-area:route; }
+.driver-sheet-contact { grid-area:contact; }
+.driver-shell .driver-sheet h2 { margin:0 0 14px; }
+.driver-sheet-when { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; margin:0 0 14px; color:#49635f; }
+.driver-sheet-when > span { display:inline-flex; align-items:center; gap:6px; }
+.driver-sheet-when svg { width:18px; height:18px; flex:none; }
+.driver-sheet-label { margin:0; color:#49635f; }
+.driver-shell .driver-sheet-summary h2 { font-size:26px; line-height:1.3; margin:2px 0 16px; overflow-wrap:anywhere; }
+.driver-needs { display:flex; flex-wrap:wrap; gap:8px; margin:0; padding:0; list-style:none; }
+.driver-needs li { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:10px; background:#fff4dd; color:#7a4d00; font-weight:700; }
+.driver-needs li.driver-need-mobility { background:#eaf7f3; color:var(--color-primary); }
+.driver-needs svg { width:20px; height:20px; flex:none; }
+
+.driver-route { list-style:none; margin:0; padding:0; }
+.driver-stop { position:relative; display:grid; grid-template-columns:74px minmax(0,1fr); gap:0 34px; padding-bottom:24px; }
+.driver-stop:last-child { padding-bottom:0; }
+.driver-stop > time { font-size:20px; font-weight:700; line-height:1.4; font-variant-numeric:tabular-nums; text-align:right; color:#1f3b38; }
+.driver-stop > div { position:relative; min-width:0; }
+/* The rail runs between the dots; each dot marks a place on the route. */
+.driver-stop::before { content:''; position:absolute; left:85px; top:9px; width:12px; height:12px; border-radius:50%; background:white; border:3px solid var(--color-primary); box-sizing:border-box; z-index:1; }
+.driver-stop:not(:last-child)::after { content:''; position:absolute; left:90px; top:20px; bottom:-8px; width:2px; background:#c8ded6; }
+.driver-stop-kind { display:block; color:#49635f; }
+.driver-stop strong { display:block; font-size:18px; line-height:1.45; overflow-wrap:anywhere; }
+.driver-stop p { margin:4px 0 0; }
+.driver-stop.is-pickup::before { width:18px; height:18px; left:82px; top:6px; background:var(--color-primary); border-color:var(--color-primary); box-shadow:0 0 0 4px #d7efe7; }
+.driver-stop.is-pickup > time { color:var(--color-primary); font-size:26px; line-height:1.1; }
+.driver-stop.is-pickup strong { font-size:20px; }
+.driver-stop.is-hospital::before { border-radius:3px; }
+.driver-stop .driver-stop-map { margin-top:14px; width:auto; }
+.driver-stop .driver-stop-map svg { width:20px; height:20px; }
+.driver-appointment { font-weight:700; }
+.driver-stop-note { color:#49635f; }
+
+.driver-contact-name { margin:0 0 14px; font-size:18px; font-weight:700; overflow-wrap:anywhere; }
+.driver-contact-call { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:2px 14px; min-height:64px; padding:12px 16px; border-radius:12px; background:var(--color-primary); color:white; text-decoration:none; }
+.driver-contact-call svg { grid-row:span 2; width:26px; height:26px; }
+.driver-contact-call span { font-size:15px; opacity:.9; }
+.driver-contact-call strong { font-size:20px; font-variant-numeric:tabular-nums; letter-spacing:.02em; }
+.driver-contact-call:focus-visible { outline:3px solid #2563eb; outline-offset:3px; }
+
+@media (min-width:900px) {
+  .driver-sheet { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); grid-template-areas:'summary summary' 'route contact'; align-items:start; }
+}
+@media (max-width:359px) {
+  .driver-sheet > section { padding:16px; }
+  .driver-stop { grid-template-columns:58px minmax(0,1fr); gap:0 26px; }
+  .driver-stop > time { font-size:18px; }
+  .driver-stop.is-pickup > time { font-size:21px; }
+  .driver-stop::before { left:65px; }
+  .driver-stop:not(:last-child)::after { left:70px; }
+  .driver-stop.is-pickup::before { left:62px; }
+  .driver-stop .driver-stop-map.booking-button { padding:10px 12px; white-space:nowrap; }
+  .driver-stop .driver-stop-map svg { display:none; }
+}

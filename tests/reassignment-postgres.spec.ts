@@ -50,7 +50,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
       await expect(page.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
     }
     await open(oldDriver, 'synthetic-driver', `/driver/details?booking=${original.id}`)
-    await expect(oldDriver.getByText(`ผู้รับบริการ • ${original.patientName}`, { exact: true })).toBeVisible()
+    await expect(oldDriver.getByRole('heading', { name: original.patientName, exact: true })).toBeVisible()
     await oldDriver.getByRole('button', { name: 'เริ่มงาน', exact: true }).click()
     await expect(oldDriver.getByRole('dialog', { name: 'ยืนยันการอัปเดตสถานะ', exact: true })).toBeVisible()
     await open(newDriver, 'synthetic-driver2', `/driver/details?booking=${original.id}`)
@@ -130,7 +130,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
     await expect(oldDriver.getByRole('heading', { name: 'ไม่พบงานที่มอบหมายให้คนขับนี้', exact: true })).toBeVisible()
     await expect(oldDriver.getByText(original.patientName, { exact: false })).toHaveCount(0)
     await newDriver.getByRole('button', { name: 'โหลดข้อมูลล่าสุด', exact: true }).click()
-    await expect(newDriver.getByText(`ผู้รับบริการ • ${original.patientName}`, { exact: true })).toBeVisible()
+    await expect(newDriver.getByRole('heading', { name: original.patientName, exact: true })).toBeVisible()
     await newDriver.getByRole('button', { name: 'เริ่มงาน', exact: true }).click()
     const newWrite = newDriver.waitForResponse(response => response.url().endsWith('/commands') && response.request().method() === 'POST')
     await newDriver.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
@@ -243,7 +243,7 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
     await expect(citizen.getByRole('button', { name: 'ยืนยันยกเลิกการจอง', exact: true })).toBeDisabled()
     await staff(newDriver, replaceDriver ? 'synthetic-driver2' : 'synthetic-driver', `/driver/details?booking=${booking.id}`)
     if (replaceDriver) await expect(newDriver.getByRole('heading', { name: 'ไม่พบงานที่มอบหมายให้คนขับนี้', exact: true })).toBeVisible()
-    else await expect(newDriver.getByText(`ผู้รับบริการ • ${booking.patientName}`, { exact: true })).toBeVisible()
+    else await expect(newDriver.getByRole('heading', { name: booking.patientName, exact: true })).toBeVisible()
     f.control.now = '2030-01-15T00:52:00.000Z'
     // A fresh synthetic route is shorter, keeping the replacement departure in the future.
     f.control.minutes = 15
@@ -384,17 +384,10 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
     await driverStep(newDriver, 'ออกจากต้นทางไปรับผู้ป่วย')
     expect((await f.get(booking.id)).status).toBe('PICKING_UP')
     f.control.now = new Date(Date.parse(f.control.now) + 60000).toISOString()
+    // The dispatcher screen now releases a whole trip's hold at the depot in one press; the server's
+    // per-resource readiness route still confirms one resource at a stated location, as checked here.
     async function ready(value: string, location = pickup, status = 200) {
-      const summary = dispatcher.getByText('ยืนยันตำแหน่งและความพร้อมรถหรือคนขับ', { exact: true })
-      if (await summary.locator('..').getAttribute('open') === null) await summary.click()
-      await dispatcher.getByRole('combobox', { name: 'ทรัพยากรที่ตรวจสอบ', exact: true }).selectOption(value)
-      await dispatcher.getByRole('combobox', { name: 'ตำแหน่งปัจจุบันที่ยืนยันแล้ว', exact: true }).selectOption(location)
-      await dispatcher.getByRole('textbox', { name: 'เหตุผลและผลตรวจสอบ', exact: true }).fill('ตรวจตำแหน่งจริงและพร้อมใช้งานแล้ว')
-      await dispatcher.getByRole('checkbox', { name: 'ยืนยันตำแหน่งจริงและความพร้อมของทรัพยากรนี้แล้ว', exact: true }).check()
-      const response = dispatcher.waitForResponse(row => row.url().endsWith('/readiness') && row.request().method() === 'POST')
-      await dispatcher.getByRole('button', { name: 'ยืนยันความพร้อมทรัพยากรนี้', exact: true }).click()
-      expect((await response).status()).toBe(status)
-      await expect(dispatcher.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
+      await f.request(`/resources/${value}/readiness`, 'dispatcher', { locationId: location, reason: 'ตรวจตำแหน่งจริงและพร้อมใช้งานแล้ว' }, status)
     }
     if (variant !== 'both') {
       const current = await recoveryFingerprint(f.pool)
