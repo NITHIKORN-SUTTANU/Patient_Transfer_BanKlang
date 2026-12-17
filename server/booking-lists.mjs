@@ -57,15 +57,15 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
       ORDER BY ${order} LIMIT ${pageSize + 1}`, values)
     const page = rows.slice(0, pageSize)
     // Hydrate within the same snapshot in one round trip, then restore cursor order.
-    const hydrated = history || future ? null : new Map((await bookingRows(client, page.map(row => row.id))).map(row => [row.id, row]))
+    const hydrated = history ? null : new Map((await bookingRows(client, page.map(row => row.id))).map(row => [row.id, row]))
     const bookings = []
     for (const row of page) {
       if (history) bookings.push({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt })
-      else if (future) bookings.push({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt, departureAt: row.departureAt, pickupAt: row.pickupAt })
       else {
+        // Later-day trips carry the same details as today's work, read-only (FR-032).
         const booking = hydrated.get(row.id)
         check(booking, 404, 'Booking not found')
-        authorizeBooking(user, booking)
+        authorizeBooking(user, booking, { read: future })
         bookings.push(serialize(booking, user))
       }
     }

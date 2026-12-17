@@ -6,7 +6,6 @@ import { staffRequest, useStaffSession } from './staffSession'
 import { bookingPages } from './bookingPages'
 
 export interface DriverHistory { id: string; reference: string; status: string; appointmentAt: string }
-interface FutureDriverJob extends DriverHistory { departureAt: string; pickupAt: string }
 export type DriverPhase = 'assigned' | 'started' | 'going_to_pickup' | 'patient_onboard' | 'going_to_hospital' | 'delivered'
 export const driverStages: DriverPhase[] = ['assigned', 'started', 'going_to_pickup', 'patient_onboard', 'going_to_hospital', 'delivered']
 export const driverLabels: Record<DriverPhase, string> = { assigned: 'ได้รับมอบหมาย', started: 'เริ่มงานแล้ว · ยังไม่ออกจากต้นทาง', going_to_pickup: 'กำลังไปรับผู้ป่วย', patient_onboard: 'รับผู้ป่วยขึ้นรถแล้ว', going_to_hospital: 'กำลังเดินทางไปโรงพยาบาล', delivered: 'ส่งถึงโรงพยาบาล' }
@@ -21,7 +20,7 @@ export function driverCommand(booking: Booking, type: string, reason?: string) {
 }
 export function useDriverData(showFuture: boolean) {
   const session = useStaffSession()
-  const [data, setData] = useState<{ jobs: Booking[]; history: DriverHistory[]; future: FutureDriverJob[] } | null>(null)
+  const [data, setData] = useState<{ jobs: Booking[]; history: DriverHistory[]; future: Booking[] } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
@@ -36,16 +35,18 @@ export function useDriverData(showFuture: boolean) {
       bookingPages<ApiBooking>(staffRequest, '/bookings', pages),
       bookingPages<DriverHistory>(staffRequest, '/driver/history', historyPages),
       staffRequest<Pick<Catalog, 'hospitals'>>('/catalog'),
-      showFuture ? bookingPages<FutureDriverJob>(staffRequest, '/driver/future', futurePages) : { bookings: [], hasMore: false },
+      showFuture ? bookingPages<ApiBooking>(staffRequest, '/driver/future', futurePages) : { bookings: [], hasMore: false },
     ]).then(([jobs, history, catalog, future]) => {
       if (!active) return
       setError('')
       setUpdatedAt(Date.now())
       setMore({ jobs: jobs.hasMore, history: history.hasMore, future: future.hasMore })
-      setData({ jobs: jobs.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && ['ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status)).map(row => viewBooking(row, { ...catalog, vehicles: [], drivers: [], locations: [], depotLocationId: null })),
+      const view = { ...catalog, vehicles: [], drivers: [], locations: [], depotLocationId: null }
+      setData({ jobs: jobs.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && ['ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status)).map(row => viewBooking(row, view)),
         // Whitelist history fields: never retain patient/contact/location data in history state.
         history: history.bookings.map(row => ({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt })),
-        future: future.bookings.map(({ id, reference, status, appointmentAt, departureAt, pickupAt }) => ({ id, reference, status, appointmentAt, departureAt, pickupAt })) })
+        // Later-day trips: same card and details as today's work, but they cannot be started yet.
+        future: future.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && row.status === 'ASSIGNED' && !row.startedAt).map(row => viewBooking(row, view)) })
     }).catch(error => {
       if (!active) return
       // A failed background refresh keeps the last good jobs on screen; only access errors clear them.

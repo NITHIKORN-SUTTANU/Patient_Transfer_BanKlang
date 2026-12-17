@@ -1242,13 +1242,11 @@ export async function handleDemoApiRequest<T>(
   if (pathname === '/driver/future') {
     const driverId = driverIdFromToken(options.token, db)
     const today = bangkokDateFromMs(Date.now())
+    // Same booking shape as today's work (read-only on the driver screen until the trip day).
     const bookings = mergeWithOverlayBookings(db)
-      .flatMap(({ id, reference, status, appointmentAt, schedule, driverId: bookingDriverId, startedAt }) =>
-        driverId && bookingDriverId === driverId && status === 'ASSIGNED' && !startedAt && schedule &&
-        bangkokDateFromMs(Date.parse(schedule.departureAt)) > today
-          ? [{ id, reference, status, appointmentAt, departureAt: schedule.departureAt, pickupAt: schedule.pickupAt }]
-          : [])
-      .sort((a, b) => Date.parse(a.departureAt) - Date.parse(b.departureAt))
+      .filter(b => driverId && b.driverId === driverId && b.status === 'ASSIGNED' && !b.startedAt && b.schedule &&
+        bangkokDateFromMs(Date.parse(b.schedule.departureAt)) > today)
+      .sort((a, b) => Date.parse(a.schedule!.departureAt) - Date.parse(b.schedule!.departureAt))
     return { bookings, nextCursor: null } as T
   }
 

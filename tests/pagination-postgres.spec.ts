@@ -218,7 +218,7 @@ test('paginated operational reads retain driver shift scope and active overrun a
   } finally { await f.close() }
 })
 
-test('driver dashboard lists only the signed-in driver’s future assignments without patient details', async ({ page }) => {
+test('driver dashboard lists the signed-in driver’s later-day assignments read-only', async ({ page }) => {
   test.setTimeout(60000)
   const f = await startOperationalTestApi()
   try {
@@ -230,26 +230,31 @@ test('driver dashboard lists only the signed-in driver’s future assignments wi
       villageId: ids.village, hospitalId: ids.hospital, mobility: 'standard', appointmentAt: '2030-01-16T09:00:00+07:00',
     }, 201)
     const approved = await f.command(request, 'APPROVE')
-    const origin = { originKind: 'previous_hospital', originLocationId: today.hospitalLocationId, previousBookingId: today.id }
+    // FR-020: a later day starts at the depot, so the next-day trip does not chain from today's hospital.
+    const origin = {}
     const proposed = await f.request(`/bookings/${request.id}/schedule`, 'dispatcher', f.selection(approved, origin))
     const future = await f.request(`/bookings/${request.id}/assignment`, 'dispatcher', f.selection(proposed, origin))
     f.control.now = today.schedule!.departureAt
     await f.login('driver')
     await f.login('dispatcher')
     await f.request('/driver/future', 'dispatcher', undefined, 403)
-    await f.request(`/bookings/${future.id}`, 'driver', undefined, 403)
+    // A later-day trip is readable with today's details, but cannot be started or reported before its day.
+    const readable = await f.request(`/bookings/${future.id}`, 'driver')
+    expect(readable.patientName).toBe('ผู้ป่วยวันอื่น')
+    await f.command(readable, 'START_TRIP', {}, 'driver', 403)
+    await f.command(readable, 'REPORT_INCIDENT', { reason: 'Synthetic early report' }, 'driver', 403)
     const response = await f.request('/driver/future', 'driver')
-    expect(response.bookings).toEqual([{
-      id: future.id, reference: future.reference, status: 'ASSIGNED', appointmentAt: future.appointmentAt,
-      departureAt: future.schedule.departureAt, pickupAt: future.schedule.pickupAt,
-    }])
+    expect(response.bookings.map((b: { id: string; patientName: string; schedule: { pickupAt: string } }) => [b.id, b.patientName, b.schedule.pickupAt]))
+      .toEqual([[future.id, 'ผู้ป่วยวันอื่น', future.schedule.pickupAt]])
+    expect(response.bookings[0].requesterName).toBeUndefined()
     await page.clock.setFixedTime(new Date(f.control.now))
     await openStaff(page, f.base, '/driver', 'driver')
     await expect(page.getByRole('heading', { name: 'งานวันอื่น', exact: true })).toBeVisible()
-    await expect(page.getByText(future.reference, { exact: false })).toBeVisible()
-    await expect(page.getByText('ผู้ป่วยวันอื่น', { exact: true })).toHaveCount(0)
-    await expect(page.getByText('จุดรับทดสอบวันอื่น', { exact: false })).toHaveCount(0)
-    await expect(page.locator(`a[href*="${future.id}"]`)).toHaveCount(0)
+    const card = page.locator('article.driver-trip').filter({ hasText: future.id })
+    await expect(card.getByText('ผู้ป่วยวันอื่น', { exact: true })).toBeVisible()
+    await card.getByRole('button', { name: /ดูรายละเอียด/ }).click()
+    await expect(page.getByRole('button', { name: 'เริ่มงาน', exact: true })).toBeDisabled()
+    await expect(page.getByText(/เริ่มงานได้ในวันเดินทาง/)).toBeVisible()
   } finally {
     if (!page.isClosed()) { await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.close() }
     await f.close()

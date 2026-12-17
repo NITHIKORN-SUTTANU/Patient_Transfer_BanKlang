@@ -110,6 +110,7 @@ The original driver screens now use this API through verified roster identity. D
 | `POST /api/admin/availability/:id` | Admin | Revision-checked change preserving coverage of unfinished assignments |
 | `POST /api/admin/availability/:id/retire` | Admin | Retire a window while retaining its row/history and required assignment coverage |
 | `GET /api/driver/history` | Driver | Own terminal references/statuses/dates without patient contact/location data |
+| `GET /api/driver/future` | Driver | Own ASSIGNED, not-started trips departing after today, in the same shape as `/api/bookings` (FR-032). `GET /api/bookings/:id` also reads them; commands on them return 403 until the trip day |
 
 Administrators do not receive operational patient details merely because they administer the service. Account/resource/window and hospital/village/depot/closure settings screens are connected; exports remain pending. The admin catalog excludes saved pickup locations; audit rows redact citizen actor names and expose before/after snapshots only for staff-account changes. Drivers receive assigned current-day details during a verified shift, or details needed for an active trip that overruns the shift; history is minimized separately. The LINE outbox worker is implemented and tested, but is not started by the API and has not sent real messages.
 

@@ -57,21 +57,31 @@ test('driver completes ordered milestones with separate start and departure and 
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
 })
 
-test('งานวันอื่น uses the trip card and disables starting future work', async ({ page }) => {
+test('งานวันอื่น uses the same card as today, opens details, and cannot start or report', async ({ page }) => {
   const row = fixture()
-  await setup(page, row, async route => { await route.abort() })
-  await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: [{
-    id: 'future-id', reference: 'BK-future', status: 'ASSIGNED', appointmentAt: '2026-11-12T10:00:00+07:00',
-    departureAt: '2026-11-12T08:30:00+07:00', pickupAt: '2026-11-12T09:00:00+07:00', patientName: 'รายละเอียดล่วงหน้า',
-  }] } }))
+  const writes: string[] = []
+  await setup(page, row, async route => { writes.push(route.request().url()); await route.abort() })
+  const later = { ...fixture(), id: 'future-id', reference: 'BK-future', patientName: 'ผู้ป่วยวันอื่น', pickupAddress: 'จุดรับวันอื่น', appointmentAt: '2026-11-12T10:00:00+07:00',
+    schedule: { ...fixture().schedule, departureAt: '2026-11-12T08:30:00+07:00', pickupAt: '2026-11-12T09:00:00+07:00', arrivalAt: '2026-11-12T09:40:00+07:00', readyAt: '2026-11-12T10:10:00+07:00' } }
+  await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: [later] } }))
   await page.getByRole('link', { name: 'งานวันนี้', exact: true }).click()
+  await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
   await expect(page.getByRole('heading', { name: 'งานวันอื่น', exact: true })).toBeVisible()
-  const card = page.locator('article.driver-trip').filter({ hasText: 'BK-future' })
+  const card = page.locator('article.driver-trip').filter({ hasText: 'future-id' })
   await expect(card.getByText('09:00 น.', { exact: true })).toBeVisible()
-  await expect(card.getByText(/08:30 น\./)).toBeVisible()
-  await expect(card.getByRole('button', { name: 'เริ่มงาน', exact: true })).toBeDisabled()
-  await expect(card.getByText('รายละเอียดล่วงหน้า', { exact: true })).toHaveCount(0)
-  await expect(card.getByRole('link')).toHaveCount(0)
+  await expect(card).toContainText('วันที่')
+  await expect(card.getByText('ผู้ป่วยวันอื่น', { exact: true })).toBeVisible()
+  await expect(card).toContainText('โรงพยาบาลปลายทาง')
+  await expect(card.getByRole('button', { name: 'เริ่มงาน' })).toHaveCount(0)
+  await card.getByRole('button', { name: /ดูรายละเอียด/ }).click()
+  await expect(page).toHaveURL(/\/driver\/details\?booking=future-id/)
+  await expect(page.getByText('ผู้รับบริการ • ผู้ป่วยวันอื่น')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'เริ่มงาน', exact: true })).toBeDisabled()
+  await expect(page.getByText(/เริ่มงานได้ในวันเดินทาง/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'รายงานเหตุขัดข้อง', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /เปิดแผนที่ไปจุดรับ/ }).click()
+  await expect(page.getByRole('dialog', { name: 'จุดรับผู้ป่วย' })).toContainText('จุดรับวันอื่น')
+  expect(writes).toEqual([])
 })
 
 test('stale execution fails without advancing or losing the confirmation; incident blocks progress', async ({ page }) => {

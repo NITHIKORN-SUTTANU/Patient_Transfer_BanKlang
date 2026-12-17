@@ -63,12 +63,15 @@ export async function bookingRow(client, id, lock = false) {
 export async function bookingRows(client, ids) {
   return ids.length ? readBookingRows(client, ids) : []
 }
-export function authorizeBooking(user, row) {
+// FR-032: a driver acts only on today's work (or a trip already started); `read` also lets them
+// view, never change, their own assigned trips on later days so they can prepare.
+export function authorizeBooking(user, row, {read=false}={}) {
   const driverActive=row.started_at&&!['COMPLETED','CANCELLED','REJECTED','ABORTED'].includes(row.status)
   const tripDay=row.departure_at?new Date(row.departure_at.getTime()+7*3600000).toISOString().slice(0,10):null
+  const laterDay=read&&row.status==='ASSIGNED'&&!row.started_at&&!!tripDay&&tripDay>user.service_day
   check(user.role === 'dispatcher' ||
     (user.role === 'citizen' && row.requester_id === user.id) ||
-    (user.role === 'driver' && !terminal.includes(row.status) && row.driver_id === user.driver_id && (driverActive||(user.in_shift&&tripDay===user.service_day))),403,'Booking access denied')
+    (user.role === 'driver' && !terminal.includes(row.status) && row.driver_id === user.driver_id && (driverActive||laterDay||(user.in_shift&&tripDay===user.service_day))),403,'Booking access denied')
 }
 export async function hydrateTrip(client, row) {
   // An account can have a hidden earlier driver record as well as its current one: take one, current first.

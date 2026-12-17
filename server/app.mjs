@@ -285,7 +285,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         }
         const match=path.match(/^\/api\/bookings\/([^/]+)$/)
         if(request.method==='GET'&&match) {
-          const row=await bookingRow(client,uuid(match[1]));authorizeBooking(user,row);send(200,publicBooking(row,user));return
+          const row=await bookingRow(client,uuid(match[1]));authorizeBooking(user,row,{read:true});send(200,publicBooking(row,user));return
         }
         throw new ApiError(404,'Endpoint not found')
       } finally {client.release()}

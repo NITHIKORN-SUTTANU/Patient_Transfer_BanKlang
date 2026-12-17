@@ -468,7 +468,9 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await request(`/admin/accounts/${ids.driver}`,'admin',{name:linked.name,username:linked.username,role:'driver',active:false,reason:'Synthetic unfinished-work guard',expectedRevision:linked.revision},409)
       assert.equal(booking.status,'ASSIGNED')
       assert.equal((await request('/bookings','driver')).bookings.length,0)
-      await request(`/bookings/${booking.id}`,'driver',undefined,403)
+      // FR-032: a later-day trip is readable by its driver, but cannot be started before its day.
+      assert.equal((await request(`/bookings/${booking.id}`,'driver')).id,booking.id)
+      await command(booking,'START_TRIP',{},'driver',403)
       assert.equal((await request('/catalog','citizen')).vehicles,undefined)
       await request('/admin/audit','officer',undefined,403)
       const originalArrival=booking.schedule.arrivalAt
