@@ -27,6 +27,22 @@ export function nextDriverCommand(phase: DriverPhase) {
 export function driverCommand(booking: Booking, type: string, reason?: string) {
   return staffRequest(`/bookings/${encodeURIComponent(booking.id)}/commands`, { eventId: crypto.randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type, ...(reason ? { reason } : {}) } })
 }
+// Thai wording for the server's refusals of a driver's trip step, so the driver sees the real
+// reason instead of the general "data changed" message. Unknown reasons keep the general text.
+const driverReasonText = new Map([
+  ['Trip cannot start outside its planned service day', 'เลยช่วงเวลาที่เริ่มงานนี้ได้แล้ว งานเริ่มได้เฉพาะในวันเดินทางและก่อนเวลาพร้อมรับงานถัดไปตามแผน กรุณาติดต่อเจ้าหน้าที่จัดรถ'],
+  ['Resource readiness hold blocks trip start', 'รถหรือคนขับยังรอเจ้าหน้าที่จัดรถยืนยันความพร้อมจากงานก่อนหน้า กรุณาติดต่อเจ้าหน้าที่จัดรถ'],
+  ['Resource already executing another trip', 'รถหรือคนขับยังมีงานอื่นที่กำลังดำเนินอยู่ กรุณาจบงานนั้นก่อนเริ่มงานใหม่'],
+  ['Chained origin requires the preceding handover and both resources at the hospital', 'งานนี้ต่อจากงานก่อนหน้า ต้องส่งผู้ป่วยงานก่อนหน้าถึงโรงพยาบาลและรถกับคนขับอยู่ที่โรงพยาบาลนั้นก่อน กรุณาติดต่อเจ้าหน้าที่จัดรถ'],
+  ['Driver is outside an active shift', 'เวลานัดอยู่นอกเวลาทำงานของคนขับ กรุณาติดต่อเจ้าหน้าที่จัดรถ'],
+  ['Planned departure time has not arrived', 'ยังไม่ถึงเวลาออกจากต้นทางตามแผน กรุณาลองอีกครั้งเมื่อถึงเวลา'],
+  ['Planned pickup waiting allowance has not elapsed', 'ยังไม่ครบเวลารอรับผู้ป่วยตามแผน กรุณาลองอีกครั้งภายหลัง'],
+  ['Trip already started or resources held', 'งานนี้เริ่มแล้ว หรือรถและคนขับยังรอการยืนยันความพร้อม กรุณาโหลดข้อมูลล่าสุด'],
+])
+export function driverError(error: unknown) {
+  const known = error instanceof ApiError && error.reason ? driverReasonText.get(error.reason) : undefined
+  return known ?? dispatcherError(error)
+}
 export function useDriverData(showFuture: boolean) {
   const session = useStaffSession()
   const [data, setData] = useState<{ jobs: Booking[]; history: DriverHistory[]; future: Booking[] } | null>(null)

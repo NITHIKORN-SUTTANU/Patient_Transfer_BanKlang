@@ -125,6 +125,25 @@ test('stale execution fails without advancing or losing the confirmation; incide
   await expect(page.getByRole('button', { name: 'รับผู้ป่วยขึ้นรถแล้ว', exact: true })).toBeDisabled()
 })
 
+test('a refused start shows the server reason instead of the general message', async ({ page }) => {
+  const row = fixture()
+  const reasons = ['Trip cannot start outside its planned service day', 'Resource readiness hold blocks trip start', 'Something new']
+  await setup(page, row, route => route.fulfill({ status: 409, json: { error: reasons.shift() } }))
+  const start = async () => {
+    await page.getByRole('button', { name: 'เริ่มงาน', exact: true }).click()
+    await page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
+  }
+  await start()
+  await expect(page.getByRole('alert')).toContainText('เลยช่วงเวลาที่เริ่มงานนี้ได้แล้ว')
+  await page.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await start()
+  await expect(page.getByRole('alert')).toContainText('รอเจ้าหน้าที่จัดรถยืนยันความพร้อมจากงานก่อนหน้า')
+  await page.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await start()
+  await expect(page.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
+  expect(row.status).toBe('ASSIGNED')
+})
+
 test('failed pickup reports through API and preserves readiness hold', async ({ page }) => {
   const row = { ...fixture(), status: 'PICKING_UP', startedAt: '2026-11-11T08:20:00+07:00' }
   await setup(page, row, async route => {

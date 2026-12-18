@@ -5,8 +5,7 @@ import { MunicipalLogo } from '../components/MunicipalLogo'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
 import { StaffSidebarProfile } from '../components/StaffSidebarProfile'
 import { useStaffSession } from '../services/staffSession'
-import { driverCommand, driverLabels, driverStage, driverStages, nextDriverCommand, useDriverData, type DriverPhase } from '../services/driverApi'
-import { dispatcherError } from '../services/dispatcherApi'
+import { driverCommand, driverError, driverLabels, driverStage, driverStages, nextDriverCommand, useDriverData, type DriverPhase } from '../services/driverApi'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Booking } from '../data/seed'
@@ -104,7 +103,7 @@ export function DriverPage() {
       await driverCommand(modalBooking, nextDriverCommand(confirmation.stage))
       setConfirmation(null); remote.reload(); setNotice('บันทึกสถานะงานแล้ว')
       navigate(confirmation.stage === 'going_to_hospital' ? '/driver/history' : `/driver/status?booking=${encodeURIComponent(confirmation.id)}`)
-    } catch (error) { setError(dispatcherError(error)) }
+    } catch (error) { setError(driverError(error)) }
     finally { submitting.current = false; setBusy(false) }
   }
   function requestUpdate() {
@@ -119,7 +118,7 @@ export function DriverPage() {
       await driverCommand(selected, screen === 'incident' ? 'REPORT_INCIDENT' : 'FAILED_PICKUP', failedReason.trim())
       remote.reload(); setNotice(screen === 'incident' ? 'รายงานเหตุขัดข้องแล้ว กรุณารอเจ้าหน้าที่จัดรถ' : 'รายงานรับไม่ได้แล้ว ทรัพยากรยังไม่พร้อมจนกว่าเจ้าหน้าที่จะยืนยัน')
       navigate(screen === 'incident' ? `/driver/status?booking=${encodeURIComponent(selected.id)}` : '/driver/history')
-    } catch (error) { setError(dispatcherError(error)) }
+    } catch (error) { setError(driverError(error)) }
     finally { submitting.current = false; setBusy(false) }
   }
   function tripCard(b: Booking, primary = false, later = false) {
