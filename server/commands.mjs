@@ -39,8 +39,7 @@ export async function applyCommand(client,row,user,body,now,route) {
   const validatedCheck=body.command.type==='REJECT'&&body.command.rejectionKind==='capacity'?await validateCapacityEvidence(client,row,user,body.command.capacityCheckId,route,now):null
   const trip=await hydrateTrip(client,row)
   const actor={id:user.role==='driver'?user.driver_id:user.id,role:user.role}
-  if(body.command.type==='DEPART_ORIGIN') check(row.departure_at&&Date.parse(now)>=row.departure_at.getTime(),409,'Planned departure time has not arrived')
-  if(body.command.type==='DEPART_FOR_HOSPITAL') check(row.pickup_at&&Date.parse(now)>=row.pickup_at.getTime()+row.pickup_waiting_seconds*1000,409,'Planned pickup waiting allowance has not elapsed')
+  // FR-035/FR-037: departure and hospital departure are recorded when they actually happen; planned times guide, not block.
   if(body.command.type==='START_TRIP') {
     const {rows:held}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds WHERE (driver_id=$1 OR vehicle_id=$2)
       AND starts_at<=$3 AND (ends_at IS NULL OR ends_at>$3) LIMIT 1`,[row.driver_id,row.vehicle_id,now])

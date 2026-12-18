@@ -35,8 +35,6 @@ const driverReasonText = new Map([
   ['Resource already executing another trip', 'รถหรือคนขับยังมีงานอื่นที่กำลังดำเนินอยู่ กรุณาจบงานนั้นก่อนเริ่มงานใหม่'],
   ['Chained origin requires the preceding handover and both resources at the hospital', 'งานนี้ต่อจากงานก่อนหน้า ต้องส่งผู้ป่วยงานก่อนหน้าถึงโรงพยาบาลและรถกับคนขับอยู่ที่โรงพยาบาลนั้นก่อน กรุณาติดต่อเจ้าหน้าที่จัดรถ'],
   ['Driver is outside an active shift', 'เวลานัดอยู่นอกเวลาทำงานของคนขับ กรุณาติดต่อเจ้าหน้าที่จัดรถ'],
-  ['Planned departure time has not arrived', 'ยังไม่ถึงเวลาออกจากต้นทางตามแผน กรุณาลองอีกครั้งเมื่อถึงเวลา'],
-  ['Planned pickup waiting allowance has not elapsed', 'ยังไม่ครบเวลารอรับผู้ป่วยตามแผน กรุณาลองอีกครั้งภายหลัง'],
   ['Trip already started or resources held', 'งานนี้เริ่มแล้ว หรือรถและคนขับยังรอการยืนยันความพร้อม กรุณาโหลดข้อมูลล่าสุด'],
 ])
 export function driverError(error: unknown) {

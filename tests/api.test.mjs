@@ -873,9 +873,13 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       now=new Date(planned.departure_at.getTime()-15*60000).toISOString()
       tokens.office=(await request('/auth/login',null,{username:'office-driver',password})).token
       assert.ok((await request('/bookings','office')).bookings.some(item=>item.id===booking.id))
-      now=planned.departure_at.toISOString()
+      now=new Date(planned.departure_at.getTime()-10*60000).toISOString()
       booking=await command(booking,'START_TRIP',{},'office')
       assert.ok(booking.startedAt,'trip started before the hours begin')
+      // FR-035: the vehicle may actually leave before the planned departure.
+      now=new Date(planned.departure_at.getTime()-5*60000).toISOString()
+      booking=await command(booking,'DEPART_ORIGIN',{},'office')
+      assert.equal(booking.status,'PICKING_UP')
       now=stamp('12','06:00')
       await setHours('06:00','16:00')
     })

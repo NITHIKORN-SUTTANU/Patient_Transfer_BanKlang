@@ -171,7 +171,7 @@ test('original driver reconciles committed Start Trip and departure after lost b
   }
 })
 
-test('original driver screen rejects hospital departure one millisecond before pickup waiting ends and retries at the exact boundary', async ({ page }) => {
+test('original driver screen departs for hospital as soon as the patient is on board, before the planned waiting ends', async ({ page }) => {
   test.setTimeout(60000)
   const f = await startOperationalTestApi()
   try {
@@ -209,19 +209,11 @@ test('original driver screen rejects hospital departure one millisecond before p
     expect(pickedUp.status).toBe('PICKED_UP')
     const history = (await f.pool.query('SELECT * FROM patient_transfer.trip_events WHERE booking_id=$1 ORDER BY id', [booking.id])).rows
     expect(history.filter(r => r.command === 'CONFIRM_PICKUP').map(r => r.recorded_at.toISOString())).toEqual([f.control.now])
-    f.control.now = new Date(Date.parse(boundary) - 1).toISOString()
+    // The planned waiting is a guide: the driver leaves when the patient is aboard, before it ends.
+    const early = new Date(Date.parse(boundary) - 1).toISOString()
+    f.control.now = early
     await page.getByRole('button', { name: 'ออกเดินทางไปโรงพยาบาล', exact: true }).click()
-    const before = await recoveryFingerprint(f.pool)
     const routesBefore = [...f.control.routeCalls]
-    response = page.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST')
-    await page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
-    const rejected = await response
-    expect(rejected.status()).toBe(409)
-    expect((await rejected.json()).error).toBe('Planned pickup waiting allowance has not elapsed')
-    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
-    expect(await recoveryFingerprint(f.pool)).toEqual(before)
-    expect(await f.get(booking.id)).toEqual(pickedUp)
-    f.control.now = boundary
     response = page.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
     expect((await response).status()).toBe(200)
@@ -233,7 +225,7 @@ test('original driver screen rejects hospital departure one millisecond before p
     expect(final.patientName).toBe(pickedUp.patientName); expect(final.appointmentAt).toBe(pickedUp.appointmentAt)
     expect(final.schedule).toEqual(pickedUp.schedule)
     const departures = (await f.pool.query("SELECT recorded_at FROM patient_transfer.trip_events WHERE booking_id=$1 AND command='DEPART_FOR_HOSPITAL'", [booking.id])).rows
-    expect(departures.map(r => r.recorded_at.toISOString())).toEqual([boundary])
+    expect(departures.map(r => r.recorded_at.toISOString())).toEqual([early])
     expect((await f.pool.query('SELECT * FROM patient_transfer.trip_events WHERE id=ANY($1::uuid[]) ORDER BY id', [history.map(r => r.id)])).rows).toEqual(history)
     expect((await f.pool.query('SELECT * FROM patient_transfer.schedules WHERE booking_id=$1 ORDER BY id', [booking.id])).rows).toEqual(schedules)
     expect(f.control.routeCalls).toEqual(routesBefore)
