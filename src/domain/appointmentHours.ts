@@ -1,5 +1,5 @@
 /** Default daily service hours (Bangkok time). Administrators may change them (FR-053). */
-export const APPOINTMENT_OPEN = '06:00'
+export const APPOINTMENT_OPEN = '08:00'
 export const APPOINTMENT_CLOSE = '16:00'
 export const MIN_SERVICE_WINDOW_MINUTES = 120
 

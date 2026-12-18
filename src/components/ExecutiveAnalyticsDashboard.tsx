@@ -231,7 +231,7 @@ export function ExecutiveAnalyticsDashboard({
 
     const fleetDenominator = Math.max(1, activeVehicles || totalVehicles || overlay.vehicles.filter(v => v.active).length || 5)
     const activeServiceDays = Math.max(1, daySet.size)
-    // Configured operating hours (FR-053; default 06:00-16:00 = 10 h) per active vehicle per active service day
+    // Configured operating hours (FR-053; default 08:00-16:00 = 8 h) per active vehicle per active service day
     const availableCapacityMinutes = fleetDenominator * activeServiceDays * (clockMinutes(serviceHours.closesAt) - clockMinutes(serviceHours.opensAt))
     const utilizationRate = activeBookings.length > 0
       ? Math.min(100, Math.round((blockedMinutesTotal / availableCapacityMinutes) * 1000) / 10)

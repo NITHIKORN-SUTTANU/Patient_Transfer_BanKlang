@@ -114,7 +114,7 @@ Files are synced and publication is atomic for the tested cooperating processes.
 
 Times use `timestamptz`; closure dates use Bangkok calendar dates. Locations use `geography` with SRID 4326. Villages are a number, name and active status (FR-010). Migration 024 makes the legacy boundary/center/radius columns optional; they are no longer entered or checked. The requester chooses the village, the API accepts only an active village, and the approving dispatcher judges whether the pickup point is eligible.
 
-The database enforces 48-hour submission notice, accepted consent belonging to the requester, profile ownership, route-time arithmetic, the fixed 20/30-minute rules, full 06:00–16:00 operating windows, and independent vehicle/driver overlap exclusions for committed unreleased reservations. Proposals do not reserve resources. Adjacent half-open intervals are allowed.
+The database enforces 48-hour submission notice, accepted consent belonging to the requester, profile ownership, route-time arithmetic, the fixed 20/30-minute rules, the configured service hours on the appointment time (default 08:00–16:00), and independent vehicle/driver overlap exclusions for committed unreleased reservations. Proposals do not reserve resources. Adjacent half-open intervals are allowed.
 
 Commit guards reject closures, operational holds, inactive/ineligible resources, and missing availability windows. Resource deactivation is blocked when unfinished assignments exist. A new closure flags affected assignments for dispatcher review without cancelling them. User suspension, role change, or password change increments the access version and revokes existing sessions. The API now checks these sessions and versions; see `API.md`.
 

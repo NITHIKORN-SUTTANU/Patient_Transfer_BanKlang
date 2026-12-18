@@ -18,7 +18,7 @@ export interface ResourceReservation {
 }
 export interface ServiceCalendar {
   timezone: 'Asia/Bangkok'
-  /** Daily service hours as HH:MM, set by the administrator (FR-053; default 06:00–16:00). */
+  /** Daily service hours as HH:MM, set by the administrator (FR-053; default 08:00–16:00). */
   opensAt: string
   closesAt: string
   closureDates: string[]

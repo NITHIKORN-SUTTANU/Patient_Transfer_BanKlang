@@ -87,7 +87,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
      migrate node scripts/database/create-staff.mjs
    unset STAFF_PASSWORD
    ```
-7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot first (on a new database this creates the service settings; hours start at 06:00–16:00), then service hours, hospitals, villages, closures and **เบอร์โทรติดต่อเทศบาล** (required before go-live if `MUNICIPAL_CONTACT_PHONE` was left empty: citizens who decline consent are shown this number, FR-003); then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
+7. Sign in at `https://<SITE_HOST>/staff/login` and enter, in **การตั้งค่าระบบ**: the depot first (on a new database this creates the service settings; hours start at 08:00–16:00), then service hours, hospitals, villages, closures and **เบอร์โทรติดต่อเทศบาล** (required before go-live if `MUNICIPAL_CONTACT_PHONE` was left empty: citizens who decline consent are shown this number, FR-003); then vehicles, drivers, working windows and staff accounts. Load only approved data; never run the seed import.
 8. Smoke checks over HTTPS: `/api/health`, `/api/config` (LIFF ID present, LINE enabled, correct municipality and hours), `/booking`, `/staff/login`, sign-in for each staff role, a schedule proposal for a test request (proves routing), and a LINE sign-in on Android and iPhone through `https://liff.line.me/<LIFF_ID>`.
 9. Run a restore test ([OPERATIONS.md](OPERATIONS.md) section 3) and record it in the cutover record ([NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md) section 7).
 10. Update **Live access by role** in the root `README.md` with the permanent links.

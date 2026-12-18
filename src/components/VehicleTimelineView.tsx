@@ -19,7 +19,7 @@ import { ServiceSymbol } from './ServiceSymbol'
 interface TimelineAxis { start: number; end: number; scale: number[] }
 const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 
-/** Axis from the configured service hours (FR-053): the default 06:00–16:00 gives the original 06:00–18:00 axis. */
+/** Axis from the configured service hours (FR-053): the axis starts no later than 06:00 and spans at least 12 hours. */
 function timelineAxis(hours: ServiceHours): TimelineAxis {
   const startHour = Math.min(6, Math.floor(clockToMinutes(hours.opensAt) / 60))
   const endHour = Math.max(startHour + 12, Math.ceil(clockToMinutes(hours.closesAt) / 60) + 2)

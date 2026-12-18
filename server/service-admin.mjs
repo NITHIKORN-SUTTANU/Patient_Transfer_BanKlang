@@ -1,4 +1,5 @@
 import { syncDriverHours } from './daily-hours.mjs'
+import { DEFAULT_SERVICE_HOURS } from '../src/domain/appointmentHours.ts'
 import { check, fields, text, uuid } from './errors.mjs'
 import { validServiceHours } from '../src/domain/appointmentHours.ts'
 import { normalizeMunicipalPhone } from './service-hours.mjs'
@@ -100,12 +101,12 @@ export async function saveDepot(client,user,body,now) {
   const {rows:[row]}=await client.query(`SELECT s.revision,s.depot_name AS name,s.depot_location_id AS "locationId",ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude
     FROM patient_transfer.service_settings s JOIN patient_transfer.locations l ON l.id=s.depot_location_id FOR UPDATE OF s`)
   if(!row) {
-    // A new installation has no settings row; the first depot creates it (hours start at the
-    // table defaults until the administrator sets them).
+    // A new installation has no settings row; the first depot creates it with the default
+    // service hours (FR-053: 08:00-16:00) until the administrator sets them.
     check(body.expectedRevision===0,409,'Master data changed; reload revision')
     const locationId=await location(client,name,'depot',body)
-    const {rows:[created]}=await client.query(`INSERT INTO patient_transfer.service_settings(depot_location_id,depot_name) VALUES($1,$2)
-      ON CONFLICT DO NOTHING RETURNING revision`,[locationId,name])
+    const {rows:[created]}=await client.query(`INSERT INTO patient_transfer.service_settings(depot_location_id,depot_name,opens_at,closes_at) VALUES($1,$2,$3,$4)
+      ON CONFLICT DO NOTHING RETURNING revision`,[locationId,name,DEFAULT_SERVICE_HOURS.opensAt,DEFAULT_SERVICE_HOURS.closesAt])
     check(created,409,'Master data changed; reload revision')
     const after={name,latitude:body.latitude,longitude:body.longitude,locationId}
     await audit(client,user,'UPDATE_DEPOT','depot',locationId,null,after,reason,now)

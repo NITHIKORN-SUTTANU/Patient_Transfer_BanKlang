@@ -43,7 +43,7 @@ test('first depot on an empty database creates the service settings', { skip: !a
     assert.equal(saved.name, depot.name)
     await call('/admin/depot', { ...depot, expectedRevision: 0 }, 409)
     let settings = (await call('/admin/service-data')).settings
-    assert.deepEqual([settings.name, settings.latitude, settings.longitude, settings.opensAt, settings.closesAt], [depot.name, depot.latitude, depot.longitude, '06:00', '16:00'])
+    assert.deepEqual([settings.name, settings.latitude, settings.longitude, settings.opensAt, settings.closesAt], [depot.name, depot.latitude, depot.longitude, '08:00', '16:00'])
     await call('/admin/service-hours', { opensAt: '06:00', closesAt: '17:00', reason: 'เวลาให้บริการ', expectedRevision: settings.revision })
     settings = (await call('/admin/service-data')).settings
     await call('/admin/contact-phone', { contactPhone: '053000000', reason: 'เบอร์ติดต่อ', expectedRevision: settings.revision })

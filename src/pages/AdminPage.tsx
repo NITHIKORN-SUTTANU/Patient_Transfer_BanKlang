@@ -1,4 +1,5 @@
 import { MunicipalLogo } from '../components/MunicipalLogo'
+import { DEFAULT_SERVICE_HOURS } from '../domain/appointmentHours'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
 import { StaffSidebarProfile } from '../components/StaffSidebarProfile'
 import { accountRoleLabels } from '../data/actors'
@@ -114,7 +115,7 @@ export function AdminPage() {
           ['accounts', 'people', 'ผู้ใช้งานและสิทธิ์', accounts.length, 'บัญชี', accounts.some(a => !a.active) ? `ระงับ ${accounts.filter(a => !a.active).length} บัญชี` : 'ทุกบัญชีใช้งานได้', accounts.some(a => !a.active), 'จัดการผู้ใช้งาน'],
           ['vehicles', 'vehicle', 'รถรับส่ง', state.vehicles.length, 'คัน', `เปิดใช้งาน ${state.vehicles.filter(v => v.active).length} คัน`, state.vehicles.some(v => !v.active), 'จัดการรถ'],
           ['drivers', 'person', 'คนขับ', state.drivers.length, 'คน', `พร้อมปฏิบัติงาน ${state.drivers.filter(d => driverAvailable(state, d)).length} คน`, state.drivers.some(d => !driverAvailable(state, d)), 'จัดการคนขับ'],
-          ['settings', 'settings', 'การตั้งค่าระบบ', remote.data?.catalog.villages?.length ?? null, 'หมู่บ้าน', state.settings ? `ศูนย์รถ 1 จุด · นัดได้ ${(state.settings.opensAt || '06:00').slice(0, 5)}–${(state.settings.closesAt || '16:00').slice(0, 5)} น.` : 'ยังไม่ได้ตั้งค่าศูนย์รถ', !state.settings, 'ดูการตั้งค่า'],
+          ['settings', 'settings', 'การตั้งค่าระบบ', remote.data?.catalog.villages?.length ?? null, 'หมู่บ้าน', state.settings ? `ศูนย์รถ 1 จุด · นัดได้ ${(state.settings.opensAt || DEFAULT_SERVICE_HOURS.opensAt).slice(0, 5)}–${(state.settings.closesAt || '16:00').slice(0, 5)} น.` : 'ยังไม่ได้ตั้งค่าศูนย์รถ', !state.settings, 'ดูการตั้งค่า'],
           ['audit', 'history', 'บันทึกกิจกรรม', events.length, 'กิจกรรม', latestEvent ? `ล่าสุด ${dispatchDate(latestEvent.at)} ${dispatchTime(latestEvent.at)} น.` : 'ยังไม่มีกิจกรรม', false, 'ดูบันทึกกิจกรรม'],
         ] as [string, ServiceSymbolKind, string, number | null, string, string, boolean, string][]).map(([path, icon, label, count, unit, detail, attention, action]) => <article key={path} className="admin-shortcut">
           <h2><span className="admin-dashboard-icon" aria-hidden="true"><ServiceSymbol kind={icon} /></span>{label}</h2>

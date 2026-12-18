@@ -84,13 +84,13 @@ async function patient(page: Page, profile = true) {
   await expect(page.getByRole('heading', { name: 'การช่วยเหลือและจุดรับ', exact: true })).toBeVisible()
 }
 
-test('appointment picker offers only 06:00 through 16:00 Bangkok time', async ({ page }) => {
+test('appointment picker offers only the default 08:00 through 16:00 Bangkok time', async ({ page }) => {
   await setup(page)
   await consent(page)
   await page.locator('.booking-input-trigger').nth(1).click()
   const dialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
   const hours = dialog.getByRole('listbox', { name: 'ชั่วโมง' })
-  await expect(hours.getByRole('option')).toHaveText(['06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16'])
+  await expect(hours.getByRole('option')).toHaveText(['08', '09', '10', '11', '12', '13', '14', '15', '16'])
   await hours.focus()
   await hours.press('End')
   await expect(dialog.getByRole('listbox', { name: 'นาที' }).getByRole('option')).toHaveText(['00'])

@@ -9,7 +9,7 @@ import { TimeField } from './TimeField'
 import { PickupMap } from './LocationMap'
 import { ServiceTable } from './ServiceTable'
 import { formatMunicipalPhone } from '../utils/municipalPhone'
-import { clockMinutes, MIN_SERVICE_WINDOW_MINUTES, validServiceHours } from '../domain/appointmentHours'
+import { clockMinutes, DEFAULT_SERVICE_HOURS, MIN_SERVICE_WINDOW_MINUTES, validServiceHours } from '../domain/appointmentHours'
 
 interface Master { id?: string; name?: string; active?: boolean; latitude?: number | null; longitude?: number | null; revision: number; number?: number; date?: string; reason?: string; opensAt?: string; closesAt?: string; contactPhone?: string | null; contactPhoneSource?: 'settings' | 'deployment' | 'none' }
 interface ServiceData { hospitals: Master[]; villages: Master[]; settings: Master | null; closures: Master[]; pendingReviewCount: number }
@@ -34,7 +34,7 @@ export function AdminServiceSettings({ onChanged }: {onChanged: () => void}) {
     <div className="admin-panel-heading"><div><h2>ข้อมูลการตั้งค่า</h2><p className="admin-muted">ข้อมูลพื้นที่และวันให้บริการ การเปลี่ยนแปลงตารางต้องได้รับการยืนยันจากเจ้าหน้าที่จัดรถ</p></div><AdminButton secondary disabled={loading} onClick={reload}>โหลดการตั้งค่าล่าสุด</AdminButton></div>
     <div className="admin-tabs"><button aria-pressed={tab === 'settings'} onClick={() => setTab('settings')}>การตั้งค่า</button><button aria-pressed={tab === 'fixed'} onClick={() => setTab('fixed')}>เงื่อนไขคงที่</button></div>
     {loading && <p role="status">กำลังโหลดการตั้งค่า…</p>}{error && <p role="alert" className="admin-error">{error}</p>}<Toast message={notice} onClose={() => setNotice('')} />
-    {tab === 'fixed' ? <div className="admin-details"><p>เวลาให้บริการตั้งค่าได้ในแท็บการตั้งค่า (ค่าเริ่มต้น 06:00–16:00 น. ตามเวลาไทย) เวลานัดต้องอยู่ในช่วงนี้ รถอาจออกก่อนเวลาเปิดหรือกลับหลังเวลาปิดได้ภายในวันเดียวกัน</p><p>จองล่วงหน้าอย่างน้อย 48 ชั่วโมง โดยไม่จำกัดระยะจองสูงสุด</p><p>ออกจากศูนย์รถและถึงโรงพยาบาลก่อนนัด 20 นาที</p><p>ข้อกำหนดอื่นในหน้านี้แก้ไขไม่ได้</p></div> : data && !loading && <>
+    {tab === 'fixed' ? <div className="admin-details"><p>เวลาให้บริการตั้งค่าได้ในแท็บการตั้งค่า (ค่าเริ่มต้น 08:00–16:00 น. ตามเวลาไทย) เวลานัดต้องอยู่ในช่วงนี้ รถอาจออกก่อนเวลาเปิดหรือกลับหลังเวลาปิดได้ภายในวันเดียวกัน</p><p>จองล่วงหน้าอย่างน้อย 48 ชั่วโมง โดยไม่จำกัดระยะจองสูงสุด</p><p>ออกจากศูนย์รถและถึงโรงพยาบาลก่อนนัด 20 นาที</p><p>ข้อกำหนดอื่นในหน้านี้แก้ไขไม่ได้</p></div> : data && !loading && <>
       {data.pendingReviewCount > 0 && <p className="admin-warning">ข้อเสนอที่รอเจ้าหน้าที่จัดรถตรวจสอบ {data.pendingReviewCount} รายการ ตารางเดิมยังมีผล</p>}
       <ServiceTable headings={['รายการ','ค่าปัจจุบัน','ดำเนินการ']}><tr><th scope="row">ศูนย์รถ</th><td>{data.settings?.name ?? 'ยังไม่ได้ตั้งค่า'}<small>{data.settings?.latitude}, {data.settings?.longitude}</small></td><td><AdminButton secondary onClick={() => setEditor({kind:'depot',previous:data.settings ?? undefined})}>จัดการศูนย์รถ</AdminButton></td></tr><tr><th scope="row">เวลาให้บริการ</th><td>{data.settings ? `${data.settings.opensAt}–${data.settings.closesAt} น.` : 'ยังไม่ได้ตั้งค่า'}<small>เวลานัดต้องอยู่ในช่วงนี้ และเป็นเวลาทำงานของคนขับทุกคน</small></td><td><AdminButton secondary disabled={!data.settings} onClick={() => data.settings && setEditor({kind:'hours',previous:data.settings})}>แก้ไขเวลาให้บริการ</AdminButton></td></tr><tr><th scope="row">เบอร์โทรติดต่อเทศบาล</th><td>{data.settings?.contactPhone ? formatMunicipalPhone(data.settings.contactPhone) : 'ยังไม่ได้ตั้งค่า'}<small>{data.settings?.contactPhoneSource === 'deployment' ? 'ค่าจากการติดตั้งระบบ · ' : ''}ผู้จองเห็นเบอร์นี้ในหน้าจองและเมื่อไม่ยินยอม</small></td><td><AdminButton secondary disabled={!data.settings} onClick={() => data.settings && setEditor({kind:'phone',previous:data.settings})}>แก้ไขเบอร์โทร</AdminButton></td></tr></ServiceTable>
       <div className="admin-panel-heading"><h2>โรงพยาบาล</h2><AdminButton onClick={() => setEditor({kind:'hospital'})}>+ เพิ่มโรงพยาบาล</AdminButton></div>
@@ -60,8 +60,8 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const [active, setActive] = useState(previous?.active ?? true)
   const [number, setNumber] = useState(String(previous?.number ?? ''))
   const [date, setDate] = useState(previous?.date ?? '')
-  const [opensAt, setOpensAt] = useState(previous?.opensAt ?? '06:00')
-  const [closesAt, setClosesAt] = useState(previous?.closesAt ?? '16:00')
+  const [opensAt, setOpensAt] = useState(previous?.opensAt ?? DEFAULT_SERVICE_HOURS.opensAt)
+  const [closesAt, setClosesAt] = useState(previous?.closesAt ?? DEFAULT_SERVICE_HOURS.closesAt)
   const [phone, setPhone] = useState(previous?.contactPhoneSource === 'settings' && previous.contactPhone ? previous.contactPhone : '')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')

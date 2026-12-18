@@ -77,13 +77,14 @@ test('48-hour boundary is inclusive and no maximum advance booking applies', () 
 })
 
 test('service hours bound the appointment; the trip may depart before opening and finish after closing', () => {
-  assert.equal(isAppointmentClock('06:00:00.000'), true)
+  // FR-053 default 08:00-16:00 (the administrator may set other hours).
+  assert.equal(isAppointmentClock('08:00:00.000'), true)
   assert.equal(isAppointmentClock('16:00:00.000'), true)
-  assert.equal(isAppointmentClock('05:59:59.999'), false)
+  assert.equal(isAppointmentClock('07:59:59.999'), false)
   assert.equal(isAppointmentClock('16:00:00.001'), false)
-  // A 06:00 appointment departs before 06:00 and can still be scheduled.
-  const early = calculateSchedule(input('early', '06:00'), calendar)
-  assert.ok(Date.parse(early.departureAt) < Date.parse(stamp('06:00')))
+  // An 08:00 appointment departs before 08:00 and can still be scheduled.
+  const early = calculateSchedule(input('early', '08:00'), calendar)
+  assert.ok(Date.parse(early.departureAt) < Date.parse(stamp('08:00')))
   // A 16:00 appointment is ready after 16:00 and can still be scheduled.
   assert.ok(Date.parse(calculateSchedule(input('late', '16:00'), calendar).readyAt) > Date.parse(stamp('16:00')))
   assert.throws(() => calculateSchedule(input('after', '16:01'), calendar), { code: 'HOURS' })
@@ -291,7 +292,7 @@ test('citizen backward-scheduled capacity engine blocks overlapping slots and in
   assert.equal(stretcherBlocked.reason, 'equipment_unavailable')
 })
 
-test('FR-053: administrator-set service hours replace the 06:00-16:00 default', () => {
+test('FR-053: administrator-set service hours replace the 08:00-16:00 default', () => {
   const extended = { ...calendar, opensAt: '07:00', closesAt: '18:00' }
   // Appointment 17:00: ready 17:10 fits 07:00-18:00 but not the default 16:00 close.
   assert.throws(() => calculateSchedule(input('late', '17:00'), calendar), { code: 'HOURS' })
