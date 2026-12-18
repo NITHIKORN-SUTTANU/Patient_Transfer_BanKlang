@@ -1,6 +1,7 @@
 // Trial showcase data: about 200 fictional bookings played through the real API rules.
 //
 //   node --experimental-strip-types scripts/database/showcase.mjs add      (needs DATABASE_URL)
+//   node --experimental-strip-types scripts/database/showcase.mjs add --small   (1 vehicle, 1 driver, 3 trips today)
 //   node --experimental-strip-types scripts/database/showcase.mjs live     (keeps today's trips moving)
 //   node --experimental-strip-types scripts/database/showcase.mjs status
 //   node --experimental-strip-types scripts/database/showcase.mjs remove
@@ -49,6 +50,7 @@ const DRIVERS = ['นายสมชาย ทาสม', 'นายบุญส
 
 function usage(message) { process.stderr.write(`${message}\nUsage: showcase.mjs add | live | status | remove\n`); process.exit(1) }
 const mode = process.argv[2]
+const SMALL = process.argv.includes('--small')
 if (!['add', 'live', 'status', 'remove'].includes(mode)) usage('Choose a mode.')
 if (!process.env.DATABASE_URL) usage('DATABASE_URL is required.')
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 15000 })
@@ -201,7 +203,10 @@ async function addShowcase() {
   }
   const realNow = Date.now()
   const today = bangkokDay(realNow)
-  const firstDay = addDays(today, -21), lastDay = addDays(today, 10)
+  // --small: three trips today for one driver, to look at the driver's cards: the first is
+  // finished, the second stops with the patient on board, the third is assigned but not started.
+  const smallDay = today
+  const firstDay = SMALL ? smallDay : addDays(today, -21), lastDay = SMALL ? smallDay : addDays(today, 10)
   const setupAt = at(addDays(firstDay, -4), '08:00')
   const control = { now: iso(setupAt) }
 
@@ -223,11 +228,12 @@ async function addShowcase() {
     if (!hospitals.length || !catalog.villages.length) throw new Error('Hospitals and villages must exist before generating showcase data.')
     const center = (await call('/config', 'admin')).municipality?.mapCenter ?? { latitude: 18.578321, longitude: 99.008456 }
 
-    log('Creating 3 vehicles and 4 drivers (daily hours 04:30–18:00)…')
+    const vehicleList = SMALL ? VEHICLES.slice(0, 1) : VEHICLES, driverList = SMALL ? DRIVERS.slice(0, 1) : DRIVERS
+    log(`Creating ${vehicleList.length} vehicle(s) and ${driverList.length} driver(s)…`)
     const vehicles = []
-    for (const v of VEHICLES) vehicles.push({ ...v, id: (await call('/admin/resources/vehicles', 'admin', { ...v, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง' })).id })
+    for (const v of vehicleList) vehicles.push({ ...v, id: (await call('/admin/resources/vehicles', 'admin', { ...v, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง' })).id })
     const drivers = []
-    for (const [index, name] of DRIVERS.entries()) {
+    for (const [index, name] of driverList.entries()) {
       const username = `${PREFIX}driver-${index + 1}`
       const account = await call('/admin/accounts', 'admin', { name, username, role: 'driver', active: true, password: randomBytes(18).toString('base64url'), reason: 'ข้อมูลสาธิตระบบทดลอง' })
       // FR-055: drivers work the service hours; nothing to set per driver.
@@ -240,7 +246,7 @@ async function addShowcase() {
     // Fictional families: regular patients (dialysis, chemotherapy) and occasional ones.
     const villages = catalog.villages
     const families = []
-    for (let n = 0; n < 50; n++) {
+    for (let n = 0; n < (SMALL ? 3 : 50); n++) {
       const village = villages[n % villages.length]
       const angle = (village.number ?? n) * 2.4, radius = 0.006 + ((village.number ?? n) % 4) * 0.004
       const home = { latitude: +(center.latitude + Math.sin(angle) * radius + between(-0.002, 0.002)).toFixed(6), longitude: +(center.longitude + Math.cos(angle) * radius + between(-0.002, 0.002)).toFixed(6) }
@@ -250,7 +256,7 @@ async function addShowcase() {
       const id = (await pool.query(`INSERT INTO patient_transfer.users(role,display_name,username) VALUES('citizen',$1,$2) RETURNING id`, [requester, `${PREFIX}citizen-${String(n + 1).padStart(2, '0')}`])).rows[0].id
       showcaseUsers.push(id)
       await session(`citizen${n}`, id)
-      const mobility = n % 10 === 0 ? 'stretcher' : n % 3 === 0 ? 'wheelchair' : 'standard'
+      const mobility = SMALL ? 'standard' : n % 10 === 0 ? 'stretcher' : n % 3 === 0 ? 'wheelchair' : 'standard'
       families.push({ n, id, role: `citizen${n}`, village, home, patient, requester, forOther, mobility,
         regular: n < 12, hospital: hospitals[n < 12 ? n % Math.min(2, hospitals.length) : Math.floor(rnd() * hospitals.length)],
         phone: `080000${String(1000 + n * 37).slice(-4)}`, address: `บ้านเลขที่ ${Math.floor(between(1, 180))} หมู่ ${village.number} ${village.name}`, landmark: pick(LANDMARKS),
@@ -258,8 +264,8 @@ async function addShowcase() {
     }
 
     // Booking plan: weekdays busy, weekends light; regulars come back two or three times a week.
-    const plans = []
-    for (let day = firstDay; day <= lastDay; day = addDays(day, 1)) {
+    const plans = SMALL ? families.map((family, i) => ({ day: smallDay, family, clock: ['08:00', '10:30', '13:30'][i], stop: [null, 'pickup', 'assigned'][i] })) : []
+    if (!SMALL) for (let day = firstDay; day <= lastDay; day = addDays(day, 1)) {
       const dow = weekday(day), target = dow === 0 ? 2 : dow === 6 ? 3 : 9
       const used = new Set()
       for (const family of families.filter(f => f.regular && ((f.n % 2 === 0 && [1, 3, 5].includes(dow)) || (f.n % 2 === 1 && [2, 4].includes(dow)))).slice(0, 4)) { used.add(family.n); plans.push({ day, family }) }
@@ -270,13 +276,13 @@ async function addShowcase() {
       let clock = pick(CLOCKS)
       for (let tries = 0; tries < 6 && (busy.get(`${plan.day}${clock}`) ?? 0) >= 2; tries++) clock = pick(CLOCKS)
       busy.set(`${plan.day}${clock}`, (busy.get(`${plan.day}${clock}`) ?? 0) + 1)
-      plan.appointment = at(plan.day, plan.family.regular ? ['07:00', '08:00', '09:30', '10:30', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock)
+      plan.appointment = at(plan.day, plan.clock ?? (plan.family.regular ? ['07:00', '08:00', '09:30', '10:30', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock))
       plan.submit = Math.max(setupAt + 2 * 3600000, plan.appointment - Math.round(between(2.3, 9) * DAY))
       const hour = new Date(plan.submit + 7 * 3600000).getUTCHours()
       if (hour < 7 || hour > 21) plan.submit = at(bangkokDay(plan.submit), '19:30') - (hour < 7 ? DAY : 0) + Math.round(between(0, 90)) * MIN
       if (plan.appointment - plan.submit < 49 * 3600000) plan.submit = plan.appointment - 49 * 3600000 - Math.round(between(0, 600)) * MIN
       const roll = rnd()
-      plan.outcome = roll < 0.04 ? 'cancel' : roll < 0.06 ? 'failed' : roll < 0.09 ? 'reject' : 'normal'
+      plan.outcome = SMALL ? 'normal' : roll < 0.04 ? 'cancel' : roll < 0.06 ? 'failed' : roll < 0.09 ? 'reject' : 'normal'
       plan.mapPin = rnd() < 0.85
     }
     log(`Planned ${plans.length} bookings for ${families.length} fictional families.`)
@@ -363,7 +369,7 @@ async function addShowcase() {
     function crewsFor(day) {
       if (!crews.has(day)) {
         const off = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${firstDay}T00:00:00Z`)) / DAY) % drivers.length
-        const working = drivers.filter((_, i) => i !== off)
+        const working = drivers.length > vehicles.length ? drivers.filter((_, i) => i !== off) : drivers
         crews.set(day, vehicles.map((vehicle, i) => ({ vehicle, driver: working[i], trips: [] })))
       }
       return crews.get(day)
@@ -388,6 +394,7 @@ async function addShowcase() {
           plan.cancelled = true; crew.trips.splice(crew.trips.indexOf(trip), 1)
         })
       }
+      if (plan.stop === 'assigned') return
       schedule(depart, 5, async () => { if (plan.cancelled) return; save(await command(current(), driver.role, 'START_TRIP')); save(await command(current(), driver.role, 'DEPART_ORIGIN')) })
       const pickedAt = Math.max(depart + MIN, pickup + Math.round(between(-2, 2)) * MIN)
       const leaveAt = Math.max(pickedAt + MIN, pickup + wait + Math.round(between(0, 2)) * MIN)
@@ -403,6 +410,7 @@ async function addShowcase() {
         }
         save(await command(current(), driver.role, 'CONFIRM_PICKUP'))
       })
+      if (plan.stop === 'pickup') return
       schedule(leaveAt, 6, async () => { if (!plan.cancelled && !plan.failed) save(await command(current(), driver.role, 'DEPART_FOR_HOSPITAL')) })
       schedule(handover, 6, async () => { if (!plan.cancelled && !plan.failed) { save(await command(current(), driver.role, 'CONFIRM_HANDOVER')); stats.completed++ } })
       schedule(Math.max(ready, handover + 30 * MIN), 0, async () => { if (!plan.cancelled && !plan.failed) await readiness('รถและคนขับกลับถึงศูนย์ ตรวจความพร้อมแล้ว') })
