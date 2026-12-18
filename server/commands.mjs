@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { confirmResourceReady, DRIVER_READY_REASON } from './resource-ready.mjs'
 import { APPROVAL_UNDO_SECONDS, transitionTrip } from '../src/domain/lifecycle.ts'
 import { check, fields, text, uuid } from './errors.mjs'
 import { bookingRow, enqueue, hydrateTrip, saveTrip } from './repository.mjs'
@@ -42,6 +43,18 @@ export async function applyCommand(client,row,user,body,now,route) {
   const actor={id:user.role==='driver'?user.driver_id:user.id,role:user.role}
   // FR-035/FR-037: departure and hospital departure are recorded when they actually happen; planned times guide, not block.
   if(body.command.type==='START_TRIP') {
+    // FR-019 (owner decision 19 December 2026): when every open hold on this driver and vehicle comes from a
+    // trip that ended normally at the hospital, the driver's Start Trip confirms readiness itself, at this trip's
+    // origin and without the 30-minute wait. Holds from incidents, failed pickups, cancellations or ABORT still
+    // need the dispatcher.
+    const {rows:holds}=await client.query(`SELECT h.driver_id,h.vehicle_id,b.status,b.incident_open,h.starts_at<$3 AS settled
+      FROM patient_transfer.resource_holds h LEFT JOIN patient_transfer.bookings b ON b.id=h.booking_id
+      WHERE (h.driver_id=$1 OR h.vehicle_id=$2) AND h.ends_at IS NULL`,[row.driver_id,row.vehicle_id,now])
+    if(holds.length&&holds.every(hold=>hold.status==='COMPLETED'&&!hold.incident_open&&hold.settled)) {
+      for(const [table,key,id] of [['drivers','driver_id',row.driver_id],['vehicles','vehicle_id',row.vehicle_id]]) {
+        if(holds.some(hold=>hold[key]===id)) await confirmResourceReady(client,user,table,id,now,{locationId:row.origin_location_id,reason:DRIVER_READY_REASON,skipTurnaround:true})
+      }
+    }
     const {rows:held}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds WHERE (driver_id=$1 OR vehicle_id=$2)
       AND starts_at<=$3 AND (ends_at IS NULL OR ends_at>$3) LIMIT 1`,[row.driver_id,row.vehicle_id,now])
     check(!held.length,409,'Resource readiness hold blocks trip start')

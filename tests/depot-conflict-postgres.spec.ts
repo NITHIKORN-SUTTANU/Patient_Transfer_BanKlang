@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { ids, startOperationalTestApi } from './helpers/operational-postgres'
 
-test('hospital chaining needs full planned turnaround, actual handover and both readiness confirmations', async () => {
+test('hospital chaining needs the actual handover; the driver Start Trip then confirms readiness without the 30-minute wait', async () => {
   test.setTimeout(60000)
   test.skip(!process.env.DATABASE_TEST_ADMIN_URL, 'Local test database required')
   const f = await startOperationalTestApi()
@@ -45,18 +45,46 @@ test('hospital chaining needs full planned turnaround, actual handover and both 
     const ready = Date.parse(f.control.now) + 30 * 60000
     const readiness = { locationId: first.hospitalLocationId, reason: 'ตรวจตำแหน่งและความพร้อมแล้ว' }
     const vehicle = `/resources/vehicles/${ids.vehicle}/readiness`
-    const driver = `/resources/drivers/${ids.driver}/readiness`
-    f.control.now = new Date(ready - 1).toISOString()
+    // A dispatcher's confirmation still waits for the 30-minute turnaround.
+    f.control.now = new Date(ready - 60000).toISOString()
     expect((await f.request(vehicle, 'dispatcher', readiness, 409)).error).toBe('Turnaround not complete')
     expect((await f.command(first, 'CONFIRM_READY', { reason: readiness.reason }, 'dispatcher', 409)).error).toBe('Turnaround not complete')
-    f.control.now = new Date(ready).toISOString()
-    await f.request(vehicle, 'dispatcher', { ...readiness, locationId: ids.depot })
-    await f.command(second, 'START_TRIP', {}, 'driver', 409)
-    await f.request(driver, 'dispatcher', readiness)
-    expect((await f.command(second, 'START_TRIP', {}, 'driver', 409)).error).toContain('both resources at the hospital')
-    f.control.now = new Date(ready + 1).toISOString()
-    await f.request(vehicle, 'dispatcher', readiness)
+    // The first trip ended normally, so the driver's Start Trip confirms both resources at this trip's origin.
     expect((await f.command(second, 'START_TRIP', {}, 'driver')).startedAt).toBe(f.control.now)
+    const { rows: open } = await f.pool.query('SELECT 1 FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL', [first.id])
+    expect(open).toHaveLength(0)
+    const { rows: positions } = await f.pool.query(
+      'SELECT location_id,reason FROM patient_transfer.resource_position_updates WHERE confirmed_at=$1 ORDER BY vehicle_id NULLS FIRST', [f.control.now])
+    expect(positions).toEqual([
+      { location_id: first.hospitalLocationId, reason: 'คนขับยืนยันความพร้อมเมื่อเริ่มงานถัดไป' },
+      { location_id: first.hospitalLocationId, reason: 'คนขับยืนยันความพร้อมเมื่อเริ่มงานถัดไป' },
+    ])
+  } finally {
+    await f.close()
+  }
+})
+
+test('a hold from a trip that did not end normally still needs the dispatcher before the next start', async () => {
+  test.setTimeout(60000)
+  test.skip(!process.env.DATABASE_TEST_ADMIN_URL, 'Local test database required')
+  const f = await startOperationalTestApi()
+  try {
+    let first = await f.assigned('09:00')
+    const second = await f.assigned('14:00', { originKind: 'previous_hospital', originLocationId: first.hospitalLocationId, previousBookingId: first.id })
+    f.control.now = first.schedule!.departureAt
+    await f.login('driver')
+    await f.login('dispatcher')
+    first = await f.command(first, 'START_TRIP', {}, 'driver')
+    first = await f.command(first, 'DEPART_ORIGIN', {}, 'driver')
+    f.control.now = first.schedule!.pickupAt
+    first = await f.command(first, 'FAILED_PICKUP', { reason: 'ติดต่อผู้ป่วยไม่ได้' }, 'driver')
+    expect(first.status).toBe('CANCELLED')
+    const { rows: held } = await f.pool.query('SELECT 1 FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL', [first.id])
+    expect(held).toHaveLength(2)
+    f.control.now = second.schedule!.departureAt
+    expect((await f.command(second, 'START_TRIP', {}, 'driver', 409)).error).toBe('Resource readiness hold blocks trip start')
+    const { rows: open } = await f.pool.query('SELECT 1 FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL', [first.id])
+    expect(open).toHaveLength(2)
   } finally {
     await f.close()
   }
