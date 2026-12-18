@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start": "node --experimental-strip-types server/index.mjs",
     "dev:demo": "vite --mode demo",
     "build": "tsc -b && vite build",
     "build:demo": "tsc -b && vite build --mode demo",
@@ -82,7 +83,7 @@
     "vite": "^7.0.0"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": "22.x"
   },
   "overrides": {
     "exceljs": {

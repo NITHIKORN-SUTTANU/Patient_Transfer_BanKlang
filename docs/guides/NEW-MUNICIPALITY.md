@@ -144,7 +144,7 @@
 | ตรวจการตั้งค่า (preflight) | `Production preflight passed` | | | |
 | เตรียมข้อมูลแผนที่ | `routing-prepare` จบโดยไม่มีข้อผิดพลาด | | | |
 | เริ่มระบบ | `preflight`/`migrate` exited 0 · `api`, `database`, `routing`, `backup`, `gateway` ทำงาน | | | |
-| ฐานข้อมูล | `pt logs migrate` แสดง 001–026 | | | |
+| ฐานข้อมูล | `pt logs migrate` แสดง 001–030 | | | |
 | ผู้ดูแลระบบคนแรก | สร้างได้และเข้าสู่ระบบได้ (บันทึกชื่อผู้ใช้เท่านั้น) | | | |
 | ข้อมูลหลัก | กรอกครบตามหัวข้อ 6.2 รวมเบอร์โทรติดต่อ | | | |
 | HTTPS | `https://<โดเมน>/api/health` และ `/staff/login` เปิดได้ ใบรับรองถูกต้อง | | | |

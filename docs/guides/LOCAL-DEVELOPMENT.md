@@ -4,7 +4,7 @@ This guide sets up a developer machine and runs the checks. For production, see 
 
 ## 1. Requirements
 
-- Node.js 22.12 or later, and `npm install` run once in the repository root
+- Node.js 22 (the version used by CI, the production image and the trial), and `npm install` run once in the repository root
 - Docker Desktop with Linux containers, running
 - Chromium for the browser tests: `npx playwright install chromium`
 

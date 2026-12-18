@@ -40,6 +40,8 @@ services:
         condition: service_completed_successfully
       database:
         condition: service_healthy
+  # The API also sends LINE messages every 15 seconds, only when ALLOW_LINE_DELIVERY=true
+  # and LINE_CHANNEL_ACCESS_TOKEN are set (same as the trial on Render).
   api:
     <<: *api
     build:
@@ -112,16 +114,6 @@ services:
     command: [sh, -c, 'rm -f /data/region.osrm* && osrm-extract -p /opt/car.lua /data/region.osm.pbf && osrm-partition /data/region.osrm && osrm-customize /data/region.osrm']
     volumes:
       - routing_data:/data
-  # LINE message sender. Started only with the "delivery" profile after real
-  # delivery is authorized (ALLOW_LINE_DELIVERY=true and a Messaging API token).
-  notifier:
-    <<: *api
-    profiles: [delivery]
-    restart: unless-stopped
-    command: [sh, -c, 'while :; do node scripts/database/send-notifications.mjs; sleep 30; done']
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
   gateway:
     image: patient-transfer-web:${RELEASE_TAG:?Set RELEASE_TAG}
     build:

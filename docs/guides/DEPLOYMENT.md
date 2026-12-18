@@ -1,6 +1,6 @@
 # Production deployment
 
-Version 0.5, 11 December 2026 (migrations to 026; release candidate rehearsed end to end; cutover record form in NEW-MUNICIPALITY.md section 7).
+Version 0.6, 19 December 2026 (migrations to 030; same behaviour as the trial, see "Trial and production"; release candidate rehearsed end to end on 11 December; cutover record form in NEW-MUNICIPALITY.md section 7).
 One code base serves every municipality; each gets its own deployment. The Thai checklist for a new municipality is [NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md); day-to-day operation is in [OPERATIONS.md](OPERATIONS.md) (Thai). Covers the deployment/configuration and release/rollback items of SRS section 6.2.
 
 ## What the production stack is
@@ -12,11 +12,10 @@ One code base serves every municipality; each gets its own deployment. The Thai 
 | `database` | PostgreSQL 17 + PostGIS, volume `production_database` |
 | `preflight` | Runs `server/production-preflight.mjs`; fails closed on a non-production configuration |
 | `migrate` | Applies pending migrations; runs only after preflight passes and the database is healthy |
-| `api` | Node API on the internal network, health-checked at `/api/health` |
+| `api` | Node API on the internal network, health-checked at `/api/health`; also sends LINE messages when `ALLOW_LINE_DELIVERY=true` |
 | `gateway` | Caddy: HTTPS certificate for `SITE_HOST`, static UI, `/api/*` proxy, `/branding/` files |
 | `routing` | OSRM road routing on the internal network (`http://routing:5000`), health-checked |
 | `backup` | Hourly verified `pg_dump` into `BACKUP_DIR`; unhealthy if no success for 2 hours |
-| `notifier` | LINE message sender; only with `--profile delivery` once delivery is authorized |
 | `routing-download`, `routing-crop`, `routing-prepare` | One-off road-data preparation (`--profile routing-setup`) |
 
 The web image is the live build (`npm run build`): no demo mode. LIFF ID, notice, contact phone, service hours and the municipality profile reach the browser at runtime through `/api/config`, so one image works for any municipality. `MUNICIPAL_CONTACT_PHONE` is the starting value; once an administrator sets the phone in **การตั้งค่าระบบ** (FR-054), the saved number is used instead.
@@ -80,7 +79,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
    pt --profile routing-setup run --rm routing-prepare
    ```
 4. Start: `pt up -d`.
-5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–026 on a new database); the first file appears in `BACKUP_DIR` within a minute.
+5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–030 on a new database); the first file appears in `BACKUP_DIR` within a minute.
 6. Create the first administrator without putting the password in the command or shell history:
    ```sh
    read -rs STAFF_PASSWORD && export STAFF_PASSWORD
@@ -106,6 +105,41 @@ Keep `ALLOW_LINE_DELIVERY=false` until the municipality explicitly authorizes re
 **11 December 2026, release candidate `aae77e1`:** a separate Compose project (`-p pt-rehearsal`) with fictional settings on Docker Desktop, removed afterwards. The preflight passed with only the `SET_IN_ADMIN` contact-phone warning; `api` and `gateway` images built; routing setup with `ROUTING_BBOX=98.8,18.4,99.2,18.7` took 2 min 43 s (download, crop, prepare); `migrate` applied **001–026**; `api`, `database`, `backup` healthy and `routing` running; OSRM returned a route from inside the API container (15.6 min, 14.5 km); the documented first-admin command created an account that signed in (`/api/auth/me` role `admin`) and read `/api/admin/service-data` on an empty database (no demo records); `/api/config` showed the municipality profile, LIFF ID and LINE enabled; backups were written every interval; `restore.sh` verified SHA-256 and restored all tables and 26 migrations into a new database. Still not run: the HTTPS gateway (needs a real hostname) and a LINE sign-in through LIFF on the production host. On Windows Git Bash, prefix the restore command with `MSYS_NO_PATHCONV=1` (otherwise `/scripts/restore.sh` is rewritten and nothing runs); a Linux server needs nothing extra.
 
 **4 December 2026:** a separate Compose project with fictional settings on Docker Desktop: preflight blocked a demo-like configuration; with valid settings the routing setup (download, crop, prepare) completed, `migrate` applied 001–023 (024 and 025 were added later and are covered by the migration tests, not by this rehearsal), `api`, `database`, `routing` and `backup` became healthy, the API received an OSRM route from `http://routing:5000`, hourly-style backups rotated at `BACKUP_KEEP`, `restore.sh` verified SHA-256 and restored into a new database, the first-admin command created an account that could sign in, and `reset-staff-password.mjs` refused to run without a terminal. The HTTPS gateway was not run because it needs a real hostname for its certificate.
+
+## Trial and production
+
+The trial (web on Vercel, API on Render, PostgreSQL on Supabase; fictional data) and this production stack run the same system. Install the same Git commit that was last tested on the trial.
+
+**The same in both**
+
+| Item | Both use |
+| --- | --- |
+| Code | One Git commit (production: `RELEASE_TAG`; trial: GitHub `main`) |
+| Node.js | 22 (`engines` in `package.json`, the Docker image, CI) |
+| Web | `npm run build` (no demo mode; map tiles and place search use the built-in defaults) |
+| API start | `npm start` = `node --experimental-strip-types server/index.mjs` (the Docker image runs the same command) |
+| Database schema | The same `database/migrations` files |
+| LINE messages | Sent by the API itself every 15 seconds, only when `ALLOW_LINE_DELIVERY=true` and `LINE_CHANNEL_ACCESS_TOKEN` are set |
+| Driver days ahead | Created by the API every hour (FR-055) |
+
+**Different on purpose**
+
+| Item | Trial | Production |
+| --- | --- | --- |
+| Hosting | Vercel (web) + Render (API) | One server: Caddy gateway + API container |
+| Road routing | Public FOSSGIS OSRM server (trial only) | Own OSRM (`http://routing:5000`). Same OSRM software and car profile; times can differ by a few minutes because the road data date differs |
+| Database | Supabase | PostgreSQL 17 + PostGIS container |
+| Migrations | Run by hand (`npm run db:migrate`) before pushing code | Run automatically by the `migrate` job at every start |
+| Backups | Supabase's own | Hourly verified dumps (`backup`) |
+| Preflight | Not run | Must pass before migrations and the API start |
+| Always on | Render's free plan sleeps when idle | Always on |
+| Data | Fictional test data | Starts empty; the municipality's administrator enters master data (villages and hospitals can be loaded with `scripts/database/master-data.mjs apply`). Never copy trial bookings or accounts |
+
+**Settings: copy from the trial or set new**
+
+- **Same meaning, the municipality's own values:** `MUNICIPALITY_*`, `MUNICIPAL_CONTACT_PHONE`, `PRIVACY_NOTICE_TEXT`, `ALLOW_LINE_DELIVERY`, `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_LOGIN_CHANNEL_ID`, `LINE_LIFF_ID` (the municipality's own LINE channel and LIFF app, NEW-MUNICIPALITY 6.1.1).
+- **Always new for production:** `SITE_HOST`, `PUBLIC_APP_URL`, `FRONTEND_ORIGIN`, `POSTGRES_PASSWORD`, `OSRM_URL=http://routing:5000`, and an approved `PRIVACY_NOTICE_VERSION` (the preflight refuses development versions).
+- **Never in production:** `ALLOW_ADMIN_SEED`, `ALLOW_SYNTHETIC_SEED`, `VITE_DEMO_MODE` (the preflight refuses them) and `OSRM_FALLBACK_ESTIMATE` (it replaces real road times with straight-line guesses).
 
 ## Not covered by the stack
 

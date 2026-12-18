@@ -15,11 +15,10 @@ alias pt='docker compose -f compose.production.yaml --env-file .env.production'
 | บริการ | หน้าที่ | หากหยุดทำงาน |
 |---|---|---|
 | `gateway` | HTTPS, หน้าเว็บ, ส่งต่อ `/api` | เข้าระบบไม่ได้ทุกบทบาท |
-| `api` | ตรรกะระบบ สิทธิ์ การจัดตาราง | เข้าระบบได้แต่ทำรายการไม่ได้ |
+| `api` | ตรรกะระบบ สิทธิ์ การจัดตาราง และส่งข้อความ LINE (เมื่อเปิดส่ง) | เข้าระบบได้แต่ทำรายการไม่ได้ ข้อความรอส่งในคิว |
 | `database` | PostgreSQL/PostGIS (ข้อมูลทั้งหมด) | ระบบใช้งานไม่ได้ |
 | `routing` | คำนวณเวลาเดินทางบนถนน (OSRM) | รับคำขอได้ แต่จัดตารางไม่ได้ คำขอค้างสถานะรอตรวจสอบ ไม่มีการเดาเวลา |
 | `backup` | สำรองข้อมูลทุกชั่วโมง | ระบบยังทำงาน แต่ไม่มีข้อมูลสำรองใหม่ (สถานะ unhealthy หลัง 2 ชั่วโมง) |
-| `notifier` (เปิดเมื่ออนุมัติ) | ส่งข้อความ LINE | ระบบทำงานปกติ ข้อความรอส่งในคิว |
 | `preflight`, `migrate` | ตรวจการตั้งค่าและปรับฐานข้อมูลตอนเริ่ม | ระบบไม่เริ่มทำงานจนกว่าจะแก้ไข |
 
 ## 2. ตรวจสอบประจำวัน
@@ -51,16 +50,16 @@ pt exec database dropdb -U patient_transfer patient_transfer_restore_<เวล�
 
 **กู้คืนจริง (เมื่อฐานข้อมูลเสียหาย)** — ต้องมีผู้อนุมัติ และแจ้งเจ้าหน้าที่ล่วงหน้า
 
-1. `pt stop api gateway notifier` (หยุดการเขียนข้อมูล)
+1. `pt stop api gateway` (หยุดการเขียนข้อมูลและการส่งข้อความ LINE)
 2. กู้คืนไฟล์สำรองล่าสุดที่ดีด้วยคำสั่งทดสอบด้านบน และตรวจจำนวนรายการ
 3. สลับชื่อฐานข้อมูล:
    ```sh
    pt exec database psql -U patient_transfer -d postgres -c "ALTER DATABASE patient_transfer RENAME TO patient_transfer_damaged_<วันที่>"
    pt exec database psql -U patient_transfer -d postgres -c "ALTER DATABASE patient_transfer_restore_<เวลา> RENAME TO patient_transfer"
    ```
-4. `pt up -d` แล้วตรวจตามหัวข้อ 2
+4. ตั้ง `ALLOW_LINE_DELIVERY=false` ใน `.env.production` ก่อน แล้ว `pt up -d` และตรวจตามหัวข้อ 2
 5. ข้อมูลที่บันทึกหลังเวลาของไฟล์สำรองจะหายไป ให้เจ้าหน้าที่จัดรถตรวจสอบงานของวันนั้นกับเอกสาร/โทรศัพท์
-6. **ห้ามเปิดส่งข้อความ LINE ทันทีหลังกู้คืน** ข้อความในคิวที่กู้คืนมาอาจเคยส่งไปแล้ว ให้ตรวจคิวในหน้าการแจ้งเตือนก่อนเปิด `notifier` (ดู [Database](DATABASE.md) หัวข้อ recovery)
+6. **ห้ามเปิดส่งข้อความ LINE ทันทีหลังกู้คืน** ข้อความในคิวที่กู้คืนมาอาจเคยส่งไปแล้ว ให้ตรวจคิวในหน้าการแจ้งเตือนก่อนเปิดส่งอีกครั้งตามหัวข้อ 5 (ดู [Database](DATABASE.md) หัวข้อ recovery)
 7. เก็บฐานข้อมูลที่เสียหายไว้จนกว่าจะตรวจสอบสาเหตุเสร็จ
 
 ## 4. การคำนวณเส้นทาง (routing)
@@ -89,10 +88,10 @@ pt start routing
 
 1. ใส่ `LINE_CHANNEL_ACCESS_TOKEN` (Messaging API ของเทศบาล) และตั้ง `ALLOW_LINE_DELIVERY=true` ใน `.env.production`
 2. `node --env-file=.env.production server/production-preflight.mjs` (จะแสดงคำเตือน `DELIVERY_ENABLED` ซึ่งเป็นเรื่องปกติ)
-3. `pt --profile delivery up -d`
+3. `pt up -d api` (สร้าง `api` ใหม่ด้วยค่าใหม่ ระบบส่งข้อความทุก 15 วินาที)
 4. ทดสอบด้วยการจองของเจ้าหน้าที่เองก่อน แล้วตรวจหน้าการแจ้งเตือนที่ส่งไม่สำเร็จ
 
-ปิดส่งข้อความ: `pt stop notifier` และตั้ง `ALLOW_LINE_DELIVERY=false`
+ปิดส่งข้อความ: ตั้ง `ALLOW_LINE_DELIVERY=false` แล้ว `pt up -d api` ข้อความใหม่จะรอในคิว
 
 ## 6. บัญชีเจ้าหน้าที่และรหัสผ่าน
 
@@ -108,7 +107,7 @@ pt start routing
 | ความลับ | ผู้ถือ | เปลี่ยนเมื่อ |
 |---|---|---|
 | `POSTGRES_PASSWORD` | ผู้ดูแลเครื่องแม่ข่าย | สงสัยว่ารั่ว หรือผู้ถือเปลี่ยน — ต้องเปลี่ยนในฐานข้อมูล (`ALTER USER`) และใน `.env.production` พร้อมกัน แล้ว `pt up -d` |
-| `LINE_CHANNEL_ACCESS_TOKEN` | ผู้ดูแลบัญชี LINE ของเทศบาล | ออกโทเค็นใหม่ใน LINE Developers แล้วแก้ `.env.production` และ `pt up -d notifier` |
+| `LINE_CHANNEL_ACCESS_TOKEN` | ผู้ดูแลบัญชี LINE ของเทศบาล | ออกโทเค็นใหม่ใน LINE Developers แล้วแก้ `.env.production` และ `pt up -d api` |
 | รหัสผ่านเจ้าหน้าที่ | เจ้าของบัญชี | ตามนโยบายเทศบาล |
 
 ไฟล์ `.env.production` ต้องอ่านได้เฉพาะผู้ดูแล (`chmod 600 .env.production`)
