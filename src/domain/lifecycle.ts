@@ -200,7 +200,9 @@ export function transitionTrip(
         nonempty(command.location) && nonempty(command.disposition), 'Actual end time, location and patient disposition required')
       next.status = 'ABORTED'; next.resourceHold = true; break
     case 'RESOLVE_INCIDENT':
-      dispatcher(); from('ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT')
+      // The assigned driver may close their own incident once fixed; only a dispatcher may reassign, cancel or abort.
+      if (actor.role !== 'dispatcher') driver()
+      from('ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT')
       requireRule(trip.incidentOpen, 'No open incident to resolve')
       next.incidentOpen = false; next.resourceHold = false; break
     case 'CONFIRM_READY':

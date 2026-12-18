@@ -271,7 +271,7 @@ Delivery shall permit five attempts total: the initial attempt and up to four re
 | Dispatcher cancellation after Start Trip but before actual pickup | Require reason; cancel under dispatcher authority and retain operational readiness holds |
 | Accidentally recorded Start Trip | Only dispatcher may undo before Depart Origin, with reason and history; do not unlock a citizen cutoff already established by a real start/reassignment |
 | Failed pickup | Driver records reason before pickup; CANCELLED, reservation released, physical readiness still controlled |
-| Incident/breakdown | Driver reports and contacts dispatcher; preserve actual stage and block unsafe progression while intervention is arranged |
+| Incident/breakdown | Driver reports; preserve actual stage and block progression until resolved. When the driver fixes the problem, the assigned driver may resolve their own incident with a note on what was done and continue from the same stage; the dispatcher sees the incident and note in the trip history. If the driver cannot fix it, the driver contacts the dispatcher, who may resolve, reassign, cancel or ABORT |
 | Safe continuation | Dispatcher records reason and confirmed resolution; resume only when domain/resource constraints permit |
 | Patient already onboard, transport cannot reach hospital | Record ABORTED with actual end/disposition; never relabel as failed pickup, routine citizen cancellation or completed handover |
 | Readiness after ended work | One dispatcher confirmation per held trip releases its held vehicle and driver together (all or nothing) and means they are back at the current depot and ready; no location choice or typed reason is required, and the history records the fixed text "ยืนยันความพร้อม" with the dispatcher and time. Before confirming, the dispatcher sees what happened: the last incident, failed pickup, cancellation, stop or handover with the message written then (for a stopped trip, the incident report). Enforce active-work/turnaround checks. Finalize an ended open incident only after its last hold is released (revised 17 December 2026) |
@@ -348,7 +348,8 @@ The following permission matrix is normative. `Own` means authenticated requeste
 | Driver Start Trip/departure/pickup/transit/handover | — | — | Assigned, ordered and version-checked | — |
 | Report failed pickup | — | Separate cancellation/intervention procedure | Assigned, before pickup only | — |
 | Report transport incident | — | Operational | Assigned active work | — |
-| Resolve incident, change post-pickup destination, correct, ABORT or confirm readiness | — | Yes, with physical/state/reason constraints | — | — |
+| Resolve own transport incident and continue | — | Yes, with reason | Assigned active work, with a note on what was done | — |
+| Change post-pickup destination, correct, ABORT or confirm readiness | — | Yes, with physical/state/reason constraints | — | — |
 | Manage accounts/roles/resources/windows/master data/configuration/closures | — | Read needed operational catalog only | Read needed assigned context only | Yes, with deactivation/revocation safeguards |
 | Confirm geospatial replacement schedule | — | Yes, UC-28 | — | Initiate configuration/proposal only |
 | Read audit/history | Own status/history only | Necessary operational history | Minimized own history | Protected administrative/minimized audit |

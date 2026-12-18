@@ -174,6 +174,30 @@ test('driver reports an incident without cancelling the active trip', async ({ p
   expect(row.status).toBe('PICKED_UP')
 })
 
+test('driver closes their own incident with a note and continues from the same step', async ({ page }) => {
+  const row = { ...fixture(), status: 'PICKED_UP', startedAt: '2026-11-11T08:20:00+07:00', incidentOpen: true, resourceHold: true }
+  const sent: unknown[] = []
+  await setup(page, row, async route => {
+    sent.push(route.request().postDataJSON().command)
+    row.incidentOpen = false; row.resourceHold = false; row.revision++
+    return route.fulfill({ json: row })
+  })
+  await page.getByRole('button', { name: 'ดูสถานะงาน', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'มีเหตุขัดข้อง' })).toContainText('แก้ไขแล้ว เดินทางต่อ')
+  await expect(page.getByRole('button', { name: 'ออกเดินทางไปโรงพยาบาล', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'รายงานเหตุขัดข้อง', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'แก้ไขแล้ว เดินทางต่อ', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'ยืนยันแก้ไขแล้ว เดินทางต่อ', exact: true })).toBeDisabled()
+  await page.getByLabel('แก้ไขอย่างไร').fill('เปลี่ยนยางเสร็จแล้ว')
+  await page.getByRole('button', { name: 'ยืนยันแก้ไขแล้ว เดินทางต่อ', exact: true }).click()
+  await expect(page).toHaveURL(/driver\/status\?booking=trip$/)
+  await expect(page.locator('.app-toast')).toContainText('เดินทางต่อได้')
+  await expect(page.getByRole('button', { name: 'ออกเดินทางไปโรงพยาบาล', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'รายงานเหตุขัดข้อง', exact: true })).toBeEnabled()
+  expect(sent).toEqual([{ type: 'RESOLVE_INCIDENT', reason: 'เปลี่ยนยางเสร็จแล้ว' }])
+  expect(row.status).toBe('PICKED_UP')
+})
+
 test('a driver cannot start another job while an existing trip is active', async ({ page }) => {
   const row = fixture()
   const active = { ...fixture(), id: 'other-trip', status: 'PICKING_UP', startedAt: '2026-11-11T08:00:00+07:00' }

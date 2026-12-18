@@ -21,6 +21,7 @@ export async function applyCommand(client,row,user,body,now,route) {
   if(driverCommands.includes(body.command.type)) check(user.role==='driver',403,'Assigned driver authority required')
   else if(body.command.type==='CANCEL') check(['citizen','dispatcher'].includes(user.role),403,'Cancellation authority required')
   else if(body.command.type==='REPORT_INCIDENT') check(['driver','dispatcher'].includes(user.role),403,'Incident reporting authority required')
+  else if(body.command.type==='RESOLVE_INCIDENT') check(['driver','dispatcher'].includes(user.role),403,'Incident resolution authority required')
   else check(user.role==='dispatcher',403,'Dispatcher authority required')
   fields(body.command,['type',...keys],['type',...keys.filter(key=>!['capacityCheckId','rejectionKind','pickup'].includes(key))])
   for(const key of keys.filter(key=>!['physicalStateConfirmed','capacityCheckId','rejectionKind','pickup'].includes(key))) text(body.command[key],key,1000)
@@ -107,7 +108,8 @@ export async function applyCommand(client,row,user,body,now,route) {
   if(body.command.type==='CONFIRM_HANDOVER') await client.query('UPDATE patient_transfer.schedules SET handover_at=$2 WHERE id=$1',[row.schedule_id,now])
   if(validatedCheck)await client.query('INSERT INTO patient_transfer.capacity_rejections(event_id,source_check_id,validated_check_id) VALUES($1,$2,$3)',[body.eventId,body.command.capacityCheckId,validatedCheck])
   const driverAudience=['REJECT','CANCEL','REPORT_INCIDENT','RESOLVE_INCIDENT','CONFIRM_HANDOVER','ABORT'].includes(body.command.type)
-  const recipients=[{recipient:'citizen',recipientId:row.requester_id},...(row.driver_id&&driverAudience?[{recipient:'driver',recipientId:row.driver_id}]:[])]
+  const driverActed=user.role==='driver'&&body.command.type==='RESOLVE_INCIDENT'
+  const recipients=[{recipient:'citizen',recipientId:row.requester_id},...(row.driver_id&&driverAudience&&!driverActed?[{recipient:'driver',recipientId:row.driver_id}]:[])]
   // Approval notices wait out the undo window so an undone approval is never announced.
   const notBefore=body.command.type==='APPROVE'?new Date(Date.parse(now)+APPROVAL_UNDO_SECONDS*1000).toISOString():undefined
   await enqueue(client,row,recipients.map(recipient=>({...recipient,notBefore,key:`${body.eventId}:${recipient.recipient}:${recipient.recipientId}`,event:`TRIP_${body.command.type}`})),body.eventId,now)

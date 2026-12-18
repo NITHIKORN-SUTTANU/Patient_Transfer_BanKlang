@@ -161,7 +161,7 @@ Supported commands: `APPROVE`, `REJECT`, `START_TRIP`, `UNDO_START`, `DEPART_ORI
 
 Reason-bearing commands require a nonempty `reason`. ABORT additionally requires `endedAt`, `location`, and `disposition`. Correction requires `target`, `reason`, and boolean `physicalStateConfirmed`. Actual pickup cannot be rolled back as a correction; use incident handling. Transport notes must exclude diagnoses and other prohibited clinical information.
 
-Driver Start Trip is separate from departure, is limited to the planned service day and active shift, and rejects a busy/held resource. Departure and departure for hospital are recorded when they actually happen; neither the planned departure nor the planned pickup waiting allowance blocks an earlier press (FR-035, FR-037). Driver actual handover creates a readiness hold; normal readiness cannot precede either planned readiness or actual handover plus 30 minutes.
+Driver Start Trip is separate from departure, is limited to the planned service day and active shift, and rejects a busy/held resource. The assigned driver, as well as a dispatcher, may send `RESOLVE_INCIDENT` (with a reason saying what was done) on their own active trip; reassignment, cancellation and ABORT stay with the dispatcher. Departure and departure for hospital are recorded when they actually happen; neither the planned departure nor the planned pickup waiting allowance blocks an earlier press (FR-035, FR-037). Driver actual handover creates a readiness hold; normal readiness cannot precede either planned readiness or actual handover plus 30 minutes.
 
 ### Scheduling and modification bodies
 

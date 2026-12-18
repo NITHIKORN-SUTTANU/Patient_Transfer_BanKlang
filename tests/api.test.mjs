@@ -488,6 +488,11 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       now=stamp('15','08:00');booking=await command(booking,'CONFIRM_PICKUP',{},'driver')
       now=stamp('15','08:05');booking=await command(booking,'REPORT_INCIDENT',{reason:'Synthetic breakdown'},'driver')
       assert.equal(booking.status,'PICKED_UP');assert.equal(booking.incidentOpen,true)
+      // The driver fixes it and continues (no dispatcher needed), then a second incident is reported.
+      now=stamp('15','08:06');booking=await command(booking,'RESOLVE_INCIDENT',{reason:'Synthetic tyre changed'},'driver')
+      assert.equal(booking.incidentOpen,false);assert.equal(booking.resourceHold,false)
+      now=stamp('15','08:07');booking=await command(booking,'REPORT_INCIDENT',{reason:'Synthetic breakdown'},'driver')
+      assert.equal(booking.incidentOpen,true)
       await request(`/bookings/${booking.id}/modification`,'officer',{...scheduleBody(booking),reason:'Forbidden after pickup'},409)
       now=stamp('15','08:15');booking=await command(booking,'ABORT',{reason:'Transport ended',endedAt:stamp('15','08:10'),location:'Synthetic safe location',disposition:'Synthetic authorized caregiver handoff'})
       assert.equal(booking.status,'ABORTED')

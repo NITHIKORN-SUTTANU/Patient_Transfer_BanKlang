@@ -75,6 +75,17 @@ test('failed pickup holds resources and is forbidden after pickup', () => {
   assert.throws(() => act(onboard(), { type: 'CANCEL', reason: 'Stop' }))
 })
 
+test('the assigned driver may close their own incident and continue; another driver may not', () => {
+  const trip = act(onboard(), { type: 'REPORT_INCIDENT', reason: 'Flat tyre' }, driver)
+  assert.throws(() => act(trip, { type: 'RESOLVE_INCIDENT', reason: 'Not my trip' }, { id: 'other-driver', role: 'driver' }), /Assigned driver/)
+  assert.throws(() => act(trip, { type: 'RESOLVE_INCIDENT', reason: 'Fixed' }, citizen))
+  assert.throws(() => act(trip, { type: 'RESOLVE_INCIDENT', reason: '' }, driver), /reason/)
+  const resolved = act(trip, { type: 'RESOLVE_INCIDENT', reason: 'Tyre changed' }, driver)
+  assert.equal(resolved.incidentOpen, false); assert.equal(resolved.resourceHold, false); assert.equal(resolved.status, 'PICKED_UP')
+  assert.equal(act(resolved, { type: 'DEPART_FOR_HOSPITAL' }, driver).status, 'IN_TRANSIT')
+  assert.throws(() => act(resolved, { type: 'RESOLVE_INCIDENT', reason: 'Again' }, driver), /No open incident/)
+})
+
 test('incident stays active; resumed transport or ABORTED requires dispatcher', () => {
   const trip = act(onboard(), { type: 'REPORT_INCIDENT', reason: 'Vehicle unavailable' }, driver)
   assert.equal(trip.status, 'PICKED_UP')
