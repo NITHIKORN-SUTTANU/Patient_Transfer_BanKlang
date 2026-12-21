@@ -864,6 +864,7 @@ test('FR-056 a booking past its appointment day is closed as เลยวัน�
   await card.getByRole('button', { name: 'ปิดงาน · เลยวันนัด', exact: true }).click()
   let dialog = page.getByRole('dialog', { name: 'ยืนยันปิดงานเลยวันนัด' })
   await expect(dialog).toContainText('ไม่ส่งข้อความแจ้งผู้จองหรือคนขับ')
+  await dialog.screenshot({ path: 'test-results/dispatcher-expired-confirm.png' })
   await dialog.getByRole('button', { name: 'กลับ', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(commands).toHaveLength(0)

@@ -903,6 +903,9 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-ready-event p { margin: 0; overflow-wrap: anywhere; }
 .dispatch-ready-event small { color: var(--muted, #5b6b66); font-size: 14px; }
 .dispatch-ready-note { margin: 0; color: var(--muted, #5b6b66); font-size: 15px; }
+/* FR-056: what closing a past-appointment booking does. */
+.booking-modal .dispatch-expire-effects { margin: 0; padding: 12px 14px 12px 40px; display: grid; gap: 4px; border-radius: 12px; background: #fdf6e9; border-left: 4px solid #b7791f; }
+.dispatch-expire-effects li { overflow-wrap: anywhere; }
 
 /* Dashboard driver status (สถานะคนขับวันนี้), reusing the vehicle card look. */
 .dispatch-driver-head { margin-top: 14px; }

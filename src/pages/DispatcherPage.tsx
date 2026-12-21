@@ -1032,18 +1032,26 @@ export function DispatcherPage() {
       </>}
     </main>
     {readyHold && remote.data && <ResourceReadyDialog hold={readyHold} catalog={remote.data.catalog} onClose={() => setReadyHold(null)} onSaved={() => { setReadyHold(null); remote.reload(); setNotice({ message: 'ยืนยันพร้อมรับงานแล้ว' }) }} />}
-    {expiring && <DispatchModal title="ยืนยันปิดงานเลยวันนัด" onClose={() => { if (!busy) setExpiring(null) }}
+    {expiring && <DispatchModal title="ยืนยันปิดงานเลยวันนัด" kind="dispatch-release-modal" onClose={() => { if (!busy) setExpiring(null) }}
       footer={<div className="dispatch-dialog-actions">
         <DispatchButton secondary data-initial-focus disabled={busy} onClick={() => setExpiring(null)}>กลับ</DispatchButton>
         <DispatchButton danger disabled={busy} onClick={() => void closeExpired()}>{busy ? 'กำลังปิดงาน…' : 'ยืนยันปิดงาน'}</DispatchButton>
       </div>}
     >
-      <p><strong>{expiring.patientName}</strong></p>
-      <p>เลขที่คำขอ · {expiring.reference ?? expiring.id}</p>
-      <p>นัด {dispatchDate(expiring.appointmentAt)} · {dispatchTime(expiring.appointmentAt)} น. · {expiring.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</p>
-      <p>วันนัดผ่านไปแล้วโดยยังไม่ได้เริ่มเดินทาง งานนี้จะย้ายไปประวัติด้วยสถานะ "เลยวันนัด" และไม่ส่งข้อความแจ้งผู้จองหรือคนขับ</p>
-      {expiring.driverId && <p className="dispatch-small">หากผู้ป่วยได้เดินทางจริงแล้ว กรุณาสอบถามคนขับก่อนปิดงาน</p>}
-      {expireError && <p className="dispatch-alert" role="alert">{expireError}</p>}
+      <div className="dispatch-ready-body">
+        <p className="dispatch-ready-question">วันนัดผ่านไปแล้วโดยยังไม่ได้เริ่มเดินทาง ปิดงานนี้?</p>
+        <dl className="dispatch-ready-facts">
+          <div><dt>ผู้ป่วย</dt><dd>{expiring.patientName}<small>{expiring.reference ?? expiring.id}</small></dd></div>
+          <div><dt>นัดหมาย</dt><dd>{dispatchDate(expiring.appointmentAt)} · {dispatchTime(expiring.appointmentAt)} น.<small>{expiring.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</small></dd></div>
+          {expiring.driverId && <div><dt>คนขับ</dt><dd>{driverLabelFor(expiring.driverId) || expiring.driverId}</dd></div>}
+        </dl>
+        <ul className="dispatch-expire-effects">
+          <li>ย้ายไปประวัติด้วยสถานะ “เลยวันนัด”</li>
+          <li>ไม่ส่งข้อความแจ้งผู้จองหรือคนขับ</li>
+        </ul>
+        {expiring.driverId && <p className="dispatch-ready-note">หากผู้ป่วยอาจได้เดินทางจริงแล้ว กรุณาสอบถามคนขับก่อนปิดงาน</p>}
+        {expireError && <p className="dispatch-alert" role="alert">{expireError}</p>}
+      </div>
     </DispatchModal>}
     {dialog && !modalBooking && <DispatchModal title="ไม่พบคำขอนี้" onClose={closeModal}><p>รายการนี้ไม่มีอยู่แล้ว กรุณาตรวจสอบรายการล่าสุด</p><DispatchButton secondary onClick={closeModal}>กลับไปตรวจสอบ</DispatchButton></DispatchModal>}
     {bookingDialogOpen && !modalIsTrip && modalBooking && <DispatchModal
