@@ -101,7 +101,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     </header>
     {booking.scheduleReviewRequired && !booking.startedAt && <section className="dispatch-alert"><p>มีการตั้งค่าที่เปลี่ยนแปลง ตารางเดิมยังมีผลจนกว่ายืนยันใหม่</p>{booking.configurationChanges?.map(change => <p key={change.id}>{({hospital:'โรงพยาบาล',village:'พื้นที่บริการ',depot:'ศูนย์รถ',closure:'วันปิดบริการ'} as Record<string,string>)[change.type]} · {change.proposed.name ?? change.proposed.date}{change.proposed.latitude !== undefined ? ` · ${change.proposed.latitude}, ${change.proposed.longitude}` : ''}{change.proposed.active === false ? ' · ปิดใช้งาน / เปิดบริการอีกครั้ง' : ''}</p>)}<label className="booking-checkbox"><input type="checkbox" disabled={busy} checked={acceptConfiguration} onChange={event => {setAcceptConfiguration(event.target.checked);setConfigurationPreview(null)}} />ตรวจสอบและนำการตั้งค่าปัจจุบันมาคำนวณใหม่</label></section>}
     <fieldset aria-labelledby={resourceHeadingId} disabled={checking}>
-      <h2 id={resourceHeadingId}>เลือกรถและคนขับ</h2>
+      <h2 id={resourceHeadingId}>2. เลือกรถและคนขับ</h2>
       <div className="dispatch-resource-row">
         <ResourcePicker label="รถรับส่ง" placeholder="เลือกรถ" value={vehicleId} options={catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active }))} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
         <ResourcePicker label="คนขับ" placeholder="เลือกคนขับ" value={driverId} options={catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active }))} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />

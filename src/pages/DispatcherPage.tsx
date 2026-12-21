@@ -29,6 +29,7 @@ import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
 import { DateFilterButton } from '../components/DateFilterButton'
 import { AssistanceBadges } from '../components/AssistanceBadges'
+import { formatPhone } from '../services/booking'
 import {
   bangkokDateFromMs,
   computeBackwardBlockedWindow,
@@ -721,9 +722,7 @@ export function DispatcherPage() {
         <h3><ServiceSymbol kind="pin" />จุดรับและความช่วยเหลือ</h3>
         <dl>
           <div><dt>จุดรับ</dt><dd>{b.details?.pickup?.label || 'ไม่มีจุดรับ'}</dd>{modalVillage && <dd className="dispatch-detail-note">หมู่บ้านในเขตบริการ · {modalVillage}</dd>}</div>
-          <div><dt>ความช่วยเหลือ</dt><dd>{b.details?.assistance || 'ไม่มีข้อมูล'}</dd>
-            {!!b.details?.extras.length && <dd className="dispatch-detail-note"><ul>{b.details.extras.map(extra => <li key={extra}>{extra}</li>)}</ul></dd>}
-          </div>
+          <div><dt>ความช่วยเหลือ</dt><dd>{b.details?.assistance ? <AssistanceBadges booking={b} /> : 'ไม่มีข้อมูล'}</dd></div>
         </dl>
         {needsPickupVerification
           ? <p className="dispatch-dashboard-blocker">รอตรวจสอบพิกัด</p>
@@ -738,7 +737,7 @@ export function DispatcherPage() {
         <h3><ServiceSymbol kind="person" />ผู้ติดต่อ</h3>
         <dl>
           {b.details?.bookingFor === 'other' && b.details.contactName && <div><dt>ชื่อผู้ติดต่อ</dt><dd>{b.details.contactName}{b.details.relationship && ` · ${b.details.relationship}`}</dd></div>}
-          <div><dt>เบอร์ติดต่อ</dt><dd>{b.details?.phone ? <a href={`tel:${b.details.phone}`}>{b.details.phone}</a> : 'ไม่มีข้อมูล'}</dd></div>
+          <div><dt>เบอร์ติดต่อ</dt><dd>{b.details?.phone ? <a href={`tel:${b.details.phone}`}>{formatPhone(b.details.phone)}</a> : 'ไม่มีข้อมูล'}</dd></div>
         </dl>
       </section>
     </>
@@ -981,7 +980,7 @@ export function DispatcherPage() {
               </button>
             )}
           </div>
-          <label className="dispatch-search"><span className="sr-only">ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ</span><input type="search" value={search} placeholder="⌕ ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ" onChange={e => { setSearch(e.target.value); scrollToTrackingTop() }} /></label>
+          <label className="dispatch-search"><span className="sr-only">ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ</span><svg className="dispatch-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg><input type="search" value={search} placeholder="ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ" onChange={e => { setSearch(e.target.value); scrollToTrackingTop() }} /></label>
           <DateFilterButton value={date} label="วันรับผู้ป่วย" placeholder="เลือกวันรับผู้ป่วย" onChange={value => { setDate(value); scrollToTrackingTop() }} />
           <label><span className="sr-only">กรองสถานะ</span><select aria-label="กรองสถานะ" value={filter} onChange={e => { setFilter(e.target.value); scrollToTrackingTop() }}><option value="">สถานะทั้งหมด</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>

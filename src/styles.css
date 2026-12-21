@@ -262,7 +262,7 @@ button[aria-busy="true"],
 @media (prefers-reduced-motion: reduce) { .app-toast { animation: none; } }
 
 /* Small reload icon after the "อัปเดตล่าสุด" time (components/RefreshIconButton.tsx) */
-.refresh-icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 1px solid #c5ded6; border-radius: 50%; background: white; color: var(--color-primary); cursor: pointer; }
+.refresh-icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #c5ded6; border-radius: 50%; background: white; color: var(--color-primary); cursor: pointer; }
 .refresh-icon-button:hover:not(:disabled) { background: var(--color-accent); border-color: var(--color-primary); }
 .refresh-icon-button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 .refresh-icon-button:disabled { opacity: .5; cursor: not-allowed; }

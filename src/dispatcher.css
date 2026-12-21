@@ -430,7 +430,7 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
   50%, 92% { opacity: 0; }
 }
 .dispatch-fleet-unit-caps { display: flex; flex-wrap: wrap; gap: 5px; }
-.dispatch-unit-cap { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1.35; }
+.dispatch-unit-cap { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.35; }
 .dispatch-unit-cap svg { width: 13px; height: 13px; flex-shrink: 0; }
 .dispatch-unit-cap.standard { background: #ecfdf5; color: #0f5132; border: 1px solid #c3e8d7; }
 .dispatch-unit-cap.wheelchair { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
@@ -755,7 +755,7 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
   .dispatch-tracking-table tbody tr.is-working > th { box-shadow: none; }
   .dispatch-tracking-table .dispatch-status-stack { align-items: flex-start; }
   .dispatch-tracking-table .dispatch-trip-steps { width: 100%; max-width: 320px; }
-  .dispatch-tracking-table .dispatch-trip-steps li span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .dispatch-tracking-table .dispatch-trip-steps li span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 13px; }
   .dispatch-tracking-table .dispatch-button { width: 100%; }
 }
 /* Booking details: shared status colours, progress strip, compact back link and capacity link. */
@@ -767,7 +767,7 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-details-heading .dispatch-copy-inline { margin-top: 4px; }
 .dispatch-details-heading .dispatch-copy-inline p { margin-top: 0; }
 .dispatch-trip-steps.is-labelled { max-width: 420px; margin: 4px 0 2px; }
-.dispatch-trip-steps.is-labelled li { font-size: 12px; }
+.dispatch-trip-steps.is-labelled li { font-size: 13px; }
 .dispatch-trip-steps.is-labelled li span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 .dispatch-booking-review .dispatch-details-back { min-height: 36px; margin: -6px 0 -4px; font-size: 14px; }
 .dispatch-capacity-link { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 40px; margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
@@ -914,3 +914,8 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-unit-badge.dayoff { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
 .dispatch-driver-work, .dispatch-driver-vehicle { margin: 0; font-size: 13.5px; color: #3f544d; }
 .dispatch-driver-vehicle { color: #52685f; }
+/* Tracking search: visible field border and a line search icon. */
+.dispatch-filters .dispatch-search { position: relative; display: flex; align-items: center; }
+.dispatch-filters .dispatch-search input { width: 100%; min-height: 48px; padding-left: 40px; border: 1.5px solid #96ada6; border-radius: 12px; }
+.dispatch-filters .dispatch-search input:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 1px; }
+.dispatch-search-icon { position: absolute; left: 13px; width: 20px; height: 20px; fill: none; stroke: var(--color-primary); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
