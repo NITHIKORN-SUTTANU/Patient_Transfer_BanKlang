@@ -552,3 +552,12 @@ aside.dispatch-sidebar nav a.active:hover, .navigation-drawer nav a.active:hover
 .booking-review-pills li svg { width:18px; height:18px; flex:none; color:var(--color-primary); }
 .booking-input-trigger > svg { width:20px; height:20px; flex:none; color:var(--color-primary); }
 .booking-input-trigger > svg + span { flex:1; margin-left:10px; }
+/* Citizen home: unfinished booking reminder above the main actions. */
+.booking-home-active { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:4px 12px; width:100%; min-height:64px; padding:14px 16px; border:1.5px solid #e2c27a; border-left:5px solid #b7791f; border-radius:14px; background:#fffaf0; color:var(--color-ink); text-align:left; font:inherit; cursor:pointer; }
+.booking-home-active > svg { width:26px; height:26px; color:#8a5a00; grid-row:1 / span 2; }
+.booking-home-active-text { display:grid; gap:2px; min-width:0; }
+.booking-home-active-text strong { font-size:17px; color:#6b4500; }
+.booking-home-active-text span { font-size:15px; color:#4b5b57; overflow-wrap:anywhere; }
+.booking-home-active-open { grid-column:2; color:var(--color-primary); font-weight:700; font-size:15px; }
+.booking-home-active:focus-visible { outline:3px solid var(--color-primary); outline-offset:2px; }
+.booking-home-active-text .booking-nowrap { white-space:nowrap; color:inherit; font-size:inherit; }

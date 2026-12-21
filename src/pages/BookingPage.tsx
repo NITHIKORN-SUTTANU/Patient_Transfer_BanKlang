@@ -312,10 +312,21 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   if (!session.user || session.busy) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="จองรถไปโรงพยาบาล" /><p role="status">{session.busy ? 'กำลังยืนยันตัวตนผ่าน LINE…' : session.error}</p>{!session.busy && <BookingButton onClick={() => void initializeCitizen(true)}>ลองเชื่อมต่อ LINE อีกครั้ง</BookingButton>}{contactFooter}</main></div>
   if (['patient', 'assistance', 'pickup', 'review'].includes(screen) && !currentConsent) return <Navigate to="/booking/privacy" replace />
   if (['submitted', 'status', 'cancel'].includes(screen) && !saved && !loading && !loadError) return <Navigate to="/booking/bookings" replace />
+  // Home reminds the citizen of unfinished bookings, nearest appointment first, so they need not know to open the list.
+  const activeHomeBookings = screen === '' ? citizenListGroups(state.bookings).find(group => group.title === 'การจองที่กำลังดำเนินการ')?.bookings ?? [] : []
   if (loading || loadError) content = <><BookingHeader title="รายการจองรถ" /><p role={loadError ? 'alert' : 'status'}>{loadError || 'กำลังโหลดข้อมูล…'}</p>{(showManualRefresh || loadError) && <BookingButton disabled={loading} onClick={refresh}>{showManualRefresh ? 'โหลดข้อมูลล่าสุด' : 'ลองอีกครั้ง'}</BookingButton>}</>
   else if (screen === '') content = <>
     <BookingHeader title="จองรถไปโรงพยาบาล" />
     <section className="booking-hero"><div className="booking-hero-icons"><BookingIcon name="medical" /><BookingIcon name="ambulance" /><BookingIcon name="pin" /></div><h2>จองรถรับส่งผู้ป่วย</h2><p>จองง่ายใน 3 ขั้นตอน</p></section>
+    {activeHomeBookings.length > 0 && <button type="button" className="booking-home-active" onClick={() => go(activeHomeBookings.length === 1 ? `status/${activeHomeBookings[0].id}` : 'bookings')}>
+      <ServiceSymbol kind="clock" />
+      <span className="booking-home-active-text">
+        <strong>{activeHomeBookings.length === 1 ? 'คุณมีการจองที่กำลังดำเนินการ' : `คุณมีการจองที่กำลังดำเนินการ ${activeHomeBookings.length} รายการ`}</strong>
+        {activeHomeBookings.length === 1 && <span>{activeHomeBookings[0].patientName} · {bookingStatusLabel(activeHomeBookings[0])}</span>}
+        <span>{activeHomeBookings.length === 1 ? 'นัด ' : 'นัดถัดไป '}<span className="booking-nowrap">{dispatchDate(activeHomeBookings[0].appointmentAt)} {dispatchTime(activeHomeBookings[0].appointmentAt)} น.</span></span>
+      </span>
+      <span className="booking-home-active-open">{activeHomeBookings.length === 1 ? 'ดูสถานะ' : 'ดูทั้งหมด'} <span aria-hidden="true">›</span></span>
+    </button>}
     <BookingButton onClick={start}>เริ่มจองรถ →</BookingButton><BookingButton secondary onClick={() => go('bookings')}>ดูสถานะการจอง</BookingButton>
     <ol className="booking-entry-steps">{['กรอกข้อมูล', 'เลือกจุดรับ', 'รอการยืนยัน'].map((label, i) => <li key={label}><strong>{i + 1}</strong><span>{label}</span></li>)}</ol><p className="booking-notice">จองล่วงหน้า 2 วัน (48 ชั่วโมง)</p>
   </>
