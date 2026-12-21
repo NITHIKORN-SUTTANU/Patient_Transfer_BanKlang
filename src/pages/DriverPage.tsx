@@ -52,6 +52,8 @@ export function DriverPage() {
   const remote = useDriverData(screen === 'dashboard' || screen === 'details')
   const [confirmation, setConfirmation] = useState<{ id: string; driverId: string; stage: DriverPhase; revision: number; executionVersion: number } | null>(null)
   const [failedReason, setFailedReason] = useState('')
+  // รายงานเหตุขัดข้อง is a pop-up over the current trip (owner request 22 December 2026).
+  const [reportingIncident, setReportingIncident] = useState(false)
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
   const [mapId, setMapId] = useState<string | null>(null)
@@ -64,7 +66,7 @@ export function DriverPage() {
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer) }, [])
   const silentReload = useRef(remote.silentReload)
   useEffect(() => { silentReload.current = remote.silentReload }, [remote.silentReload])
-  const refreshPaused = !!confirmation || busy
+  const refreshPaused = !!confirmation || reportingIncident || busy
   useEffect(() => {
     // Keep assignments current (cancellation, reassignment, incidents) without tapping reload; pause during a decision.
     if (refreshPaused) return
@@ -116,10 +118,12 @@ export function DriverPage() {
     if (!selected || !driver || submitting.current || remote.loading || !failedReason.trim()) return
     submitting.current = true; setBusy(true); setError('')
     try {
-      const command = screen === 'incident' ? 'REPORT_INCIDENT' : screen === 'incident-resolve' ? 'RESOLVE_INCIDENT' : 'FAILED_PICKUP'
+      const incident = reportingIncident
+      const command = incident ? 'REPORT_INCIDENT' : screen === 'incident-resolve' ? 'RESOLVE_INCIDENT' : 'FAILED_PICKUP'
       await driverCommand(selected, command, failedReason.trim())
-      remote.reload(); setNotice(screen === 'incident' ? 'รายงานเหตุขัดข้องแล้ว แก้ไขเองได้แล้วกด แก้ไขแล้ว เดินทางต่อ หรือติดต่อเจ้าหน้าที่จัดรถ' : screen === 'incident-resolve' ? 'บันทึกการแก้ไขเหตุขัดข้องแล้ว เดินทางต่อได้' : 'รายงานรับไม่ได้แล้ว ทรัพยากรยังไม่พร้อมจนกว่าเจ้าหน้าที่จะยืนยัน')
-      navigate(screen === 'failed-pickup' ? '/driver/history' : `/driver/status?booking=${encodeURIComponent(selected.id)}`)
+      setReportingIncident(false)
+      remote.reload(); setNotice(incident ? 'รายงานเหตุขัดข้องแล้ว แก้ไขเองได้แล้วกด แก้ไขแล้ว เดินทางต่อ หรือติดต่อเจ้าหน้าที่จัดรถ' : screen === 'incident-resolve' ? 'บันทึกการแก้ไขเหตุขัดข้องแล้ว เดินทางต่อได้' : 'รายงานรับไม่ได้แล้ว ทรัพยากรยังไม่พร้อมจนกว่าเจ้าหน้าที่จะยืนยัน')
+      if (!incident || screen !== 'status') navigate(screen === 'failed-pickup' ? '/driver/history' : `/driver/status?booking=${encodeURIComponent(selected.id)}`)
     } catch (error) { setError(driverError(error)) }
     finally { submitting.current = false; setBusy(false) }
   }
@@ -132,10 +136,9 @@ export function DriverPage() {
       <BookingButton className="driver-button" secondary={!primary} onClick={() => navigate(`/driver/${active && primary ? 'status' : 'details'}?booking=${encodeURIComponent(b.id)}`, { state: { from: pathname + locationSearch } })}>{active && primary ? 'ติดตามสถานะงาน' : primary ? 'ดูรายละเอียดงาน' : 'ดูรายละเอียด'} <span aria-hidden="true">→</span></BookingButton>
     </DriverTripCard>
   }
-  if (!['dashboard', 'details', 'status', 'history', 'failed-pickup', 'incident', 'incident-resolve'].includes(screen)) return <Navigate to="/driver" replace />
-  const title = { dashboard: 'งานวันนี้', details: 'รายละเอียดงาน', status: 'สถานะงาน', history: 'ประวัติงาน', 'failed-pickup': 'สถานะงาน', incident: 'รายงานเหตุขัดข้อง', 'incident-resolve': 'แก้ไขเหตุขัดข้องแล้ว' }[screen]
+  if (!['dashboard', 'details', 'status', 'history', 'failed-pickup', 'incident-resolve'].includes(screen)) return <Navigate to="/driver" replace />
+  const title = { dashboard: 'งานวันนี้', details: 'รายละเอียดงาน', status: 'สถานะงาน', history: 'ประวัติงาน', 'failed-pickup': 'สถานะงาน', 'incident-resolve': 'แก้ไขเหตุขัดข้องแล้ว' }[screen]
   const report = {
-    incident: { heading: 'รายงานเหตุขัดข้อง', helper: 'รายงานปัญหาการรับส่งโดยไม่กรอกข้อมูลทางคลินิก หากแก้ไขเองได้ กด แก้ไขแล้ว เดินทางต่อ ภายหลัง หากแก้ไขไม่ได้ กรุณาติดต่อเจ้าหน้าที่จัดรถ', label: 'เหตุผลที่รายงาน', submit: 'ยืนยันรายงานเหตุขัดข้อง' },
     'incident-resolve': { heading: 'แก้ไขแล้ว เดินทางต่อ', helper: 'บันทึกว่าแก้ไขปัญหาแล้วและเดินทางต่อจากขั้นตอนเดิม เจ้าหน้าที่จัดรถจะเห็นบันทึกนี้ในประวัติงาน', label: 'แก้ไขอย่างไร', submit: 'ยืนยันแก้ไขแล้ว เดินทางต่อ' },
     'failed-pickup': { heading: 'รับผู้ป่วยไม่ได้', helper: 'รายงานได้เฉพาะก่อนได้รับผู้ป่วยขึ้นรถ การยกเลิกไม่ปล่อยความพร้อมรถหรือคนขับทันที', label: 'เหตุผลที่รายงาน', submit: 'ยืนยันรายงานรับไม่ได้' },
   }[screen]
@@ -166,7 +169,7 @@ export function DriverPage() {
             
             {selected.status !== 'cancelled' && !laterDay && <div className="driver-exceptions">{screen === 'status' && selected.status === 'in_transit' && current === 'going_to_pickup' && <BookingButton secondary className="driver-button driver-incident-button" disabled={busy || remote.loading} onClick={() => { setFailedReason(''); setError(''); navigate(`/driver/failed-pickup?booking=${selected.id}`) }}>รับผู้ป่วยไม่ได้</BookingButton>}{selected.incidentOpen
               ? <BookingButton className="driver-button" disabled={busy || remote.loading} onClick={() => { setFailedReason(''); setError(''); navigate(`/driver/incident-resolve?booking=${encodeURIComponent(selected.id)}`) }}>แก้ไขแล้ว เดินทางต่อ</BookingButton>
-              : <BookingButton secondary className="driver-button driver-incident-button" disabled={busy || remote.loading} onClick={() => { setFailedReason(''); setError(''); navigate(`/driver/incident?booking=${encodeURIComponent(selected.id)}`) }}>รายงานเหตุขัดข้อง</BookingButton>}</div>}
+              : <BookingButton secondary className="driver-button driver-incident-button" disabled={busy || remote.loading} onClick={() => { setFailedReason(''); setError(''); setReportingIncident(true) }}>รายงานเหตุขัดข้อง</BookingButton>}</div>}
             <div className="driver-action">{laterDay && <p className="driver-helper" role="status">เริ่มงานได้ในวันเดินทาง ({dispatchDate(selected.schedule!.departureAt)})</p>}{startBlocked && !laterDay && <p className="driver-helper" role="status">กรุณาจบงาน {activeJob!.id} ก่อนเริ่มงานใหม่ · <Link to="/driver/status">กลับไปงานที่กำลังทำ</Link></p>}{selected.status === 'cancelled' ? <Link className="driver-button booking-button" to="/driver/history">ดูประวัติงาน</Link> : screen === 'details' ? <BookingButton className="driver-button" disabled={busy || remote.loading || laterDay || (current === 'assigned' && (startBlocked || !!selected.incidentOpen || !!selected.resourceHold))} onClick={() => current === 'assigned' ? requestUpdate() : navigate(`/driver/status?booking=${encodeURIComponent(selected.id)}`)}>{current === 'assigned' ? 'เริ่มงาน' : 'ดูสถานะงาน'}</BookingButton> : next ? <BookingButton className="driver-button" disabled={busy || remote.loading || !!selected.incidentOpen || !!selected.resourceHold || startBlocked} onClick={requestUpdate}>{nextAction}</BookingButton> : <Link className="driver-button booking-button" to="/driver/history">ดูประวัติงาน</Link>}</div>
 
           </>)}
@@ -175,6 +178,14 @@ export function DriverPage() {
     </main>
 
     {confirmation && <BookingModal title="ยืนยันการอัปเดตสถานะ" className="driver-modal" onClose={() => { if (!submitting.current) { setConfirmation(null); setError('') } }}>{modalBooking && <p className="driver-modal-job">{modalBooking.id} · {modalBooking.patientName}</p>}<p className="driver-helper">สถานะปัจจุบัน</p><strong>{driverLabels[confirmation.stage]}</strong><p className="driver-arrow" aria-hidden="true">↓</p><h3>{driverLabels[driverStages[driverStages.indexOf(confirmation.stage) + 1]]}</h3>{(error || stale) && <p role="alert" className="driver-error">{error || (confirmationBlocked ? `กรุณาจบงาน ${activeJob!.id} ก่อนเริ่มงานใหม่` : 'งานหรือสถานะเปลี่ยนแล้ว กรุณาปิดหน้าต่างและตรวจสอบข้อมูลล่าสุด')}</p>}<BookingButton className="driver-button" disabled={stale || busy || remote.loading} onClick={() => void confirmTrip()}>ยืนยันการอัปเดต</BookingButton><BookingButton className="driver-button" secondary disabled={busy} data-initial-focus onClick={() => setConfirmation(null)}>ยกเลิก</BookingButton></BookingModal>}
+    {reportingIncident && selected && <BookingModal title="รายงานเหตุขัดข้อง" className="driver-modal driver-incident-modal" onClose={() => { if (!submitting.current) { setReportingIncident(false); setError('') } }}>
+      <p className="driver-modal-job">{selected.reference ?? selected.id} · {selected.patientName}</p>
+      <p className="driver-helper">รายงานปัญหาการรับส่ง ไม่ต้องกรอกข้อมูลทางการแพทย์ หากแก้ไขเองได้ กด แก้ไขแล้ว เดินทางต่อ ภายหลัง หากแก้ไขไม่ได้ กรุณาติดต่อเจ้าหน้าที่จัดรถ</p>
+      <form id="driver-incident-form" onSubmit={event => { event.preventDefault(); void submitReport() }}><label className="booking-field">เหตุผลที่รายงาน<textarea data-initial-focus disabled={busy} required maxLength={1000} rows={4} value={failedReason} onChange={event => setFailedReason(event.target.value)} /></label></form>
+      {error && <p role="alert" className="driver-error">{error}</p>}
+      <BookingButton danger type="submit" form="driver-incident-form" className="driver-button" disabled={busy || remote.loading || !failedReason.trim()}>{busy ? 'กำลังบันทึก…' : 'ยืนยันรายงานเหตุขัดข้อง'}</BookingButton>
+      <BookingButton secondary className="driver-button" disabled={busy} onClick={() => { setReportingIncident(false); setError('') }}>ยกเลิก</BookingButton>
+    </BookingModal>}
     {mapId && <BookingModal title="จุดรับผู้ป่วย" className="driver-modal driver-map-modal" onClose={() => setMapId(null)} footer={mapBooking?.details?.pickup?.latitude !== undefined && mapBooking.details.pickup.longitude !== undefined ? <DriverNavigation key={mapBooking.id} latitude={mapBooking.details.pickup.latitude} longitude={mapBooking.details.pickup.longitude} /> : undefined}>{mapBooking?.details?.pickup ? <><p>{mapBooking.details.pickup.label}</p>{mapBooking.details.pickup.latitude !== undefined && mapBooking.details.pickup.longitude !== undefined ? <><p className="driver-helper">แผนที่แสดงจุดรับผู้ป่วย · เปิด Google Maps เพื่อดูเส้นทางจากตำแหน่งของคุณ</p><PickupMap value={mapBooking.details.pickup} /></> : <p className="driver-helper">จุดรับเดิมไม่มีพิกัด GPS กรุณาติดต่อผู้จองเพื่อยืนยันจุดรับ</p>}</> : <p>ไม่พบข้อมูลจุดรับของงานนี้</p>}</BookingModal>}
   </div>
 }
