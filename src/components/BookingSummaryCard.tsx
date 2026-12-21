@@ -2,7 +2,7 @@ import { DestinationRevisionSummary } from './DestinationRevisionSummary'
 import { Link } from 'react-router'
 import { useState } from 'react'
 import type { Booking } from '../data/seed'
-import { compactReference } from '../services/booking'
+import { formatPhone } from '../services/booking'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { BookingModal } from './BookingUI'
 import { PickupMap } from './LocationMap'
@@ -40,8 +40,8 @@ export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Book
     ? `https://www.google.com/maps/search/?api=1&query=${pickup.latitude},${pickup.longitude}`
     : undefined
   const contact = booking.details?.contactName && booking.details.contactName !== booking.patientName
-    ? `${booking.details.contactName} · ${booking.details.phone}`
-    : booking.details?.phone
+    ? `${booking.details.contactName} · ${formatPhone(booking.details.phone)}`
+    : booking.details?.phone && formatPhone(booking.details.phone)
   const reference = booking.reference ?? booking.id
   const content = <>
     {!to && <DestinationRevisionSummary revision={booking.destinationRevision} />}
@@ -49,22 +49,21 @@ export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Book
       <div className="booking-summary-identity">
         <div className="booking-summary-person-block">
           <strong className="booking-summary-person">{booking.patientName}</strong>
-          {to && <span className={`booking-summary-stage-text ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`}>{statusLabel}</span>}
+          <span className={`booking-summary-stage-text ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`}>{statusLabel}</span>
         </div>
       </div>
-      {to && <span className={`booking-summary-stage-icon ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`} aria-hidden="true"><ServiceSymbol kind={statusIcon(booking)} /></span>}
+      <span className={`booking-summary-stage-icon ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`} aria-hidden="true"><ServiceSymbol kind={statusIcon(booking)} /></span>
     </div>
     <div className="booking-summary-appointment"><span className="booking-small">นัดหมาย</span><div><strong>{dispatchDate(booking.appointmentAt)}</strong><strong>{dispatchTime(booking.appointmentAt)} น.</strong></div></div>
     <p className="booking-summary-hospital">{booking.details?.hospital || 'โรงพยาบาลที่เลือก'}</p>
     {booking.details?.assistance && <div className="booking-summary-mobility" aria-label={`การเคลื่อนย้าย: ${booking.details.assistance}`}><ServiceSymbol kind={mobilityIcon(booking.details.assistance)} /><span>{booking.details.assistance}</span></div>}
     {!!booking.details?.extras.length && <div className="booking-summary-extra-assistance"><span>ช่วยเหลือเพิ่มเติม</span><ul>{booking.details.extras.map(extra => <li key={extra}><ServiceSymbol kind={extra.includes('ผู้ดูแลเดินทาง') ? 'people' : 'person'} />{additionalAssistanceLabel(extra)}</li>)}</ul></div>}
     {!to && contact && <p className="booking-summary-contact">ผู้ติดต่อ · {contact}</p>}
-    {!to && pickup && <p className="booking-summary-pickup-compact">จุดรับ · {pickup.label}</p>}
+    {!to && (pickup?.label || booking.villageName) && <p className="booking-summary-pickup-compact">จุดรับ · {[pickup?.label, booking.villageName].filter(Boolean).join(' · ')}</p>}
     {!to && mapUrl && <button type="button" className="booking-summary-map-link" onClick={() => setShowPickupMap(true)}><ServiceSymbol kind="pin" />ดูแผนที่จุดรับ</button>}
     {!to && booking.schedule && !['rejected', 'cancelled'].includes(booking.status) && <div className="booking-summary-pickup-time"><span>เวลารับ </span><strong>{dispatchTime(booking.schedule.pickupAt)} น.</strong></div>}
     {to && <div className="booking-summary-next"><strong>เปิดรายละเอียด <span aria-hidden="true">›</span></strong></div>}
-    {!to && <div className="booking-summary-status-text"><strong>{statusLabel}</strong></div>}
-    {!to && <span className="booking-summary-reference" title={reference} aria-label={`เลขที่คำขอ ${reference}`}>เลขที่คำขอ · {compactReference(reference)}</span>}
+    {!to && <span className="booking-summary-reference" title={reference} aria-label={`เลขที่คำขอ ${reference}`}>เลขที่คำขอ · {reference}</span>}
   </>
   if (to) return <Link to={to} className={`booking-summary-card ${booking.status}`}>{content}</Link>
   return <>

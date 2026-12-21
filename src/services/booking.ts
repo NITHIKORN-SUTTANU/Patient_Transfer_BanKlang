@@ -42,6 +42,11 @@ export function splitPatientName(name: string): Pick<BookingDetails, 'patientNam
     : { patientTitle: undefined, patientName: name }
 }
 
+/** Thai mobile/landline numbers as 0XX-XXX-XXXX; anything else as typed. */
+export const formatPhone = (phone: string) => {
+  const digits = phone.replace(/[\s-]/g, '')
+  return /^0\d{9}$/.test(digits) ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}` : phone
+}
 export function compactReference(reference: string) {
   return reference.length > 20 ? `${reference.slice(0, 11)}…${reference.slice(-4)}` : reference
 }

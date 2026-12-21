@@ -7,8 +7,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { BookingTripTimeline } from '../components/BookingTripTimeline'
 import { AppointmentPicker } from '../components/AppointmentPicker'
 import { BookingButton, BookingCard, BookingHeader, BookingIcon, BookingModal, BookingProgress, EmergencyLink } from '../components/BookingUI'
-import { emptyBooking, PATIENT_TITLES, patientNameWithTitle, thaiDate, validatePatient, validatePickup } from '../services/booking'
+import { emptyBooking, formatPhone, PATIENT_TITLES, patientNameWithTitle, thaiDate, validatePatient, validatePickup } from '../services/booking'
 import type { BookingDetails } from '../services/booking'
+import { ServiceSymbol } from '../components/ServiceSymbol'
 import { bookingStatusLabel } from '../services/dispatcherApi'
 import { bookingPages } from '../services/bookingPages'
 import { citizenRequest, citizenError, initializeCitizen, refreshCitizenConfig, useCitizenSession } from '../services/citizenSession'
@@ -24,10 +25,6 @@ function citizenListGroups<T extends { apiStatus?: string; appointmentAt: string
   const active = bookings.filter(row => !TERMINAL_STATUSES.has(row.apiStatus ?? '')).sort((a, b) => time(a) - time(b))
   const finished = bookings.filter(row => TERMINAL_STATUSES.has(row.apiStatus ?? '')).sort((a, b) => time(b) - time(a))
   return [{ title: 'การจองที่กำลังดำเนินการ', bookings: active }, { title: 'ประวัติการจอง', bookings: finished }].filter(group => group.bookings.length)
-}
-const formatPhone = (phone: string) => {
-  const digits = phone.replace(/[\s-]/g, '')
-  return /^0\d{9}$/.test(digits) ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}` : phone
 }
 
 const initialBookingForm = (): BookingDetails => ({ ...emptyBooking(), pickupAddress: '', villageId: '', landmark: '' })
@@ -355,7 +352,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       {field('phone', draft.bookingFor === 'self' ? 'เบอร์โทรศัพท์ของคุณ' : 'เบอร์โทรศัพท์ผู้ติดต่อ', '08X-XXX-XXXX')}
       {draft.bookingFor === 'other' && selection('relationship', 'ความสัมพันธ์กับผู้ป่วย', 'เลือกความสัมพันธ์ เช่น บุตร / ญาติ / ผู้ดูแล', ['บุตร', 'ญาติ', 'ผู้ดูแล'])}
       <div className="booking-field"><label htmlFor="hospital">โรงพยาบาล *</label><select id="hospital" value={draft.hospital} required aria-invalid={!!errors.hospital} onChange={event => update('hospital', event.target.value)}><option value="">เลือกโรงพยาบาล</option>{catalog.hospitals.map(hospital => <option key={hospital.id} value={hospital.id}>{hospital.name}</option>)}</select>{error('hospital')}</div>
-      {(['date', 'time'] as const).map(kind => <div className="booking-field" key={kind}><label id={`${kind}-label`}>{kind === 'date' ? 'วันนัดหมาย' : 'เวลานัดหมาย'} *</label><button type="button" className="booking-input-trigger" aria-labelledby={`${kind}-label ${kind}-value`} aria-haspopup="dialog" aria-invalid={!!errors[kind]} aria-describedby={errors[kind] ? `${kind}-error` : undefined} onClick={() => setPicker(kind)}><span id={`${kind}-value`}>{kind === 'date' ? draft.date ? thaiDate(draft.date, true) : '📅 เลือกวันนัดหมาย' : draft.time ? `${draft.time} น.` : '◷ เลือกชั่วโมงและนาที'}</span><span aria-hidden="true">›</span></button>{error(kind)}</div>)}
+      {(['date', 'time'] as const).map(kind => <div className="booking-field" key={kind}><label id={`${kind}-label`}>{kind === 'date' ? 'วันนัดหมาย' : 'เวลานัดหมาย'} *</label><button type="button" className="booking-input-trigger" aria-labelledby={`${kind}-label ${kind}-value`} aria-haspopup="dialog" aria-invalid={!!errors[kind]} aria-describedby={errors[kind] ? `${kind}-error` : undefined} onClick={() => setPicker(kind)}><ServiceSymbol kind={kind === 'date' ? 'calendar' : 'clock'} /><span id={`${kind}-value`}>{kind === 'date' ? draft.date ? thaiDate(draft.date, true) : 'เลือกวันนัดหมาย' : draft.time ? `${draft.time} น.` : 'เลือกชั่วโมงและนาที'}</span><span aria-hidden="true">›</span></button>{error(kind)}</div>)}
       <p className="booking-notice">จองล่วงหน้า 2 วัน (48 ชั่วโมง)</p><BookingButton type="submit">ถัดไป →</BookingButton>
     </form><BookingButton secondary onClick={() => go('privacy')}>ย้อนกลับ</BookingButton>
   </>
@@ -403,7 +400,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     </dl></section>
     <section className="booking-review-section"><header><h2>ความช่วยเหลือ</h2>{edit('assistance', 'ความช่วยเหลือ')}</header><dl>
       <div><dt>การเดินทางของผู้ป่วย</dt><dd>{draft.assistance}</dd></div>
-      <div><dt>ความช่วยเหลือเพิ่มเติม</dt><dd>{draft.extras.length ? <ul>{draft.extras.map(extra => <li key={extra}>{extra}</li>)}</ul> : 'ไม่ต้องการความช่วยเหลือเพิ่มเติม'}</dd></div>
+      <div><dt>ความช่วยเหลือเพิ่มเติม</dt><dd>{draft.extras.length ? <ul className="booking-review-pills">{draft.extras.map(extra => <li key={extra}><ServiceSymbol kind={extra.includes('ผู้ดูแลเดินทาง') ? 'people' : 'person'} />{extra.includes('พยุงขึ้น-ลงรถ') ? 'ช่วยพยุงขึ้น-ลงรถ' : extra.includes('ผู้ดูแลเดินทาง') ? 'มีผู้ดูแลร่วมเดินทาง' : extra}</li>)}</ul> : 'ไม่ต้องการความช่วยเหลือเพิ่มเติม'}</dd></div>
     </dl></section>
     <section className="booking-review-section"><header><h2>จุดรับผู้ป่วย</h2>{edit('assistance', 'จุดรับผู้ป่วย')}</header><dl><div><dt>สถานที่รับ</dt><dd>{addressPickup ? draft.pickupAddress : draft.pickup?.label}</dd></div><div><dt>หมู่บ้าน</dt><dd>{catalog.villages.find(row => row.id === draft.villageId)?.name}</dd></div>{addressPickup && draft.landmark && <div><dt>จุดสังเกต</dt><dd>{draft.landmark}</dd></div>}</dl></section>
     <label className="booking-checkbox"><input type="checkbox" checked={saveProfile} disabled={sending} onChange={event => setSaveProfile(event.target.checked)} />บันทึกข้อมูลผู้ป่วยไว้ใช้ครั้งต่อไป</label>

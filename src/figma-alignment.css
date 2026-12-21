@@ -545,3 +545,10 @@ aside.dispatch-sidebar nav a.active:hover, .navigation-drawer nav a.active:hover
   :is(.dispatch-sidebar-collapsed, .driver-sidebar-collapsed, .admin-sidebar-collapsed) aside.dispatch-sidebar :is(.workspace-nav-heading, .workspace-role-label, .admin-brand) { display:none; }
   :is(.dispatch-sidebar-collapsed, .driver-sidebar-collapsed, .admin-sidebar-collapsed) aside.dispatch-sidebar .dispatch-sidebar-logout { padding:6px 0; font-size:12px; line-height:1.25; }
 }
+/* Citizen review: help needs as the same pills as the booking card; line icons on date/time triggers. */
+.booking-review-section dd ul.booking-review-pills { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 0; padding:0; list-style:none; }
+.booking-review-section dd .booking-review-pills li + li { margin-top:0; }
+.booking-review-pills li { display:inline-flex; align-items:center; gap:5px; min-height:32px; padding:4px 10px; border:1px solid var(--color-border); border-radius:999px; color:var(--color-ink); font-size:15px; font-weight:600; }
+.booking-review-pills li svg { width:18px; height:18px; flex:none; color:var(--color-primary); }
+.booking-input-trigger > svg { width:20px; height:20px; flex:none; color:var(--color-primary); }
+.booking-input-trigger > svg + span { flex:1; margin-left:10px; }

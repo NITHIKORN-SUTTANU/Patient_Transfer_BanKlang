@@ -93,7 +93,7 @@ test('an address-only request has no map until the dispatcher verifies a point a
   await expect(page.getByText(/อนุมัติคำขอ .* แล้ว/)).toBeVisible()
 
   await page.goto(statusUrl)
-  await expect(page.locator('.booking-summary-status-text')).toContainText('อนุมัติแล้ว')
+  await expect(page.locator('section.booking-summary-card .booking-summary-stage-text')).toContainText('อนุมัติแล้ว')
   await expect(page.getByRole('button', { name: 'ดูแผนที่จุดรับ' })).toBeVisible()
 })
 

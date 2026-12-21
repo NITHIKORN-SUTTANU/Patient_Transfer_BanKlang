@@ -9,7 +9,9 @@ const codes = ['boarding_support', 'caregiver_accompanies']
 const mobility: Record<string, string> = { 'เดินได้': 'standard', 'รถเข็น': 'wheelchair', 'เปลนอน': 'stretcher' }
 export interface CitizenBooking extends ApiBooking { requesterName: string; villageId: string | null; patientProfileId: string | null; submittedAt?: string; rejectionReason?: string; incidentReason?: string | null; incidentReportedAt?: string | null }
 export function citizenBooking(row: CitizenBooking, catalog: CitizenCatalog) {
+  const village = catalog.villages.find(v => v.id === row.villageId)
   return { ...viewBooking(row, { ...catalog, vehicles: [], drivers: [], locations: [], depotLocationId: null } as Catalog), reference: row.reference,
+    ...(village ? { villageName: `หมู่ ${village.number} ${village.name}` } : {}),
     cancellationLocked: row.cancellationLocked, createdAt: row.submittedAt, rejectionReason: row.rejectionReason }
 }
 export function canCitizenCancel(row: CitizenBooking | undefined) {
