@@ -34,10 +34,11 @@ export function DriverHistoryList({ trips }: { trips: DriverHistory[] }) {
       // Completed: pickup to handover. Ended after starting: when it ended. Never started: the planned pickup.
       const span = trip.pickedUpAt && trip.handoverAt ? `${dispatchTime(trip.pickedUpAt)}–${dispatchTime(trip.handoverAt)} น.`
         : trip.startedAt ? time(trip.endedAt) : trip.plannedPickupAt ? `นัดรับ ${time(trip.plannedPickupAt)}` : null
-      return <li key={trip.id}><Link className={`driver-history-item is-${tone}`} to={`/driver/history?trip=${encodeURIComponent(trip.id)}`} aria-label={`${label} ${span ?? ''} ${village(trip)} ไป ${trip.hospitalName ?? ''} ดูรายละเอียด`}>
-        <span className="driver-history-line"><i aria-hidden="true" /><strong>{label}</strong>{span && <time>{span}</time>}</span>
-        <span className="driver-history-place">{village(trip)} → {trip.hospitalName ?? 'ไม่ระบุโรงพยาบาล'}</span>
-        <span className="driver-history-open" aria-hidden="true">›</span>
+      // The link's name is its visible text (voice control users say what they see); hidden words replace the arrows.
+      return <li key={trip.id}><Link className={`driver-history-item is-${tone}`} to={`/driver/history?trip=${encodeURIComponent(trip.id)}`}>
+        <span className="driver-history-line"><i aria-hidden="true" /><strong>{label}</strong>{span && <time> {span}</time>}</span>
+        <span className="driver-history-place"> {village(trip)} <span aria-hidden="true">→</span><span className="sr-only">ไป</span> {trip.hospitalName ?? 'ไม่ระบุโรงพยาบาล'}</span>
+        <span className="driver-history-open" aria-hidden="true">›</span><span className="sr-only"> ดูรายละเอียด</span>
       </Link></li>
     })}</ul>
   </section>)}</div>

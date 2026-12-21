@@ -729,6 +729,7 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-tracking-table tbody tr.is-working > th { box-shadow: inset 3px 0 0 #f59e0b; }
 .dispatch-trip-steps { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dispatch-trip-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #52685f; font-size: 11px; line-height: 1.2; text-align: center; white-space: nowrap; }
+.dispatch-tracking-table .dispatch-trip-steps li { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .dispatch-trip-steps li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .dispatch-trip-steps li::before { content: ''; position: absolute; top: 5px; right: 50%; width: 100%; height: 2px; background: #d5e3de; }
 .dispatch-trip-steps li:first-child::before { content: none; }
@@ -834,7 +835,7 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-tracking-table thead th:nth-child(4) { width: 17%; }
 .dispatch-tracking-table thead th:nth-child(5) { width: 23%; }
 .dispatch-tracking-table thead th:nth-child(6) { width: 15%; }
-.dispatch-tracking-table tbody td:last-child .booking-button { white-space: nowrap; padding-inline: 10px; }
+.dispatch-tracking-table tbody td:last-child .booking-button { white-space: normal; overflow-wrap: anywhere; padding-inline: 10px; }
 /* Long status labels wrap inside the status column instead of spilling over the ดูสถานะ button. */
 .dispatch-monitoring .dispatch-status-stack .dispatch-status-badge { width: auto; min-width: 0; max-width: 100%; white-space: normal; text-align: center; overflow-wrap: anywhere; }
 
@@ -848,10 +849,10 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-fleet-matrix { grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr)); }
 /* Fleet job link: at least 32px tall */
 .dispatch-fleet-trip-link { min-height: 32px; padding: 4px 8px; margin: -4px 0 -4px -8px; }
-/* Sidebar: distinct badge for "waiting assignment", labels on one line */
+/* Sidebar: distinct badge for "waiting assignment"; labels fit on one line at normal size and wrap when text is enlarged (WCAG 1.4.4/1.4.10) */
 .nav-badge-count.info { background: #e0ecfb; color: #1e3a8a; border: 1px solid #93b4e6; }
 .dispatch-sidebar nav a { padding-left: 10px; padding-right: 10px; gap: 10px; }
-.dispatch-sidebar nav a > span { white-space: nowrap; font-size: 15px; }
+.dispatch-sidebar nav a > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
 /* Tracking exports look like the reload button */
 .dispatch-tracking-exports { gap: 8px; }
 .dispatch-tracking-exports .dispatch-report-link { min-height: 44px; padding: 8px 14px; border: 1px solid #bccfc8; border-radius: 10px; background: white; color: var(--color-primary); text-decoration: none; }
@@ -919,3 +920,7 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-filters .dispatch-search input { width: 100%; min-height: 48px; padding-left: 40px; border: 1.5px solid #96ada6; border-radius: 12px; }
 .dispatch-filters .dispatch-search input:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 1px; }
 .dispatch-search-icon { position: absolute; left: 13px; width: 20px; height: 20px; fill: none; stroke: var(--color-primary); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+/* Tracking table: plate and step caption stay on one line at normal size but may wrap when text is enlarged, so the table never scrolls sideways (WCAG 1.4.4/1.4.10). */
+.dispatch-tracking-table :is(.dispatch-nowrap, .dispatch-trip-caption) { white-space: normal; overflow-wrap: anywhere; }
+/* Sidebar menu: 8px spacing so the longest label and its count badge fit on one line in the 250px sidebar. */
+.dispatch-sidebar nav.responsive-navigation a { gap: 8px; padding-left: 8px; padding-right: 8px; }

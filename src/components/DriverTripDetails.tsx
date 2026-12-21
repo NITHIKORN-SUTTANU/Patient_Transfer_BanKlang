@@ -56,7 +56,7 @@ export function DriverTripDetails({ booking, onMap }: { booking: Booking; onMap:
       <h2 id="driver-sheet-contact">ผู้ติดต่อ</h2>
       <p className="driver-contact-name">{contactName || `${booking.patientName} (ผู้ป่วย)`}</p>
       {phone
-        ? <a className="driver-contact-call" aria-label={`โทรหาผู้ติดต่อ · ${phone}`} href={`tel:${phone.replace(/[^0-9+]/g, '')}`}><ServiceSymbol kind="phone" /><span>โทรหาผู้ติดต่อ</span><strong>{phone}</strong></a>
+        ? <a className="driver-contact-call" href={`tel:${phone.replace(/[^0-9+]/g, '')}`}><ServiceSymbol kind="phone" /><span>โทรหาผู้ติดต่อ</span><span className="sr-only"> · </span><strong>{phone}</strong></a>
         : <p className="driver-helper">ไม่มีเบอร์ติดต่อ</p>}
     </section>
   </div>

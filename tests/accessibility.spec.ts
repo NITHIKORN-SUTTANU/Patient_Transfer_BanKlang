@@ -1,21 +1,122 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
-import type { DemoState } from '../src/data/seed'
+import type { Page, Route } from '@playwright/test'
 
-const details = { bookingFor: 'self' as const, patientName: 'ผู้ทดสอบ จำลอง', contactName: '', phone: '0800000000', relationship: '', hospital: 'โรงพยาบาลทดสอบ', date: '2026-10-30', time: '13:10', assistance: 'เดินได้', extras: [], pickup: { x: 50, y: 50, label: 'จุดรับทดสอบ' }, acknowledged: true }
-const state: DemoState = {
-  version: 1, selectedActor: null, dispatcherResourcesInitialized: true,
-  accounts: [{ id: 'U-1', name: 'คนขับทดสอบ', username: 'driver.demo', role: 'Driver', active: true }],
-  vehicles: [{ id: 'V-1', label: 'รถทดสอบ', active: true }], drivers: [{ id: 'D-1', name: 'คนขับทดสอบ', active: true, accountId: 'U-1', phone: '0800000000' }],
-  settings: { center: 'ศูนย์ทดสอบ', serviceArea: 'บ้านกลาง', opensAt: '08:00', closesAt: '16:30' }, auditEvents: [],
-  bookings: [
-    { id: 'BK-0001', patientName: details.patientName, status: 'pending', appointmentAt: '2026-10-30T06:10:00.000Z', createdAt: '2026-10-26T03:30:00.000Z', details },
-    { id: 'BK-0002', patientName: details.patientName, status: 'approved', appointmentAt: '2026-10-30T06:10:00.000Z', createdAt: '2026-10-26T03:30:00.000Z', details, driverId: 'D-1', vehicleId: 'V-1', schedule: { departureAt: '2026-10-30T04:45:00.000Z', pickupAt: '2026-10-30T05:15:00.000Z', arrivalAt: '2026-10-30T05:50:00.000Z', endsAt: '2026-10-30T06:10:00.000Z', centerToPickupMinutes: 30, pickupToHospitalMinutes: 35, preparationMinutes: 20, calculation: 'demo-manual-v1' } },
-    { id: 'BK-0003', patientName: details.patientName, status: 'approved', appointmentAt: '2026-10-30T06:10:00.000Z', createdAt: '2026-10-26T03:30:00.000Z', details },
-  ],
+// Whole-screen accessibility and reflow checks for every role, signed in through mocked LINE and staff
+// sign-in with synthetic API data (no demo storage, no real providers). Each role signs in once, then
+// moves between its screens inside the app, because staff sessions live only in memory.
+
+const NOW = '2026-12-02T01:00:00Z'
+const schedule = { departureAt: '2026-12-02T03:00:00Z', pickupAt: '2026-12-02T03:30:00Z', arrivalAt: '2026-12-02T04:40:00Z', readyAt: '2026-12-02T05:10:00Z', pickupWaitingMinutes: 0, originLocationId: 'depot', originKind: 'depot' }
+const base = { revision: 1, executionVersion: 0, startedAt: null as string | null, patientName: 'นางสมศรี ใจดี', appointmentAt: '2026-12-05T03:00:00Z', hospitalId: 'hospital', villageId: 'village',
+  contactPhone: '0800000000', pickupAddress: 'บ้านเลขที่ 12', landmark: 'ใกล้ศาลา', latitude: 18.6, longitude: 99.0, mobility: 'wheelchair', assistance: ['boarding_support'],
+  vehicleId: null as string | null, driverId: null as string | null, schedule: null as typeof schedule | null, proposedSchedule: null, incidentOpen: false, resourceHold: false,
+  scheduleReviewRequired: false, cancellationLocked: false, submittedAt: '2026-11-30T03:00:00Z', bookingFor: 'self' }
+const bookings = [
+  { ...base, id: 'BK-0001', reference: 'BK-20261205-0001', status: 'REQUESTED' },
+  { ...base, id: 'BK-0002', reference: 'BK-20261202-0002', status: 'ASSIGNED', patientName: 'นายทอง ดีมาก', appointmentAt: '2026-12-02T05:00:00Z', vehicleId: 'vehicle', driverId: 'driver-id', schedule },
+  { ...base, id: 'BK-0003', reference: 'BK-20261205-0003', status: 'APPROVED', patientName: 'นางคำ แสงดี', mobility: 'standard', assistance: [] },
+]
+const catalog = {
+  villages: [{ id: 'village', number: 1, name: 'บ้านกลาง' }],
+  hospitals: [{ id: 'hospital', name: 'โรงพยาบาลลำพูน', location_id: 'hospital-location' }],
+  vehicles: [{ id: 'vehicle', name: 'รถตู้ 1', plate: 'กข 1234', active: true, held: false, capabilities: ['standard', 'wheelchair'], revision: 1 }],
+  drivers: [{ id: 'driver-id', name: 'คนขับทดสอบ', active: true, held: false, phone: '0811111111', revision: 1 }],
+  locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }, { id: 'hospital-location', name: 'โรงพยาบาลลำพูน', kind: 'hospital' }],
+  depotLocationId: 'depot', holds: [],
+  settings: { center: 'ศูนย์รถ', latitude: 18.59, longitude: 99.05, opensAt: '06:00', closesAt: '16:00' },
 }
-const routes = ['/', '/booking', '/booking/privacy', '/booking/bookings', '/booking/status/BK-0001', '/booking/status/BK-0002', '/dispatcher', '/dispatcher/assignment', '/dispatcher/tracking', '/driver', '/driver/details?booking=BK-0002', '/driver/status?booking=BK-0002', '/driver/history', '/admin', '/admin/accounts', '/admin/vehicles', '/admin/drivers', '/admin/history', '/admin/settings', '/admin/audit']
+const history = { id: 'BK-0009', reference: 'BK-20261201-0009', status: 'COMPLETED', appointmentAt: '2026-12-01T03:00:00Z', villageNumber: 1, villageName: 'บ้านกลาง',
+  hospitalName: 'โรงพยาบาลลำพูน', vehicleName: 'รถตู้ 1', originName: 'ศูนย์รถ', plannedDepartureAt: '2026-12-01T01:00:00Z', plannedPickupAt: '2026-12-01T01:30:00Z',
+  plannedArrivalAt: '2026-12-01T02:40:00Z', startedAt: '2026-12-01T00:55:00Z', departedAt: '2026-12-01T01:00:00Z', pickedUpAt: '2026-12-01T01:32:00Z',
+  handoverAt: '2026-12-01T02:38:00Z', endedAt: null, endReason: null }
+
+type Role = 'citizen' | 'dispatcher' | 'driver' | 'admin'
+const groups: { role: Role; routes: string[] }[] = [
+  { role: 'citizen', routes: ['/', '/booking', '/booking/privacy', '/booking/bookings', '/booking/status/BK-0001', '/booking/status/BK-0002'] },
+  { role: 'dispatcher', routes: ['/dispatcher', '/dispatcher/assignment', '/dispatcher/tracking'] },
+  { role: 'driver', routes: ['/driver', '/driver/details?booking=BK-0002', '/driver/status?booking=BK-0002', '/driver/history'] },
+  { role: 'admin', routes: ['/admin', '/admin/accounts', '/admin/vehicles', '/admin/drivers', '/admin/history', '/admin/settings', '/admin/audit'] },
+]
+
+// One set of mocks per test; the signed-in role switches between groups (removing and re-adding handlers let calls leak).
+const current: { role: Role } = { role: 'citizen' }
+// Mocked API calls not yet answered; screens are checked only once this stays at zero.
+let pending = 0
+async function mockApis(page: Page) {
+  await page.route('**/src/services/lineClient.ts', route => route.fulfill({ contentType: 'application/javascript', body: 'export async function lineIdToken() { return "synthetic-id-token" }' }))
+  await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis|line\.me|line-scdn|router).*/, route => route.abort())
+  await page.route('**/api/**', async (route: Route) => {
+    pending++
+    try { await answer(route) } finally { pending-- }
+  })
+  async function answer(route: Route) {
+    const url = new URL(route.request().url())
+    const path = url.pathname.replace(/^\/api/, '')
+    const post = route.request().method() === 'POST'
+    const json = (body: unknown, status = 200) => route.fulfill({ status, json: body })
+    if (path === '/config') return json({ lineEnabled: true, liffId: 'synthetic-liff', noticeVersion: 'test-v1', noticeText: 'ประกาศทดสอบสำหรับบริการรับส่ง', contactPhone: '053000000' })
+    if (path === '/auth/line' || path === '/auth/login') return json({ token: 'synthetic-token' })
+    if (path === '/auth/me') return json(current.role === 'citizen' ? { id: 'owner', role: 'citizen', name: 'ผู้จองทดสอบ' }
+      : { id: 'staff-id', role: current.role, name: 'เจ้าหน้าที่ทดสอบ', driverId: current.role === 'driver' ? 'driver-id' : null })
+    if (path.startsWith('/auth/')) return json({})
+    if (path === '/catalog') return json(catalog)
+    if (path === '/profiles') return json(post ? { id: 'profile' } : { profiles: [] })
+    if (path === '/consents') return json({ id: 'consent', accepted: true }, 201)
+    if (path === '/bookings') return json({ bookings: current.role === 'driver' ? bookings.filter(b => b.driverId === 'driver-id') : bookings, nextCursor: null })
+    if (path.startsWith('/bookings/')) return json(bookings.find(b => path.split('/')[2] === b.id) ?? bookings[0])
+    if (path === '/driver/history') return json({ bookings: [history] })
+    if (path === '/driver/future') return json({ bookings: [] })
+    if (path === '/driver/missed') return json({ trips: [] })
+    if (path.includes('alerts')) return json({ alerts: [], unread: 0, nextCursor: null })
+    if (path.endsWith('/notification-failures')) return json({ failures: [], total: 0, pending: 0, nextCursor: null, service: { configured: false, deliveryEnabled: false, linksConfigured: true } })
+    if (path === '/admin/accounts') return json({ accounts: [{ id: 'acc-1', name: 'เจ้าหน้าที่จัดรถ', username: 'dispatch1', role: 'dispatcher', active: true, revision: 1 }, { id: 'acc-2', name: 'คนขับทดสอบ', username: 'driver1', role: 'driver', active: true, revision: 1 }] })
+    if (path === '/admin/summary') return json({ statuses: [{ status: 'COMPLETED', count: 4 }, { status: 'CANCELLED', count: 1 }] })
+    if (path === '/admin/analytics') return json({ total_bookings: 5, statuses: [{ status: 'COMPLETED', count: 4 }, { status: 'CANCELLED', count: 1 }], monthly: [{ month: '2026-12', count: 5 }],
+      hourly: [{ hour: 9, count: 3 }], villages: [{ villageNumber: 1, villageName: 'บ้านกลาง', count: 5 }], mobility: [{ mobility: 'wheelchair', count: 3 }], hospitals: [{ hospitalName: 'โรงพยาบาลลำพูน', count: 5 }],
+      active_days: 3, active_vehicles: 1, total_vehicles: 1 })
+    if (path === '/admin/availability') return json({ windows: [], daysOff: [] })
+    if (path === '/admin/service-data') return json({ hospitals: [{ id: 'hospital', name: 'โรงพยาบาลลำพูน', latitude: 18.58, longitude: 99.01, active: true, revision: 1 }],
+      villages: [{ id: 'village', number: 1, name: 'บ้านกลาง', active: true, revision: 1 }], closures: [], pendingReviewCount: 0,
+      settings: { name: 'ศูนย์รถ', latitude: 18.59, longitude: 99.05, revision: 1, opensAt: '06:00', closesAt: '16:00', contactPhone: '053000000', contactPhoneSource: 'deployment' } })
+    if (path.startsWith('/admin/trips')) return json({ trips: [], nextCursor: null })
+    if (path.startsWith('/admin/audit')) return json({ events: [], nextCursor: null })
+    return json({})
+  }
+}
+
+/** Waits until no API call has been pending for a while and no loading text shows. */
+async function settle(page: Page) {
+  await expect.poll(async () => {
+    const before = pending
+    await page.waitForTimeout(250)
+    return before === 0 && pending === 0 && await page.getByText(/กำลังโหลด/).count() === 0
+  }, { timeout: 15000 }).toBe(true)
+}
+
+/** Signs in as the role on its first screen, then calls `check` on each screen, moving inside the app. */
+async function eachScreen(page: Page, group: { role: Role; routes: string[] }, check: (route: string) => Promise<void>) {
+  current.role = group.role
+  const [first, ...rest] = group.routes
+  if (group.role === 'citizen') await page.goto(first)
+  else {
+    await page.goto(`/staff/login?next=${encodeURIComponent(first)}`)
+    await page.getByLabel('ชื่อผู้ใช้').fill('staff')
+    await page.getByLabel('รหัสผ่าน').fill('synthetic-password')
+    await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
+    const open = page.getByRole('link', { name: group.role === 'driver' ? 'เปิดหน้าคนขับ' : 'เปิดหน้าผู้ดูแลระบบ' })
+    if (group.role !== 'dispatcher') await open.click()
+  }
+  for (const route of [first, ...rest]) {
+    await test.step(`${group.role} ${route}`, async () => {
+      if (route !== first || group.role === 'driver' || group.role === 'admin') await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')) }, route)
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+      await settle(page)
+      await page.evaluate(() => document.fonts.ready)
+      await check(route)
+    })
+  }
+}
 
 async function audit(page: Page) {
   await page.evaluate(() => document.fonts.ready)
@@ -37,45 +138,34 @@ async function expectReflow(page: Page) {
   expect(horizontalScrollers).toEqual([])
 }
 
+
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.clock.setFixedTime(new Date('2026-10-26T03:30:00Z'))
-  await page.addInitScript(value => {
-    localStorage.setItem('ban-klang-transit:demo:v1', JSON.stringify(value))
-    sessionStorage.setItem('ban-klang-transit:driver', 'D-1')
-  }, state)
+  await page.clock.setFixedTime(new Date(NOW))
+  await mockApis(page)
 })
 
 test('screens have no horizontal page or nested scrolling from 320px to desktop', async ({ page }) => {
-  test.setTimeout(180000)
-  for (const width of [320, 375, 640, 768, 1024, 1280, 1440]) {
-    await page.setViewportSize({ width, height: 900 })
-    for (const route of routes) {
-      await test.step(`${width}px ${route}`, async () => {
-        await page.goto(route)
-        await page.evaluate(() => document.fonts.ready)
-        await expectReflow(page)
-      })
+  test.setTimeout(300000)
+  for (const group of groups) {
+    for (const width of [320, 375, 640, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await eachScreen(page, group, () => expectReflow(page))
     }
   }
 })
 
 for (const width of [320, 1280]) {
   test(`WCAG automated scan of all role screens at ${width}px`, async ({ page }) => {
-    test.setTimeout(180000)
+    test.setTimeout(240000)
     await page.setViewportSize({ width, height: 900 })
-    for (const route of routes) {
-      await test.step(route, async () => { await page.goto(route); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); await audit(page) })
-    }
+    for (const group of groups) await eachScreen(page, group, () => audit(page))
   })
 
   test(`reflow, increased text spacing and 200 percent text at ${width}px`, async ({ page }) => {
-    test.setTimeout(120000)
+    test.setTimeout(240000)
     await page.setViewportSize({ width, height: 900 })
-    for (const route of routes) {
-      await test.step(route, async () => {
-        await page.goto(route)
-        await page.evaluate(() => document.fonts.ready)
+    for (const group of groups) await eachScreen(page, group, async () => {
         await page.addStyleTag({ content: '* { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; } p { margin-bottom: 2em !important; }' })
         await expectReflow(page)
         // Double the actual authored text sizes, without doubling spacing or icons.
@@ -91,31 +181,35 @@ for (const width of [320, 1280]) {
           return ['hidden', 'clip'].includes(css.overflowY) && el.scrollHeight > el.clientHeight + 2
         }).map(el => el.textContent?.trim().slice(0, 60)))
         expect(clipped).toEqual([])
-        if (width === 320 && ['/', '/booking', '/driver/status?booking=BK-0002'].includes(route)) await page.screenshot({ path: `test-results/a11y-resized-${route === '/' ? 'roles' : route.startsWith('/driver') ? 'driver' : 'booking'}.png`, fullPage: true })
+        // Undo the injected spacing and doubled text before moving to the next screen in the same session.
+        await page.evaluate(() => {
+          document.querySelectorAll('style').forEach(style => { if (style.textContent?.includes('letter-spacing: .12em')) style.remove() })
+          document.querySelectorAll<HTMLElement>('body *').forEach(el => el.style.removeProperty('font-size'))
+        })
       })
-    }
   })
 }
 
 test('controls meet AA target sizes and keyboard focus is visible across roles', async ({ page }) => {
-  test.setTimeout(90000)
+  test.setTimeout(180000)
   await page.setViewportSize({ width: 320, height: 640 })
-  for (const route of ['/', '/booking', '/dispatcher/tracking', '/driver/details?booking=BK-0002', '/admin/accounts']) {
-    await test.step(route, async () => {
-      await page.goto(route)
-      await page.evaluate(() => document.fonts.ready)
+  const picks: Record<Role, string[]> = { citizen: ['/', '/booking'], dispatcher: ['/dispatcher/tracking'], driver: ['/driver/details?booking=BK-0002'], admin: ['/admin/accounts'] }
+  for (const group of groups) await eachScreen(page, { role: group.role, routes: picks[group.role] }, async () => {
       const undersized = await page.locator('a, button, input:not([type=checkbox]), select, summary').evaluateAll(nodes => nodes.filter(node => {
         if (!(node instanceof HTMLElement) || !node.checkVisibility() || node.matches(':disabled')) return false
         const r = node.getBoundingClientRect()
         return r.width < 24 || r.height < 24
       }).map(node => node.textContent?.trim().slice(0, 60) || node.getAttribute('aria-label')))
       expect(undersized).toEqual([])
+      // Let the screen finish moving focus to its heading before tabbing through it.
+      await page.waitForTimeout(300)
       for (let i = 0; i < 16; i++) {
         await page.keyboard.press('Tab')
         await page.evaluate(() => new Promise(requestAnimationFrame))
         const focus = await page.evaluate(() => {
           const element = document.activeElement as HTMLElement
-          if (element === document.body) return null
+          // The app moves focus to the page heading (tabindex -1) after loading, for screen readers; only Tab focus is checked here.
+          if (element === document.body || element.getAttribute('tabindex') === '-1') return null
           const r = element.getBoundingClientRect()
           const x = Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2))
           const y = Math.max(0, Math.min(innerHeight - 1, r.top + r.height / 2))
@@ -131,9 +225,5 @@ test('controls meet AA target sizes and keyboard focus is visible across roles',
         })
         if (focus) { expect(focus.visible, focus.name || 'focused control').toBe(true); expect(focus.indicator, focus.name || 'focus indicator').toBe(true) }
       }
-    })
-  }
+  })
 })
-
-// The citizen form/picker, staff dialog and short-viewport picker checks moved to citizen-api, dispatcher-api,
-// driver-api and admin-api specs (22 December 2026): they need the mocked LINE/staff sign-in this demo-storage file predates.
