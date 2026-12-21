@@ -9,6 +9,7 @@ function outcome(trip: DriverHistory): { label: string; tone: Tone } {
   if (trip.status === 'COMPLETED') return { label: 'ส่งถึงโรงพยาบาลแล้ว', tone: 'done' }
   if (trip.endReason === 'pickup_failed') return { label: 'รับผู้ป่วยไม่สำเร็จ', tone: 'problem' }
   if (trip.endReason === 'incident' || trip.status === 'ABORTED') return { label: 'ยุติเพราะเหตุขัดข้อง', tone: 'problem' }
+  if (trip.endReason === 'expired') return { label: 'เลยวันนัด', tone: 'stopped' }
   if (trip.endReason === 'requester_cancelled') return { label: 'ผู้จองยกเลิก', tone: 'stopped' }
   if (trip.endReason === 'staff_cancelled') return { label: 'เจ้าหน้าที่ยกเลิก', tone: 'stopped' }
   return { label: trip.status === 'REJECTED' ? 'ปฏิเสธแล้ว' : 'ยกเลิกแล้ว', tone: 'stopped' }

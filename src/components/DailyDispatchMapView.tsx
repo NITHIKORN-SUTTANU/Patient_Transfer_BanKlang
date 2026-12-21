@@ -50,7 +50,7 @@ function pinStatus(b: Booking): { tone: PinTone; hex: string; statusText: string
     ? statusLabels[b.apiStatus || 'ASSIGNED'] || 'มอบหมาย / กำลังเดินทาง'
     : tone === 'completed'
     ? 'เสร็จสิ้น'
-    : statusLabels[b.apiStatus || 'CANCELLED'] || 'ยกเลิก / ปฏิเสธ'
+    : b.expired ? 'เลยวันนัด' : statusLabels[b.apiStatus || 'CANCELLED'] || 'ยกเลิก / ปฏิเสธ'
   return { tone, hex: PIN_HEX[tone], statusText }
 }
 

@@ -9,7 +9,7 @@ import { AppointmentPicker } from '../components/AppointmentPicker'
 import { BookingButton, BookingCard, BookingHeader, BookingIcon, BookingModal, BookingProgress, EmergencyLink } from '../components/BookingUI'
 import { emptyBooking, PATIENT_TITLES, patientNameWithTitle, thaiDate, validatePatient, validatePickup } from '../services/booking'
 import type { BookingDetails } from '../services/booking'
-import { statusLabels } from '../services/dispatcherApi'
+import { bookingStatusLabel } from '../services/dispatcherApi'
 import { bookingPages } from '../services/bookingPages'
 import { citizenRequest, citizenError, initializeCitizen, refreshCitizenConfig, useCitizenSession } from '../services/citizenSession'
 import { ApiError } from '../services/api'
@@ -416,7 +416,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   else if (screen === 'submitted' && saved) content = <>
     <BookingHeader title="ส่งคำขอแล้ว" />
     <Link className="booking-home-link booking-list-back" to="/booking" onClick={() => setErrors({})}>← กลับหน้าหลัก</Link>
-    <BookingSummaryCard booking={saved} statusLabel={statusLabels[saved.apiStatus!]} />
+    <BookingSummaryCard booking={saved} statusLabel={bookingStatusLabel(saved)} />
     <BookingCard icon="clock" title="ขั้นตอนถัดไป"><p>เจ้าหน้าที่จะตรวจสอบคำขอ และแจ้งผลทาง LINE</p></BookingCard>
     <BookingButton onClick={() => go(`status/${saved.id}`)}>ดูสถานะการจอง</BookingButton>
   </>
@@ -426,7 +426,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     {showManualRefresh && <BookingButton secondary onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
     {state.bookings.length ? <>{hasMore && <p className="booking-list-loaded">{state.bookings.length} รายการที่โหลดแล้ว</p>}{citizenListGroups(state.bookings).map(group => <section key={group.title} className="booking-list-group" aria-label={group.title}>
       <div className="booking-list-title"><h2>{group.title}</h2><span>{group.bookings.length} รายการ</span></div>
-      {group.bookings.map(b => <BookingSummaryCard key={b.id} booking={b} statusLabel={statusLabels[b.apiStatus!]} to={`/booking/status/${b.id}`} />)}
+      {group.bookings.map(b => <BookingSummaryCard key={b.id} booking={b} statusLabel={bookingStatusLabel(b)} to={`/booking/status/${b.id}`} />)}
     </section>)}{hasMore && <BookingButton secondary disabled={loading} onClick={() => { rememberScroll(); setListRange({ owner: session.user!.id, pages: pages + 1 }) }}>โหลดรายการเพิ่มเติม</BookingButton>}</> : <><section className="booking-empty"><span aria-hidden="true">▱</span><h2>ยังไม่มีรายการจอง</h2><p>เริ่มส่งคำขอจองรถได้เลย</p></section><BookingButton onClick={start}>เริ่มจองรถ</BookingButton></>}
   </>
   else if (screen === 'cancel' && saved) content = <>
@@ -443,9 +443,9 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   else if (screen === 'status' && saved) content = <>
     <BookingHeader title="สถานะการจอง" />
     <Link className="booking-home-link booking-list-back" to="/booking" onClick={() => setErrors({})}>← กลับหน้าหลัก</Link>
-    <BookingSummaryCard booking={saved} statusLabel={statusLabels[saved.apiStatus!]} />
+    <BookingSummaryCard booking={saved} statusLabel={bookingStatusLabel(saved)} />
     {showManualRefresh && <BookingButton secondary onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
-    {saved.apiStatus === 'ABORTED' ? <BookingCard title="ยุติการเดินทาง"><p>ไม่ได้ส่งถึงโรงพยาบาล กรุณาติดต่อเทศบาลเพื่อทราบการจัดการต่อ</p></BookingCard> : saved.status === 'cancelled' ? <BookingCard title="ยกเลิกการจองแล้ว"><p>{saved.cancellation?.reason}</p><p>การยกเลิกได้รับการบันทึกแล้ว</p></BookingCard> : saved.status === 'rejected' ? <BookingCard title="ผลการพิจารณา"><p>ไม่อนุมัติคำขอนี้</p><p>เหตุผล: {saved.rejectionReason || 'ยังไม่มีเหตุผลที่บันทึกไว้'}</p><p>หากต้องการความช่วยเหลือ กรุณาติดต่อเทศบาล</p></BookingCard> : saved.status === 'completed' ? <BookingCard title="ผลการเดินทาง"><p>ผู้ป่วยเดินทางถึงโรงพยาบาลแล้ว</p><p>หมายเลขการจอง {saved.reference}</p></BookingCard> : <><h2 className="booking-section-title">ความคืบหน้า</h2><BookingTripTimeline booking={saved} /></>}
+    {saved.apiStatus === 'ABORTED' ? <BookingCard title="ยุติการเดินทาง"><p>ไม่ได้ส่งถึงโรงพยาบาล กรุณาติดต่อเทศบาลเพื่อทราบการจัดการต่อ</p></BookingCard> : saved.expired ? <BookingCard title="เลยวันนัด"><p>วันนัดนี้ผ่านไปแล้วโดยยังไม่ได้เดินทาง เจ้าหน้าที่จึงปิดรายการนี้</p><p>หากยังต้องการเดินทาง กรุณาจองใหม่หรือติดต่อเทศบาล</p>{municipalContact}</BookingCard> : saved.status === 'cancelled' ? <BookingCard title="ยกเลิกการจองแล้ว"><p>{saved.cancellation?.reason}</p><p>การยกเลิกได้รับการบันทึกแล้ว</p></BookingCard> : saved.status === 'rejected' ? <BookingCard title="ผลการพิจารณา"><p>ไม่อนุมัติคำขอนี้</p><p>เหตุผล: {saved.rejectionReason || 'ยังไม่มีเหตุผลที่บันทึกไว้'}</p><p>หากต้องการความช่วยเหลือ กรุณาติดต่อเทศบาล</p></BookingCard> : saved.status === 'completed' ? <BookingCard title="ผลการเดินทาง"><p>ผู้ป่วยเดินทางถึงโรงพยาบาลแล้ว</p><p>หมายเลขการจอง {saved.reference}</p></BookingCard> : <><h2 className="booking-section-title">ความคืบหน้า</h2><BookingTripTimeline booking={saved} /></>}
     <BookingButton secondary onClick={() => go('bookings')}>รายการจองของฉัน</BookingButton>{citizenCanCancel() && <BookingButton secondary danger onClick={() => {
       setCancelError('')
       setCancelConfirmId(saved.id)

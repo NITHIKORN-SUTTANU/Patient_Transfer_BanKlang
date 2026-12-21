@@ -137,3 +137,15 @@ test('FR-024 approval undo: same dispatcher, latest event, within 15 seconds', (
   assert.throws(() => act(scheduled, { type: 'UNDO_APPROVE' }))
   assert.equal(transitionTrip(undone, { type: 'APPROVE' }, dispatcher, 'again', '2026-11-12T01:00:20Z').status, 'APPROVED')
 })
+
+test('FR-056 expired closure: dispatcher only, before Start Trip, ends CANCELLED without a resource hold', () => {
+  const expired = { type: 'CANCEL', reason: 'เลยวันนัด', expired: true }
+  for (const trip of [createProductionTrip('trip', citizen.id), act(createProductionTrip('trip', citizen.id), { type: 'APPROVE' }), assigned()]) {
+    const closed = act(trip, expired)
+    assert.equal(closed.status, 'CANCELLED'); assert.equal(closed.resourceHold, false)
+    assert.deepEqual(closed.events.at(-1).command, expired)
+  }
+  assert.throws(() => act(assigned(), expired, citizen), /Dispatcher authority/)
+  assert.throws(() => act(act(assigned(), { type: 'START_TRIP' }, driver), expired), /not permitted|started trip/)
+  assert.throws(() => act(onboard(), expired), /not permitted/)
+})

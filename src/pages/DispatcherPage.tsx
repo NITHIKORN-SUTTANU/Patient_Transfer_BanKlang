@@ -14,7 +14,7 @@ import {DailyManifestExport} from '../components/DailyManifestExport'
 import { DispatcherOperations } from '../components/DispatcherOperations'
 import { HeldTrips, ResourceReadyDialog } from '../components/ResourceReady'
 import type { ResourceHold } from '../services/dispatcherApi'
-import { bookingCommand, dispatcherError, statusLabels, useDispatcherData } from '../services/dispatcherApi'
+import { bookingCommand, bookingStatusLabel, dispatcherError, EXPIRED_REASON, isPastAppointment, statusLabels, useDispatcherData } from '../services/dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
 
@@ -43,10 +43,12 @@ import { RefreshIconButton } from '../components/RefreshIconButton'
 
 const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานรับส่ง' }, { path: '/dispatcher/assignment', label: 'จัดตารางและมอบหมาย' }, { path: '/dispatcher/tracking', label: 'ติดตามงานรับส่ง' }]
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
-const dispatchStatus = (booking: Booking) => statusLabels[booking.apiStatus || ''] || booking.apiStatus || 'ไม่ทราบสถานะ'
+const dispatchStatus = (booking: Booking) => bookingStatusLabel(booking)
 const AUTO_REFRESH_MS = 25_000
 // The toast offers undo for 5 s; the server accepts undo for 15 s (FR-024), leaving room for slow networks.
 const APPROVAL_UNDO_TOAST_MS = 5_000
+// Called from the approval handler (not during render).
+const undoDeadline = () => Date.now() + APPROVAL_UNDO_TOAST_MS
 const DASHBOARD_VIEW_KEY = 'dispatcher.dashboardView'
 // After final assignment a booking is a trip: it is tracked and operated from one dialog.
 const isTripBooking = (booking: Booking) => !['REQUESTED', 'APPROVED', 'SCHEDULED', 'REJECTED'].includes(booking.apiStatus || '')
@@ -66,6 +68,9 @@ function StatusBadge({ booking, glyph = false }: { booking: Booking; glyph?: boo
     {underway ? <span className="dispatch-fleet-beacon" aria-hidden="true" /> : glyph && <span aria-hidden="true">{booking.status === 'completed' ? '✓ ' : booking.status === 'cancelled' ? '× ' : '◷ '}</span>}
     {underway && booking.apiStatus === 'ASSIGNED' ? 'กำลังวิ่งงาน' : dispatchStatus(booking)}
   </span>
+}
+function ExpireButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
+  return <DispatchButton danger disabled={disabled} onClick={onClick}>ปิดงาน · เลยวันนัด</DispatchButton>
 }
 function TripProgress({ booking, labelled = false }: { booking: Booking; labelled?: boolean }) {
   const progress = tripProgress(booking)
@@ -188,6 +193,8 @@ export function DispatcherPage() {
   const [undoableApproval, setUndoableApproval] = useState<{ booking: Booking; endsAt: number } | null>(null)
   const [undoSecondsLeft, setUndoSecondsLeft] = useState(0)
   const [undoing, setUndoing] = useState(false)
+  const [expiring, setExpiring] = useState<Booking | null>(null)
+  const [expireError, setExpireError] = useState('')
   const [reason, setReason] = useState('')
   const [verifiedLatitude, setVerifiedLatitude] = useState('')
   const [verifiedLongitude, setVerifiedLongitude] = useState('')
@@ -368,7 +375,7 @@ export function DispatcherPage() {
         // Approved now; the toast lets the same dispatcher take it back for a few seconds.
         setNotice(null)
         setUndoSecondsLeft(APPROVAL_UNDO_TOAST_MS / 1000)
-        setUndoableApproval({ booking: { ...booking, revision: result?.revision ?? (booking.revision ?? 0) + 1 }, endsAt: Date.now() + APPROVAL_UNDO_TOAST_MS })
+        setUndoableApproval({ booking: { ...booking, revision: result?.revision ?? (booking.revision ?? 0) + 1 }, endsAt: undoDeadline() })
         requestAnimationFrame(() => undoButton.current?.focus())
       } else setNotice({ message: `ปฏิเสธคำขอ ${booking.reference ?? booking.id} แล้ว` })
     }
@@ -378,6 +385,23 @@ export function DispatcherPage() {
       else setQuickApprovalError({ bookingId: booking.id, message })
       if (decision === 'rejected') requestAnimationFrame(() => document.getElementById('rejection-reason')?.focus())
     }
+    finally { submitting.current = false; setBusy(false) }
+  }
+  // FR-056: the appointment day passed before the trip started; the dispatcher confirms and the booking
+  // goes to history as เลยวันนัด. No message is sent to the requester or driver.
+  function openExpire(booking: Booking) {
+    if (submitting.current) return
+    closeModal(); setExpireError(''); setExpiring(booking)
+  }
+  async function closeExpired() {
+    if (!expiring || submitting.current) return
+    submitting.current = true; setBusy(true); setExpireError('')
+    try {
+      await bookingCommand(expiring, { type: 'CANCEL', reason: EXPIRED_REASON, expired: true })
+      setNotice({ message: `ปิดงาน ${expiring.reference ?? expiring.id} เป็น "เลยวันนัด" แล้ว` })
+      setExpiring(null)
+      remote.reload()
+    } catch (e) { setExpireError(dispatcherError(e)) }
     finally { submitting.current = false; setBusy(false) }
   }
   const undoButton = useRef<HTMLButtonElement>(null)
@@ -851,7 +875,7 @@ export function DispatcherPage() {
                       </div>}
                       <div className="dispatch-dashboard-action-buttons">
                         <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ตรวจสอบ →</DispatchButton>
-                        {reviewing
+                        {isPastAppointment(b, now) ? <ExpireButton disabled={busy} onClick={() => openExpire(b)} /> : reviewing
                           ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || undoing} onClick={() => {
                             if (pickupNeedsVerification) openDetails(b)
                             else void decide('approved', b, true)
@@ -898,9 +922,9 @@ export function DispatcherPage() {
                       <BookingAssistanceBadges booking={b} />
                       <div className="dispatch-dashboard-action-buttons">
                         <DispatchButton secondary onClick={() => openDetails(b)}>ดูรายละเอียด</DispatchButton>
-                        <DispatchButton aria-pressed={isSelected} onClick={() => { setError(''); setParams({ booking: b.id }) }}>
+                        {isPastAppointment(b, now) ? <ExpireButton disabled={busy} onClick={() => openExpire(b)} /> : <DispatchButton aria-pressed={isSelected} onClick={() => { setError(''); setParams({ booking: b.id }) }}>
                           {isSelected ? '✓ เลือกแล้ว' : 'เลือกงานนี้ →'}
-                        </DispatchButton>
+                        </DispatchButton>}
                       </div>
                     </article>
                   )
@@ -996,6 +1020,7 @@ export function DispatcherPage() {
                 <StatusBadge booking={b} glyph />
                 <TripProgress booking={b} />
                 {activeInc && <span className="dispatch-incident-row-badge">มีเหตุขัดข้อง — รอจัดรถใหม่</span>}
+                {isPastAppointment(b, now) && <span className="dispatch-incident-row-badge">เลยวันนัด — รอปิดงาน</span>}
                 {!activeInc && endedHold && <span className="dispatch-incident-row-badge">{endedHold.event?.command === 'FAILED_PICKUP' ? 'รับผู้ป่วยไม่สำเร็จ' : 'เกิดเหตุขัดข้อง'} — รอยืนยันพร้อมรับงาน</span>}
               </div></td>
               <td><DispatchButton secondary onClick={() => openDetails(b)}>ดูสถานะ →</DispatchButton></td>
@@ -1007,10 +1032,23 @@ export function DispatcherPage() {
       </>}
     </main>
     {readyHold && remote.data && <ResourceReadyDialog hold={readyHold} catalog={remote.data.catalog} onClose={() => setReadyHold(null)} onSaved={() => { setReadyHold(null); remote.reload(); setNotice({ message: 'ยืนยันพร้อมรับงานแล้ว' }) }} />}
+    {expiring && <DispatchModal title="ยืนยันปิดงานเลยวันนัด" onClose={() => { if (!busy) setExpiring(null) }}
+      footer={<div className="dispatch-dialog-actions">
+        <DispatchButton secondary data-initial-focus disabled={busy} onClick={() => setExpiring(null)}>กลับ</DispatchButton>
+        <DispatchButton danger disabled={busy} onClick={() => void closeExpired()}>{busy ? 'กำลังปิดงาน…' : 'ยืนยันปิดงาน'}</DispatchButton>
+      </div>}
+    >
+      <p><strong>{expiring.patientName}</strong></p>
+      <p>เลขที่คำขอ · {expiring.reference ?? expiring.id}</p>
+      <p>นัด {dispatchDate(expiring.appointmentAt)} · {dispatchTime(expiring.appointmentAt)} น. · {expiring.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</p>
+      <p>วันนัดผ่านไปแล้วโดยยังไม่ได้เริ่มเดินทาง งานนี้จะย้ายไปประวัติด้วยสถานะ "เลยวันนัด" และไม่ส่งข้อความแจ้งผู้จองหรือคนขับ</p>
+      {expiring.driverId && <p className="dispatch-small">หากผู้ป่วยได้เดินทางจริงแล้ว กรุณาสอบถามคนขับก่อนปิดงาน</p>}
+      {expireError && <p className="dispatch-alert" role="alert">{expireError}</p>}
+    </DispatchModal>}
     {dialog && !modalBooking && <DispatchModal title="ไม่พบคำขอนี้" onClose={closeModal}><p>รายการนี้ไม่มีอยู่แล้ว กรุณาตรวจสอบรายการล่าสุด</p><DispatchButton secondary onClick={closeModal}>กลับไปตรวจสอบ</DispatchButton></DispatchModal>}
     {bookingDialogOpen && !modalIsTrip && modalBooking && <DispatchModal
       title="รายละเอียดงาน" kind="dispatch-details-modal dispatch-booking-review" onClose={closeModal}
-      footer={modalBooking.status === 'pending' && <>
+      footer={isPastAppointment(modalBooking, now) ? <div className="dispatch-dialog-actions">{<ExpireButton disabled={busy} onClick={() => openExpire(modalBooking)} />}</div> : modalBooking.status === 'pending' && <>
         {error && <p className="dispatch-alert dispatch-review-error" role="alert">{error}</p>}
         <div className="dispatch-dialog-actions">
           <DispatchButton secondary danger disabled={busy} onClick={() => openDecision('reject')}>ปฏิเสธคำขอ</DispatchButton>
@@ -1045,7 +1083,8 @@ export function DispatcherPage() {
         </dl>
         <ScheduleSummary booking={modalBooking} schedule={modalBooking.schedule} showAppointment={false} />
       </section>}
-      {modalBooking.status === 'approved' && !modalBooking.schedule && <DispatchButton onClick={() => { setError(''); navigate(`/dispatcher/assignment?booking=${encodeURIComponent(modalBooking.id)}`) }}>ไปจัดรถและคนขับ →</DispatchButton>}
+      {isPastAppointment(modalBooking, now) && <p className="dispatch-alert">เลยวันนัดแล้ว และยังไม่ได้เริ่มเดินทาง จัดรถหรืออนุมัติไม่ได้ กรุณาปิดงานนี้</p>}
+      {modalBooking.status === 'approved' && !modalBooking.schedule && !isPastAppointment(modalBooking, now) && <DispatchButton onClick={() => { setError(''); navigate(`/dispatcher/assignment?booking=${encodeURIComponent(modalBooking.id)}`) }}>ไปจัดรถและคนขับ →</DispatchButton>}
     </DispatchModal>}
     {dialog === 'approve' && modalBooking && <DispatchModal
       title="ยืนยันอนุมัติคำขอ" onClose={returnToApprovalDetails}
@@ -1115,7 +1154,11 @@ export function DispatcherPage() {
         <ScheduleSummary booking={modalBooking} schedule={modalBooking.schedule} showAppointment={false} />
       </section>}
       {pickupAndContactSections(modalBooking)}
-      {remote.data && <DispatcherOperations onReady={hold => { closeModal(); setReadyHold(hold) }} key={`${modalBooking.id}:${modalBooking.revision}`} booking={remote.data.rows.find(row => row.id === modalBooking.id)!} catalog={remote.data.catalog} bookings={remote.data.rows} onBusyChange={value => { submitting.current = value; setBusy(value) }} onSaved={() => { submitting.current = false; setBusy(false); closeModal(); remote.reload(); setNotice({ message: 'บันทึกการดำเนินการแล้ว' }) }} />}
+      {isPastAppointment(modalBooking, now) ? <section className="dispatch-detail-section">
+        <h3>เลยวันนัดแล้ว</h3>
+        <p className="dispatch-alert">งานนี้เลยวันนัดแล้วและคนขับยังไม่ได้เริ่มงาน กรุณาปิดงาน</p>
+        {<ExpireButton disabled={busy} onClick={() => openExpire(modalBooking)} />}
+      </section> : remote.data && <DispatcherOperations onReady={hold => { closeModal(); setReadyHold(hold) }} key={`${modalBooking.id}:${modalBooking.revision}`} booking={remote.data.rows.find(row => row.id === modalBooking.id)!} catalog={remote.data.catalog} bookings={remote.data.rows} onBusyChange={value => { submitting.current = value; setBusy(value) }} onSaved={() => { submitting.current = false; setBusy(false); closeModal(); remote.reload(); setNotice({ message: 'บันทึกการดำเนินการแล้ว' }) }} />}
     </DispatchModal>}
   </div>
 }

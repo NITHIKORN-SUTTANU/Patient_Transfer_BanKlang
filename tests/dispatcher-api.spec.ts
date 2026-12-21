@@ -3,6 +3,11 @@ import { emptyCatalog, enterDispatcher, mockDispatcherLogin } from './helpers/di
 import AxeBuilder from '@axe-core/playwright'
 import { pickTime } from './helpers/time'
 
+// Sample bookings are on 1 December 2026; keep the screen's clock before that day so they are not past their
+// appointment (FR-056 closes past bookings instead). Tests that need another time set their own.
+const SCREEN_NOW = '2026-11-30T01:00:00Z'
+test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date(SCREEN_NOW)) })
+
 const schedule = { departureAt: '2026-12-01T01:00:00Z', pickupAt: '2026-12-01T01:30:00Z', arrivalAt: '2026-12-01T02:40:00Z', readyAt: '2026-12-01T03:10:00Z', pickupWaitingMinutes: 0, originLocationId: 'depot', originKind: 'depot' }
 function requestRow() {
   return { id: 'booking-id', reference: 'BK-test', status: 'REQUESTED', revision: 1, executionVersion: 0, startedAt: null as string | null, patientName: 'ผู้ป่วยทดสอบ', appointmentAt: '2026-12-01T03:00:00Z', hospitalId: 'hospital', contactPhone: '0800000000', pickupAddress: 'จุดรับทดสอบ', latitude: 18.6, longitude: 99.0, mobility: 'wheelchair', vehicleId: null as string | null, driverId: null as string | null, incidentOpen: false, resourceHold: false, scheduleReviewRequired: false, schedule: null as typeof schedule | null, proposedSchedule: null as (typeof schedule & { vehicleId: string; driverId: string }) | null }
@@ -575,7 +580,7 @@ test('after-start modification requires verified handoff and preserves input on 
     expect(body.originKind).toBe('handoff')
     expect(body.arrangement.locationId).toBe('depot')
     expect(body.arrangement.note).toBe('ยืนยันรถและคนขับอยู่ที่จุดรับช่วงแล้ว')
-    expect(Date.now() - Date.parse(body.arrangement.confirmedAt)).toBeLessThan(300000)
+    expect(Date.parse(SCREEN_NOW) - Date.parse(body.arrangement.confirmedAt)).toBeLessThan(300000)
     if (conflict) return route.fulfill({ status: 409, json: {} })
     row.revision++; row.startedAt = ''
     return route.fulfill({ json: row })
@@ -836,4 +841,41 @@ test('dashboard shows each driver’s status today: on a trip, held, has work, f
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true)
   }
+})
+
+test('FR-056 a booking past its appointment day is closed as เลยวันนัด after confirmation, without approve or assign', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-02T01:00:00Z'))
+  const row = requestRow()
+  let closed = false
+  const commands: unknown[] = []
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    const updated = { ...row, status: 'CANCELLED', revision: row.revision + 1, expired: true }
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [closed ? updated : row] } })
+    commands.push(route.request().postDataJSON())
+    closed = true
+    return route.fulfill({ json: updated })
+  })
+  await enterDispatcher(page)
+  const card = page.locator(`#dispatch-queue tr[data-booking-id="${row.id}"]`)
+  await expect(card).toContainText('เลยวันนัดแล้ว')
+  await expect(card.getByRole('button', { name: 'อนุมัติทันที', exact: true })).toHaveCount(0)
+  await card.getByRole('button', { name: 'ปิดงาน · เลยวันนัด', exact: true }).click()
+  let dialog = page.getByRole('dialog', { name: 'ยืนยันปิดงานเลยวันนัด' })
+  await expect(dialog).toContainText('ไม่ส่งข้อความแจ้งผู้จองหรือคนขับ')
+  await dialog.getByRole('button', { name: 'กลับ', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(commands).toHaveLength(0)
+  // The details pop-up offers only closing, not approval or rejection.
+  await card.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('button', { name: 'ปิดงาน · เลยวันนัด', exact: true }).click()
+  dialog = page.getByRole('dialog', { name: 'ยืนยันปิดงานเลยวันนัด' })
+  await dialog.getByRole('button', { name: 'ยืนยันปิดงาน', exact: true }).click()
+  await expect(page.locator('.dispatch-notice')).toContainText('ปิดงาน BK-test เป็น "เลยวันนัด" แล้ว')
+  expect(commands).toEqual([expect.objectContaining({ expectedRevision: row.revision, command: { type: 'CANCEL', reason: 'เลยวันนัด', expired: true } })])
+  await expect(card).toHaveCount(0)
+  await page.getByRole('link', { name: 'ติดตามงานรับส่ง', exact: true }).first().click()
+  await expect(page.locator('.dispatch-tracking-table')).toContainText('เลยวันนัด')
 })

@@ -7,9 +7,10 @@ import {validateCapacityEvidence} from './capacity-evidence.mjs'
 import { pickupCoordinates } from './citizen-fields.mjs'
 import { requireChainedOrigin, requireHandoverTurnaround } from './readiness.mjs'
 
+export const EXPIRED_REASON='เลยวันนัด'
 const allowedCommands = {
   APPROVE: ['pickup'], UNDO_APPROVE:[], REJECT:['reason','rejectionKind','capacityCheckId'], START_TRIP:[], UNDO_START:['reason'], DEPART_ORIGIN:[], CONFIRM_PICKUP:[],
-  DEPART_FOR_HOSPITAL:[], CONFIRM_HANDOVER:[], CANCEL:['reason'], FAILED_PICKUP:['reason'], REPORT_INCIDENT:['reason'],
+  DEPART_FOR_HOSPITAL:[], CONFIRM_HANDOVER:[], CANCEL:['reason','expired'], FAILED_PICKUP:['reason'], REPORT_INCIDENT:['reason'],
   RESOLVE_INCIDENT:['reason'], ABORT:['reason','endedAt','location','disposition'], CONFIRM_READY:['reason'],
   CORRECT_MILESTONE:['target','reason','physicalStateConfirmed'],
 }
@@ -24,8 +25,15 @@ export async function applyCommand(client,row,user,body,now,route) {
   else if(body.command.type==='REPORT_INCIDENT') check(['driver','dispatcher'].includes(user.role),403,'Incident reporting authority required')
   else if(body.command.type==='RESOLVE_INCIDENT') check(['driver','dispatcher'].includes(user.role),403,'Incident resolution authority required')
   else check(user.role==='dispatcher',403,'Dispatcher authority required')
-  fields(body.command,['type',...keys],['type',...keys.filter(key=>!['capacityCheckId','rejectionKind','pickup'].includes(key))])
-  for(const key of keys.filter(key=>!['physicalStateConfirmed','capacityCheckId','rejectionKind','pickup'].includes(key))) text(body.command[key],key,1000)
+  fields(body.command,['type',...keys],['type',...keys.filter(key=>!['capacityCheckId','rejectionKind','pickup','expired'].includes(key))])
+  for(const key of keys.filter(key=>!['physicalStateConfirmed','capacityCheckId','rejectionKind','pickup','expired'].includes(key))) text(body.command[key],key,1000)
+  const expired=body.command.type==='CANCEL'&&Object.hasOwn(body.command,'expired')
+  if(expired) {
+    // FR-056: only a dispatcher, only after the appointment's Bangkok day, with the fixed reason; no notification.
+    check(body.command.expired===true,400,'Expired flag must be true')
+    check(user.role==='dispatcher',403,'Dispatcher authority required')
+    check(body.command.reason===EXPIRED_REASON,400,'Expired closure uses the fixed reason')
+  }
   if(Object.hasOwn(body.command,'pickup')) {
     fields(body.command.pickup,['latitude','longitude'],['latitude','longitude'])
     pickupCoordinates(body.command.pickup)
@@ -68,6 +76,10 @@ export async function applyCommand(client,row,user,body,now,route) {
       AND s.committed AND s.released_at IS NULL AND (s.driver_id=$2 OR s.vehicle_id=$3) LIMIT 1`,[row.id,row.driver_id,row.vehicle_id])
     check(!busy.length,409,'Resource already executing another trip')
     if(row.origin_kind==='previous_hospital') await requireChainedOrigin(client,row,now)
+  }
+  if(expired) {
+    const localDay=value=>new Date(new Date(value).getTime()+7*3600000).toISOString().slice(0,10)
+    check(localDay(row.appointment_at)<localDay(now),409,'Appointment day has not passed')
   }
   const updated=transitionTrip(trip,body.command,actor,body.eventId,now,body.expectedExecutionVersion)
   if(body.command.type==='APPROVE') {
@@ -125,6 +137,7 @@ export async function applyCommand(client,row,user,body,now,route) {
   const recipients=[{recipient:'citizen',recipientId:row.requester_id},...(row.driver_id&&driverAudience&&!driverActed?[{recipient:'driver',recipientId:row.driver_id}]:[])]
   // Approval notices wait out the undo window so an undone approval is never announced.
   const notBefore=body.command.type==='APPROVE'?new Date(Date.parse(now)+APPROVAL_UNDO_SECONDS*1000).toISOString():undefined
+  if(expired) return bookingRow(client,row.id)
   await enqueue(client,row,recipients.map(recipient=>({...recipient,notBefore,key:`${body.eventId}:${recipient.recipient}:${recipient.recipientId}`,event:`TRIP_${body.command.type}`})),body.eventId,now)
   return bookingRow(client,row.id)
 }

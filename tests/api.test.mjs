@@ -940,6 +940,32 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       for(const status of ['REJECTED','ABORTED']) for(const row of (await request(`/admin/trips?month=2030-01&status=${status}`,'admin')).trips)
         assert.ok(['no_capacity','not_eligible','pickup_failed','incident'].includes(row.endReason))
     })
+
+    await t.test('FR-056 a dispatcher closes a booking whose appointment day passed as เลยวันนัด, with no notification',async()=>{
+      const expired={reason:'เลยวันนัด',expired:true}
+      const requested=await intake('26')
+      const approved=await command(await intake('26',{appointmentAt:stamp('26','11:00')}),'APPROVE')
+      const scheduled=await assigned('26')
+      const notices=async id=>(await pool.query('SELECT count(*)::int AS n FROM patient_transfer.notifications WHERE booking_id=$1',[id])).rows[0].n
+      const before=await notices(scheduled.id)
+      now=stamp('26','23:59')
+      await command(requested,'CANCEL',expired,'officer',409)
+      now=stamp('27','00:01')
+      await command(requested,'CANCEL',expired,'citizen',403)
+      await command(requested,'CANCEL',expired,'driver',403)
+      await command(requested,'CANCEL',{...expired,reason:'other'},'officer',400)
+      await command(requested,'CANCEL',{...expired,expired:false},'officer',400)
+      for(const booking of [requested,approved,scheduled]) {
+        const closed=await command(booking,'CANCEL',expired)
+        assert.equal(closed.status,'CANCELLED');assert.equal(closed.expired,true)
+      }
+      assert.equal(await notices(scheduled.id),before,'no message to requester or driver')
+      const {rows:[schedule]}=await pool.query('SELECT released_at FROM patient_transfer.schedules WHERE booking_id=$1 AND committed ORDER BY created_at DESC LIMIT 1',[scheduled.id])
+      assert.ok(schedule.released_at,'reservation released')
+      assert.equal((await request(`/bookings/${requested.id}`,'citizen')).expired,true)
+      const trips=(await request('/admin/trips?month=2030-01&status=CANCELLED&limit=100','admin')).trips
+      assert.equal(trips.find(row=>row.id===scheduled.id).endReason,'expired')
+    })
   } finally {
     if(server) {server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
     if(pool) await pool.end()

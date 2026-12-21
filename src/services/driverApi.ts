@@ -10,7 +10,7 @@ export interface DriverHistory {
   villageNumber?: number; villageName?: string; hospitalName?: string; vehicleName?: string | null; originName?: string | null
   plannedDepartureAt?: string | null; plannedPickupAt?: string | null; plannedArrivalAt?: string | null
   startedAt?: string | null; departedAt?: string | null; pickedUpAt?: string | null; handoverAt?: string | null; endedAt?: string | null
-  endReason?: 'requester_cancelled' | 'staff_cancelled' | 'pickup_failed' | 'incident' | null
+  endReason?: 'requester_cancelled' | 'staff_cancelled' | 'pickup_failed' | 'incident' | 'expired' | null
 }
 // Only these fields are kept for finished work: no patient name, contact or address.
 const historyFields = ['id', 'reference', 'status', 'appointmentAt', 'villageNumber', 'villageName', 'hospitalName', 'vehicleName', 'originName',

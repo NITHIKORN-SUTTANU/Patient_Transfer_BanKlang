@@ -38,7 +38,7 @@ export type TripCommand =
   | { type: 'CONFIRM_PICKUP' }
   | { type: 'DEPART_FOR_HOSPITAL' }
   | { type: 'CONFIRM_HANDOVER' }
-  | { type: 'CANCEL'; reason: string }
+  | { type: 'CANCEL'; reason: string; expired?: true }
   | { type: 'REJECT'; reason: string; rejectionKind?: 'capacity'|'other'; capacityCheckId?: string }
   | { type: 'FAILED_PICKUP'; reason: string }
   | { type: 'REPORT_INCIDENT'; reason: string }
@@ -178,6 +178,14 @@ export function transitionTrip(
       break
     }
     case 'CANCEL':
+      // FR-056: a dispatcher closes a booking whose appointment day passed before the trip started.
+      if (command.expired) {
+        requireRule(command.expired === true, 'Expired flag must be true')
+        dispatcher(); from('REQUESTED', 'APPROVED', 'SCHEDULED', 'ASSIGNED')
+        requireRule(!trip.startedAt, 'A started trip cannot be closed as expired')
+        next.status = 'CANCELLED'
+        break
+      }
       from('REQUESTED', 'APPROVED', 'SCHEDULED', 'ASSIGNED', 'PICKING_UP')
       if (actor.role === 'citizen') {
         requireRule(actor.id === trip.requesterId && !trip.startedAt && !trip.cancellationLocked, 'Citizen cancellation is no longer permitted')

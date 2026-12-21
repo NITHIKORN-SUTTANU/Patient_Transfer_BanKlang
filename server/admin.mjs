@@ -119,7 +119,7 @@ export async function adminTrips(client,user,query) {
   const {rows}=await client.query(`SELECT b.id,b.reference,b.status,b.appointment_at AS "appointmentAt",b.started_at AS "startedAt",s.handover_at AS "handoverAt",
       v.village_number AS "villageNumber",v.name AS "villageName",coalesce(r.hospital_name,h.name) AS "hospitalName",
       s.vehicle_name_snapshot AS "vehicleName",s.vehicle_plate_snapshot AS "vehiclePlate",s.driver_name_snapshot AS "driverName",
-      e.command AS "lastCommand",e.command_data->>'rejectionKind' AS "rejectionKind",u.role AS "actorRole"
+      e.command AS "lastCommand",e.command_data->>'rejectionKind' AS "rejectionKind",e.command_data->>'expired'='true' AS "expired",u.role AS "actorRole"
     FROM patient_transfer.bookings b
     JOIN patient_transfer.service_villages v ON v.id=b.village_id
     JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
@@ -132,11 +132,11 @@ export async function adminTrips(client,user,query) {
       AND ($3::timestamptz IS NULL OR (b.appointment_at,b.id)<($3::timestamptz,$4::uuid))
     ORDER BY b.appointment_at DESC,b.id DESC LIMIT ${limit+1}`,[month,status,after?.at??null,after?.id??null])
   const page=rows.slice(0,limit)
-  const reason=row=>row.status==='CANCELLED'?(row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
+  const reason=row=>row.status==='CANCELLED'?(row.expired?'expired':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
     :row.status==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
     :row.status==='ABORTED'?(row.lastCommand==='FAILED_PICKUP'?'pickup_failed':'incident'):null
   const last=page.at(-1)
-  return {trips:page.map(({lastCommand,rejectionKind,actorRole,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole})})),
+  return {trips:page.map(({lastCommand,rejectionKind,actorRole,expired,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole,expired})})),
     nextCursor:rows.length>limit?Buffer.from(`${last.appointmentAt.toISOString()}|${last.id}`).toString('base64url'):null}
 }
 export async function adminSummary(client,user) {

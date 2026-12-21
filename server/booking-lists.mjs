@@ -32,7 +32,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
         WHERE s.booking_id=b.id AND s.committed ORDER BY s.created_at DESC,s.id DESC LIMIT 1) latest ON true
       JOIN patient_transfer.service_villages v ON v.id=b.village_id JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
       LEFT JOIN LATERAL(SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) leg ON true
-      LEFT JOIN LATERAL(SELECT command,command_data->>'rejectionKind' AS rejection_kind,actor_role FROM patient_transfer.trip_events
+      LEFT JOIN LATERAL(SELECT command,command_data->>'rejectionKind' AS rejection_kind,command_data->>'expired'='true' AS expired,actor_role FROM patient_transfer.trip_events
         WHERE booking_id=b.id AND command IN ('CANCEL','REJECT','FAILED_PICKUP','REPORT_INCIDENT') ORDER BY sequence DESC LIMIT 1) ended ON true
       LEFT JOIN LATERAL(SELECT max(recorded_at) FILTER (WHERE command='START_TRIP') AS started,max(recorded_at) FILTER (WHERE command='DEPART_ORIGIN') AS departed,
         max(recorded_at) FILTER (WHERE command='CONFIRM_PICKUP') AS picked_up,max(recorded_at) FILTER (WHERE command='CONFIRM_HANDOVER') AS handed_over,
@@ -65,7 +65,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
         latest.vehicle_name_snapshot AS "vehicleName",latest.origin_name_snapshot AS "originName",
         latest.departure_at AS "plannedDepartureAt",latest.pickup_at AS "plannedPickupAt",latest.arrival_at AS "plannedArrivalAt",
         actual.started AS "startedAt",actual.departed AS "departedAt",actual.picked_up AS "pickedUpAt",actual.handed_over AS "handoverAt",actual.ended_at AS "endedAt",
-        ended.command AS ended_command,ended.rejection_kind,ended.actor_role AS ended_role,` : ''}
+        ended.command AS ended_command,ended.rejection_kind,ended.expired AS ended_expired,ended.actor_role AS ended_role,` : ''}
       to_char(b.appointment_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,b.status IN ${terminal} AS cursor_closed
       FROM patient_transfer.bookings b ${join} WHERE ${filter}
       ORDER BY ${order} LIMIT ${pageSize + 1}`, values)
@@ -79,7 +79,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
         villageNumber: row.villageNumber, villageName: row.villageName, hospitalName: row.hospitalName, vehicleName: row.vehicleName, originName: row.originName,
         plannedDepartureAt: row.plannedDepartureAt, plannedPickupAt: row.plannedPickupAt, plannedArrivalAt: row.plannedArrivalAt,
         startedAt: row.startedAt, departedAt: row.departedAt, pickedUpAt: row.pickedUpAt, handoverAt: row.handoverAt, endedAt: row.endedAt,
-        endReason: row.status === 'CANCELLED' ? (row.ended_role === 'citizen' ? 'requester_cancelled' : 'staff_cancelled')
+        endReason: row.status === 'CANCELLED' ? (row.ended_expired ? 'expired' : row.ended_role === 'citizen' ? 'requester_cancelled' : 'staff_cancelled')
           : row.status === 'ABORTED' ? (row.ended_command === 'FAILED_PICKUP' ? 'pickup_failed' : 'incident') : null })
       else {
         // Later-day trips carry the same details as today's work, read-only (FR-032).

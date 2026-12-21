@@ -13,7 +13,7 @@ export interface ApiBooking {
   id: string; reference: string; status: string; revision: number; executionVersion: number;
   patientName: string; appointmentAt: string; hospitalId: string; contactPhone: string; pickupAddress: string;
   latitude: number | null; longitude: number | null; mobility: string; vehicleId: string | null; driverId: string | null;
-  startedAt: string | null; incidentOpen: boolean; resourceHold: boolean; scheduleReviewRequired: boolean;
+  startedAt: string | null; incidentOpen: boolean; resourceHold: boolean; scheduleReviewRequired: boolean; expired?: boolean;
   originName?: string; vehicleName?: string;
   hospitalName?: string; hospitalLocationId?: string; depotLocationId?: string;
   configurationChanges?: {id: string; type: string; proposed: {name?: string; date?: string; active?: boolean; latitude?: number; longitude?: number; radiusMetres?: number}}[];
@@ -40,6 +40,14 @@ export const statusLabels: Record<string, string> = {
   ASSIGNED: 'มอบหมายแล้ว', PICKING_UP: 'กำลังไปรับผู้ป่วย', PICKED_UP: 'รับผู้ป่วยขึ้นรถแล้ว',
   IN_TRANSIT: 'กำลังเดินทางไปโรงพยาบาล', COMPLETED: 'ส่งถึงโรงพยาบาลแล้ว', CANCELLED: 'ยกเลิกแล้ว', REJECTED: 'ปฏิเสธแล้ว', ABORTED: 'ยุติการเดินทางโดยไม่ส่งถึงโรงพยาบาล',
 }
+// FR-056: a booking closed because its appointment day passed shows เลยวันนัด instead of ยกเลิกแล้ว.
+export const EXPIRED_REASON = 'เลยวันนัด'
+export const bookingStatusLabel = (booking: { apiStatus?: string; expired?: boolean }) =>
+  booking.expired ? EXPIRED_REASON : statusLabels[booking.apiStatus || ''] || booking.apiStatus || 'ไม่ทราบสถานะ'
+const bangkokDay = (value: string | number) => new Date(new Date(value).getTime() + 7 * 3600000).toISOString().slice(0, 10)
+/** FR-056: the appointment's Bangkok day is before today and the trip never started. */
+export const isPastAppointment = (booking: { apiStatus?: string; appointmentAt: string; startedAt?: string | null }, now = Date.now()) =>
+  ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ASSIGNED'].includes(booking.apiStatus || '') && !booking.startedAt && bangkokDay(booking.appointmentAt) < bangkokDay(now)
 // A trip that still holds its vehicle/driver, with the last thing that happened (message as written).
 export interface ResourceHold {
   bookingId: string | null; reference: string | null; status: string | null; since: string; vehicleIds: string[]; driverIds: string[]
@@ -112,7 +120,7 @@ export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {
   const status: Booking['status'] = row.status === 'REQUESTED' ? 'pending' : row.status === 'REJECTED' ? 'rejected' : row.status === 'COMPLETED' ? 'completed' : ['CANCELLED', 'ABORTED'].includes(row.status) ? 'cancelled' : ['PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status) ? 'in_transit' : 'approved'
   return {
     id: row.id, patientName: row.patientName, appointmentAt: row.appointmentAt, status, apiStatus: row.status,
-    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold,
+    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true,
     startedAt: row.startedAt, originName: row.originName, vehicleName: row.vehicleName,
     destinationRevision: row.destinationRevision ?? undefined,
     vehicleId: row.vehicleId ?? undefined, driverId: row.driverId ?? undefined,
