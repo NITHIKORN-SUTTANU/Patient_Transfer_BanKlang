@@ -1,16 +1,15 @@
 import type { Booking } from '../data/seed'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { BookingButton } from './BookingUI'
-import { ServiceSymbol, type ServiceSymbolKind } from './ServiceSymbol'
+import { AssistanceBadges } from './AssistanceBadges'
+import { ServiceSymbol } from './ServiceSymbol'
 
-const mobilitySymbol: Record<string, ServiceSymbolKind> = { 'เดินได้': 'walk', 'รถเข็น': 'wheel', 'เปลนอน': 'bed' }
 
 /** Driver trip details: who to carry and what they need, then the trip as one route from origin to hospital. */
 export function DriverTripDetails({ booking, onMap }: { booking: Booking; onMap: () => void }) {
   const details = booking.details
   const schedule = booking.schedule!
   const phone = details?.phone
-  const mobility = details?.assistance
   const contactName = details?.bookingFor === 'other' && details.contactName ? details.contactName : ''
   return <div className="driver-sheet">
     <section className="driver-sheet-summary" aria-labelledby="driver-sheet-patient">
@@ -22,10 +21,7 @@ export function DriverTripDetails({ booking, onMap }: { booking: Booking; onMap:
       </dl>
       <p className="driver-sheet-label">ผู้รับบริการ</p>
       <h2 id="driver-sheet-patient">{booking.patientName}</h2>
-      <ul className="driver-needs" aria-label="สิ่งที่ต้องเตรียม">
-        {mobility && <li className="driver-need-mobility"><ServiceSymbol kind={mobilitySymbol[mobility] ?? 'person'} />{mobility}</li>}
-        {details?.extras.map(extra => <li key={extra}>{extra}</li>)}
-      </ul>
+      {details && <AssistanceBadges booking={booking} large label="สิ่งที่ต้องเตรียม" />}
     </section>
 
     <section className="driver-sheet-route" aria-labelledby="driver-sheet-route">

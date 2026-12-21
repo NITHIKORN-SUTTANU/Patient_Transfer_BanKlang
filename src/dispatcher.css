@@ -48,7 +48,6 @@
 .dispatch-dashboard-appointment { font-weight:700; }
 .dispatch-dashboard-appointment-clock { white-space:nowrap; }
 .dispatch-dashboard-secondary { display:block; margin-top:2px; color:#49635f; font-size:14px; }
-.dispatch-dashboard-assistance { display:flex; flex-wrap:wrap; gap:4px; }
 .dispatch-dashboard-action { display:grid; justify-items:start; align-content:start; gap:5px; }
 .dispatch-dashboard-action-buttons { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); width:100%; gap:8px; }
 .dispatch-dashboard-blocker { color:#854300; font-size:14px; font-weight:700; }
@@ -458,12 +457,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-monitoring tbody tr.dispatch-row-incident { background: #fff7f8; }
 .dispatch-monitoring tbody tr.dispatch-row-incident:hover { background: #ffedf0; }
 
-.dispatch-mobility-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.45; }
-.dispatch-mobility-badge svg { width: 15px; height: 15px; flex-shrink: 0; }
-.dispatch-mobility-badge.standard { background: #ecfdf5; color: #0f5132; border: 1px solid #b7e4cf; }
-.dispatch-mobility-badge.wheelchair { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-.dispatch-mobility-badge.stretcher { background: #fff1f0; color: #9a241c; border: 1px solid #fecaca; }
-.dispatch-mobility-badge.extra-assistance { min-width: 0; background: #f1f5f4; color: #1f3b38; border: 1px solid #d9e8e3; }
 .dispatch-pickup-chip { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.45; background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; }
 .dispatch-window-chip { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.45; background: #eef6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 .dispatch-warning-badge { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.45; }

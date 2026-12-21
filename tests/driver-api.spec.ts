@@ -43,8 +43,9 @@ test('driver completes ordered milestones with separate start and departure and 
   })
   // Details: who and what to prepare, then the route from the confirmed origin to the hospital.
   await expect(page.getByRole('heading', { name: 'ผู้ป่วยเฉพาะงาน', exact: true })).toBeVisible()
-  const needs = page.getByRole('list', { name: 'สิ่งที่ต้องเตรียม' })
-  for (const need of ['รถเข็น', 'ต้องการผู้ช่วยพยุงขึ้น-ลงรถ', 'มีผู้ดูแลเดินทางไปด้วย']) await expect(needs.getByText(need, { exact: true })).toBeVisible()
+  // Same assistance pills and short labels as the dispatcher screen.
+  const needs = page.getByRole('group', { name: 'สิ่งที่ต้องเตรียม' })
+  for (const need of ['รถเข็น', 'ช่วยขึ้นลงรถ', 'ผู้ดูแลไปด้วย']) await expect(needs.getByText(need, { exact: true })).toBeVisible()
   const route = page.locator('.driver-route')
   await expect(route.locator('.is-origin')).toContainText('08:30')
   await expect(route.locator('.is-origin')).toContainText('โรงพยาบาลต้นทางที่ยืนยัน')

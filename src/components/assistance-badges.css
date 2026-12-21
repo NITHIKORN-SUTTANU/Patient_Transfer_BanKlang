@@ -1,0 +1,12 @@
+/* Shared mobility/extra-help pills (dispatcher and driver). */
+.dispatch-dashboard-assistance { display:flex; flex-wrap:wrap; gap:4px; }
+.dispatch-mobility-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.45; }
+.dispatch-mobility-badge svg { width: 15px; height: 15px; flex-shrink: 0; }
+.dispatch-mobility-badge.standard { background: #ecfdf5; color: #0f5132; border: 1px solid #b7e4cf; }
+.dispatch-mobility-badge.wheelchair { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+.dispatch-mobility-badge.stretcher { background: #fff1f0; color: #9a241c; border: 1px solid #fecaca; }
+.dispatch-mobility-badge.extra-assistance { min-width: 0; background: #f1f5f4; color: #1f3b38; border: 1px solid #d9e8e3; }
+/* Driver trip details: a little larger to read in the vehicle. */
+.dispatch-dashboard-assistance.is-large { gap:8px; }
+.dispatch-dashboard-assistance.is-large .dispatch-mobility-badge { padding:6px 14px; font-size:15px; }
+.dispatch-dashboard-assistance.is-large .dispatch-mobility-badge svg { width:18px; height:18px; }

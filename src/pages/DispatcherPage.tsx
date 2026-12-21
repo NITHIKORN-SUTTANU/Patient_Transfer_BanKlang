@@ -28,12 +28,11 @@ import { copyToClipboard } from '../services/clipboard'
 import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
 import { DateFilterButton } from '../components/DateFilterButton'
+import { AssistanceBadges } from '../components/AssistanceBadges'
 import {
   bangkokDateFromMs,
   computeBackwardBlockedWindow,
   isNonTerminalBooking,
-  mobilityThaiLabel,
-  normalizeMobilityCode,
   parseVehicleCapabilities,
   type CapacityVehicleInput,
 } from '../domain/capacity'
@@ -128,23 +127,7 @@ function CopyInlineButton({ value, subject }: { value: string; subject: string }
   )
 }
 
-function BookingAssistanceBadges({ booking }: { booking: Booking }) {
-  const mobility = normalizeMobilityCode(booking.details?.assistance)
-  const mobilityIcon = mobility === 'stretcher' ? 'bed' : mobility === 'wheelchair' ? 'wheel' : 'walk'
-
-  return (
-    <div className="dispatch-dashboard-assistance">
-      <span className={`dispatch-mobility-badge ${mobility}`}><ServiceSymbol kind={mobilityIcon} />{mobility === 'standard' ? 'เดินได้' : mobilityThaiLabel(mobility)}</span>
-      {booking.details?.extras.map(extra => {
-        const caregiver = extra.includes('ผู้ดูแลเดินทาง')
-        const label = caregiver ? 'ผู้ดูแลไปด้วย' : extra.includes('พยุงขึ้น-ลงรถ') ? 'ช่วยขึ้นลงรถ' : extra
-        return <span key={extra} className="dispatch-mobility-badge extra-assistance">
-          <ServiceSymbol kind={caregiver ? 'people' : 'person'} />{label}
-        </span>
-      })}
-    </div>
-  )
-}
+const BookingAssistanceBadges = AssistanceBadges
 
 function revealAssignmentCard(card: HTMLElement) {
   const list = card.parentElement!
