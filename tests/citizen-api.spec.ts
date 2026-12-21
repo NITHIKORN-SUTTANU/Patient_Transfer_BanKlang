@@ -348,3 +348,17 @@ test('home reminds the citizen of unfinished bookings and opens them', async ({ 
   await expect(page).toHaveURL(/\/booking\/bookings$/)
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
 })
+
+test('a rejected booking offers จองใหม่, which starts a new request; an active one does not', async ({ page }) => {
+  const fixture = await setup(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const base = { patientName: 'ผู้ป่วยที่บันทึกไว้', contactPhone: '0800000000', hospitalId: 'hospital', villageId: 'village', pickupMethod: 'map', latitude: 18.59, longitude: 99.05, mobility: 'standard', assistance: [], executionVersion: 0, startedAt: null, cancellationLocked: false, schedule: null, submittedAt: '2030-01-01T00:00:00Z' }
+  fixture.rows.push({ ...base, id: 'booking', reference: 'BK-ONE', status: 'REQUESTED', revision: 1, appointmentAt: '2030-01-15T03:30:00Z' },
+    { ...base, id: 'old', reference: 'BK-OLD', status: 'REJECTED', revision: 2, rejectionReason: 'ไม่มีรถว่าง', appointmentAt: '2030-01-03T03:30:00Z' })
+  await page.goto('/booking/status/booking')
+  await expect(page.getByRole('button', { name: 'ยกเลิกการจอง', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'จองใหม่ →', exact: true })).toHaveCount(0)
+  await page.goto('/booking/status/old')
+  await page.getByRole('button', { name: 'จองใหม่ →', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ })).toBeVisible()
+})

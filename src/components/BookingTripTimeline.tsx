@@ -1,5 +1,6 @@
 import type { Booking } from '../data/seed'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
+import { ServiceSymbol } from './ServiceSymbol'
 import { driverStage } from '../services/driver'
 
 // Use the authoritative lifecycle when present; show timestamps only if recorded.
@@ -12,7 +13,7 @@ export function BookingTripTimeline({ booking }: { booking: Booking }) {
   const started = booking.apiStatus === 'ASSIGNED' && !!booking.startedAt
   const heading = started ? 'คนขับเริ่มงานแล้ว' : steps[current]
   const hint = started ? 'คนขับกำลังออกเดินทาง ยกเลิกผ่านระบบไม่ได้แล้ว หากจำเป็นกรุณาติดต่อเทศบาล' : hints[current]
-  return <div className="booking-trip-progress"><section className="booking-current-status" aria-label="สถานะปัจจุบัน"><span aria-hidden="true">{current < 3 && !started ? '◷' : '→'}</span><div><h3>{heading}</h3><p>{hint}</p></div></section><details className="booking-progress-details"><summary>ดูทุกขั้นตอน</summary><ol className="booking-trip-timeline" aria-label="ความคืบหน้าการเดินทาง">{steps.map((label, index) => {
+  return <div className="booking-trip-progress"><section className="booking-current-status" aria-label="สถานะปัจจุบัน"><span className="booking-current-status-icon" aria-hidden="true"><ServiceSymbol kind={current < 3 && !started ? 'clock' : 'route'} /></span><div><h3>{heading}</h3><p>{hint}</p></div></section><details className="booking-progress-details"><summary>ดูทุกขั้นตอน</summary><ol className="booking-trip-timeline" aria-label="ความคืบหน้าการเดินทาง">{steps.map((label, index) => {
     const eventAt = index === 0 ? booking.createdAt : index === 1 ? booking.reviewedAt : index === 2 ? booking.assignedAt : booking.driverProgress?.events.find(event => event.stage === ['going_to_pickup', 'patient_onboard', 'going_to_hospital', 'delivered'][index - 3])?.at
     return <li key={label} className={index < current ? 'complete' : index === current ? 'current' : ''} aria-current={index === current ? 'step' : undefined}><span aria-hidden="true">{index <= current ? '✓' : index + 1}</span><div><strong>{label}</strong>{index <= current && eventAt && <p className="booking-small">{dispatchDate(eventAt)} · {dispatchTime(eventAt)} น.</p>}</div></li>
   })}</ol></details></div>

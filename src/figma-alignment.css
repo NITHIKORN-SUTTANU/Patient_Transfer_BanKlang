@@ -561,3 +561,11 @@ aside.dispatch-sidebar nav a.active:hover, .navigation-drawer nav a.active:hover
 .booking-home-active-open { grid-column:2; color:var(--color-primary); font-weight:700; font-size:15px; }
 .booking-home-active:focus-visible { outline:3px solid var(--color-primary); outline-offset:2px; }
 .booking-home-active-text .booking-nowrap { white-space:nowrap; color:inherit; font-size:inherit; }
+/* Citizen status: line icon in the current-status box. */
+.booking-current-status-icon { display:inline-flex; flex:none; margin-top:2px; color:var(--color-primary); }
+.booking-current-status-icon svg { width:24px; height:24px; }
+/* Booking number readable when told to municipal staff by phone. */
+.booking-summary-reference { color:#3f524e; font-size:15px; font-weight:600; }
+/* Date picker: each day at least 44px wide on a 375px phone. */
+.booking-appointment-picker .booking-calendar { column-gap:0; }
+@media (max-width:420px) { .booking-appointment-picker .booking-modal-inner { padding-inline:14px; } }
