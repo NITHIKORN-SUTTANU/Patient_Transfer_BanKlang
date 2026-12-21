@@ -2,6 +2,7 @@
 //
 //   node --experimental-strip-types scripts/database/showcase.mjs add      (needs DATABASE_URL)
 //   node --experimental-strip-types scripts/database/showcase.mjs add --small   (1 vehicle, 1 driver, 3 trips today)
+//   node --experimental-strip-types scripts/database/showcase.mjs add --one-driver   (1 vehicle, 1 driver, 1 dispatcher, 20 bookings)
 //   node --experimental-strip-types scripts/database/showcase.mjs live     (keeps today's trips moving)
 //   node --experimental-strip-types scripts/database/showcase.mjs status
 //   node --experimental-strip-types scripts/database/showcase.mjs remove
@@ -51,6 +52,10 @@ const DRIVERS = ['นายสมชาย ทาสม', 'นายบุญส
 function usage(message) { process.stderr.write(`${message}\nUsage: showcase.mjs add | live | status | remove\n`); process.exit(1) }
 const mode = process.argv[2]
 const SMALL = process.argv.includes('--small')
+// --one-driver: 20 bookings for one vehicle and one driver: 12 in the last six days (one
+// cancelled, one failed pickup, one rejected), 3 today, 3 assigned in the next two days and
+// 2 new requests waiting for the dispatcher.
+const ONE = !SMALL && process.argv.includes('--one-driver')
 if (!['add', 'live', 'status', 'remove'].includes(mode)) usage('Choose a mode.')
 if (!process.env.DATABASE_URL) usage('DATABASE_URL is required.')
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 15000 })
@@ -206,7 +211,7 @@ async function addShowcase() {
   // --small: three trips today for one driver, to look at the driver's cards: the first is
   // finished, the second stops with the patient on board, the third is assigned but not started.
   const smallDay = today
-  const firstDay = SMALL ? smallDay : addDays(today, -21), lastDay = SMALL ? smallDay : addDays(today, 10)
+  const firstDay = SMALL ? smallDay : addDays(today, ONE ? -6 : -21), lastDay = SMALL ? smallDay : addDays(today, ONE ? 4 : 10)
   const setupAt = at(addDays(firstDay, -4), '08:00')
   const control = { now: iso(setupAt) }
 
@@ -228,7 +233,7 @@ async function addShowcase() {
     if (!hospitals.length || !catalog.villages.length) throw new Error('Hospitals and villages must exist before generating showcase data.')
     const center = (await call('/config', 'admin')).municipality?.mapCenter ?? { latitude: 18.578321, longitude: 99.008456 }
 
-    const vehicleList = SMALL ? VEHICLES.slice(0, 1) : VEHICLES, driverList = SMALL ? DRIVERS.slice(0, 1) : DRIVERS
+    const vehicleList = SMALL || ONE ? VEHICLES.slice(0, 1) : VEHICLES, driverList = SMALL || ONE ? DRIVERS.slice(0, 1) : DRIVERS
     log(`Creating ${vehicleList.length} vehicle(s) and ${driverList.length} driver(s)…`)
     const vehicles = []
     for (const v of vehicleList) vehicles.push({ ...v, id: (await call('/admin/resources/vehicles', 'admin', { ...v, active: true, reason: 'ข้อมูลสาธิตระบบทดลอง' })).id })
@@ -246,7 +251,7 @@ async function addShowcase() {
     // Fictional families: regular patients (dialysis, chemotherapy) and occasional ones.
     const villages = catalog.villages
     const families = []
-    for (let n = 0; n < (SMALL ? 3 : 50); n++) {
+    for (let n = 0; n < (SMALL ? 3 : ONE ? 8 : 50); n++) {
       const village = villages[n % villages.length]
       const angle = (village.number ?? n) * 2.4, radius = 0.006 + ((village.number ?? n) % 4) * 0.004
       const home = { latitude: +(center.latitude + Math.sin(angle) * radius + between(-0.002, 0.002)).toFixed(6), longitude: +(center.longitude + Math.cos(angle) * radius + between(-0.002, 0.002)).toFixed(6) }
@@ -256,7 +261,7 @@ async function addShowcase() {
       const id = (await pool.query(`INSERT INTO patient_transfer.users(role,display_name,username) VALUES('citizen',$1,$2) RETURNING id`, [requester, `${PREFIX}citizen-${String(n + 1).padStart(2, '0')}`])).rows[0].id
       showcaseUsers.push(id)
       await session(`citizen${n}`, id)
-      const mobility = SMALL ? 'standard' : n % 10 === 0 ? 'stretcher' : n % 3 === 0 ? 'wheelchair' : 'standard'
+      const mobility = SMALL ? 'standard' : ONE ? (n % 4 === 1 ? 'wheelchair' : 'standard') : n % 10 === 0 ? 'stretcher' : n % 3 === 0 ? 'wheelchair' : 'standard'
       families.push({ n, id, role: `citizen${n}`, village, home, patient, requester, forOther, mobility,
         regular: n < 12, hospital: hospitals[n < 12 ? n % Math.min(2, hospitals.length) : Math.floor(rnd() * hospitals.length)],
         phone: `080000${String(1000 + n * 37).slice(-4)}`, address: `บ้านเลขที่ ${Math.floor(between(1, 180))} หมู่ ${village.number} ${village.name}`, landmark: pick(LANDMARKS),
@@ -265,7 +270,19 @@ async function addShowcase() {
 
     // Booking plan: weekdays busy, weekends light; regulars come back two or three times a week.
     const plans = SMALL ? families.map((family, i) => ({ day: smallDay, family, clock: ['08:00', '10:30', '13:30'][i], stop: [null, 'pickup', 'assigned'][i] })) : []
-    if (!SMALL) for (let day = firstDay; day <= lastDay; day = addDays(day, 1)) {
+    if (ONE) {
+      let k = 0
+      const add = (day, clock, extra = {}) => plans.push({ day, family: families[k++ % families.length], clock, ...extra })
+      for (let d = -6; d <= -1; d++) {
+        const day = addDays(today, d)
+        add(day, '09:00', d === -2 ? { outcome: 'reject' } : {})
+        add(day, '13:30', d === -5 ? { outcome: 'cancel' } : d === -3 ? { outcome: 'failed' } : {})
+      }
+      for (const [clock, stop] of [['08:00', null], ['10:30', 'pickup'], ['13:30', 'assigned']]) add(today, clock, { stop })
+      add(addDays(today, 1), '09:00'); add(addDays(today, 1), '13:30'); add(addDays(today, 2), '10:00')
+      add(addDays(today, 3), '09:30', { pending: true }); add(addDays(today, 4), '13:00', { pending: true })
+    }
+    if (!SMALL && !ONE) for (let day = firstDay; day <= lastDay; day = addDays(day, 1)) {
       const dow = weekday(day), target = dow === 0 ? 2 : dow === 6 ? 3 : 9
       const used = new Set()
       for (const family of families.filter(f => f.regular && ((f.n % 2 === 0 && [1, 3, 5].includes(dow)) || (f.n % 2 === 1 && [2, 4].includes(dow)))).slice(0, 4)) { used.add(family.n); plans.push({ day, family }) }
@@ -277,12 +294,13 @@ async function addShowcase() {
       for (let tries = 0; tries < 6 && (busy.get(`${plan.day}${clock}`) ?? 0) >= 2; tries++) clock = pick(CLOCKS)
       busy.set(`${plan.day}${clock}`, (busy.get(`${plan.day}${clock}`) ?? 0) + 1)
       plan.appointment = at(plan.day, plan.clock ?? (plan.family.regular ? ['07:00', '08:00', '09:30', '10:30', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock))
-      plan.submit = Math.max(setupAt + 2 * 3600000, plan.appointment - Math.round(between(2.3, 9) * DAY))
+      plan.submit = Math.max(setupAt + 2 * 3600000, plan.appointment - Math.round(between(ONE ? 3.5 : 2.3, ONE ? 4.5 : 9) * DAY))
+      if (plan.pending) { plan.submit = realNow - Math.round(between(60, 300)) * MIN; plan.outcome = 'normal'; plan.mapPin = true; continue }
       const hour = new Date(plan.submit + 7 * 3600000).getUTCHours()
       if (hour < 7 || hour > 21) plan.submit = at(bangkokDay(plan.submit), '19:30') - (hour < 7 ? DAY : 0) + Math.round(between(0, 90)) * MIN
       if (plan.appointment - plan.submit < 49 * 3600000) plan.submit = plan.appointment - 49 * 3600000 - Math.round(between(0, 600)) * MIN
       const roll = rnd()
-      plan.outcome = SMALL ? 'normal' : roll < 0.04 ? 'cancel' : roll < 0.06 ? 'failed' : roll < 0.09 ? 'reject' : 'normal'
+      plan.outcome ??= SMALL || ONE ? 'normal' : roll < 0.04 ? 'cancel' : roll < 0.06 ? 'failed' : roll < 0.09 ? 'reject' : 'normal'
       plan.mapPin = rnd() < 0.85
     }
     log(`Planned ${plans.length} bookings for ${families.length} fictional families.`)
@@ -320,8 +338,9 @@ async function addShowcase() {
         if (!waiting.has(day)) {
           waiting.set(day, [])
           // The dispatcher plans each service day the afternoon before, in appointment order,
-          // once that day's own trips are back.
-          schedule(at(addDays(day, -1), '16:00'), 3, async () => {
+          // once that day's own trips are back. With one driver, the next days are planned with
+          // today's, before today's trips leave the driver busy (a stopped trip keeps its hold).
+          schedule(at(addDays(ONE && day > today ? today : day, -1), '16:00'), 3, async () => {
             planned.add(day)
             for (const item of waiting.get(day).sort((a, b) => a.plan.appointment - b.plan.appointment)) {
               try { await assign(item.index, item.plan) } catch (error) { log(`  skipped one assignment: ${error.message}`) }
@@ -451,7 +470,7 @@ async function addShowcase() {
     await pool.query(`UPDATE patient_transfer.auth_sessions SET revoked_at=$2 WHERE user_id = ANY($1::uuid[]) AND revoked_at IS NULL`, [showcaseUsers, iso(realNow)])
     log(`Done. Requests ${stats.submitted}, assigned ${stats.assigned}, completed ${stats.completed}, cancelled ${stats.cancelled}, failed pickups ${stats.failed}, rejected ${stats.rejected + stats.noCapacity} (${stats.noCapacity} for capacity), waiting for approval ${stats.pending}.`)
     log('Run "live" to let the fictional drivers carry out today\'s trips on the real clock.')
-    log(`Driver accounts: ${drivers.map(d => d.username).join(', ')} — set a password in the admin screen (บัญชีผู้ใช้) to sign in as one.`)
+    log(`Accounts: ${drivers.map(d => d.username).join(', ')} (driver), ${PREFIX}dispatcher (dispatcher) — set a password in the admin screen (บัญชีผู้ใช้) to sign in.`)
   } finally {
     await new Promise(resolve => server.close(resolve))
   }
