@@ -955,11 +955,18 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await command(requested,'CANCEL',expired,'driver',403)
       await command(requested,'CANCEL',{...expired,reason:'other'},'officer',400)
       await command(requested,'CANCEL',{...expired,expired:false},'officer',400)
+      // The driver sees the missed trip (minimal fields) until it is closed; other roles cannot read the list.
+      const missed=(await request('/driver/missed','driver')).trips
+      const mine=missed.find(row=>row.id===scheduled.id)
+      assert.ok(mine,'missed trip listed')
+      assert.deepEqual(Object.keys(mine).sort(),['appointmentAt','departureAt','hospitalName','id','pickupAt','reference','villageName','villageNumber'])
+      await request('/driver/missed','officer',undefined,403)
       for(const booking of [requested,approved,scheduled]) {
         const closed=await command(booking,'CANCEL',expired)
         assert.equal(closed.status,'CANCELLED');assert.equal(closed.expired,true)
       }
       assert.equal(await notices(scheduled.id),before,'no message to requester or driver')
+      assert.equal((await request('/driver/missed','driver')).trips.some(row=>row.id===scheduled.id),false)
       const {rows:[schedule]}=await pool.query('SELECT released_at FROM patient_transfer.schedules WHERE booking_id=$1 AND committed ORDER BY created_at DESC LIMIT 1',[scheduled.id])
       assert.ok(schedule.released_at,'reservation released')
       assert.equal((await request(`/bookings/${requested.id}`,'citizen')).expired,true)

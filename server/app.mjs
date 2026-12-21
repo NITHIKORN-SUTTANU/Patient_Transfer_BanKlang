@@ -24,7 +24,7 @@ import {publicServiceSettings} from './service-hours.mjs'
 import {monthlyRequest,monthlyReport,monthlyFile,auditMonthlyReport} from './monthly-report.mjs'
 import {dispatchReview,saveVerification} from './dispatch-review.mjs'
 import { checkCapacity } from './capacity-evidence.mjs'
-import { bookingList } from './booking-lists.mjs'
+import { bookingList, driverMissed } from './booking-lists.mjs'
 import { importSeedBookings, resetSeedBookings, adminAnalytics } from './seed-admin.mjs'
 
 async function jsonBody(request, maxBytes = 32768) {
@@ -268,6 +268,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/admin/availability') {send(200,await listWindows(client,user,now));return}
         if(request.method==='GET'&&path==='/api/admin/service-data') {send(200,await serviceData(client,user,contactPhone));return}
         if(request.method==='GET'&&path==='/api/profiles') {send(200,await listProfiles(client,user));return}
+        if(request.method==='GET'&&path==='/api/driver/missed') {send(200,await driverMissed(client,user));return}
         if(request.method==='GET'&&(path==='/api/driver/history'||path==='/api/driver/future')) {
           send(200,await bookingList(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor'),publicBooking,path.endsWith('/history')?'history':'future'));return
         }

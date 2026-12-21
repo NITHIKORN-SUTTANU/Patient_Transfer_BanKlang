@@ -236,3 +236,8 @@
   .driver-modal .booking-modal-inner > header { padding-bottom:4px; margin-bottom:0; }
   .driver-modal-job { padding-block:4px; }
 }
+
+/* FR-056: past-appointment trip waiting for the dispatcher to close it (read-only). */
+.driver-trip.is-missed .driver-trip-state { background:#fdf6e9; border-color:#ecd3a5; color:#7a4b0c; }
+.driver-trip.is-missed .driver-time { color:var(--muted, #5b6b66); }
+.driver-trip.is-missed dl > div { grid-template-columns:84px minmax(0,1fr); }

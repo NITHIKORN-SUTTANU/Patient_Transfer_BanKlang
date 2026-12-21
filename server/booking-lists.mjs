@@ -95,3 +95,19 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
     return { bookings, nextCursor }
   } catch (error) { await client.query('ROLLBACK'); throw error }
 }
+
+// FR-056: the driver's own assigned trips whose appointment day passed before Start Trip, until a
+// dispatcher closes them as เลยวันนัด. Read-only reminder: reference, planned times, village and hospital only.
+export async function driverMissed(client, user) {
+  check(user.role === 'driver', 403, 'Driver authority required')
+  const { rows } = await client.query(`SELECT b.id,b.reference,b.appointment_at AS "appointmentAt",s.departure_at AS "departureAt",s.pickup_at AS "pickupAt",
+      v.village_number AS "villageNumber",v.name AS "villageName",coalesce(leg.hospital_name,h.name) AS "hospitalName"
+    FROM patient_transfer.bookings b
+    JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
+    JOIN patient_transfer.service_villages v ON v.id=b.village_id JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
+    LEFT JOIN LATERAL(SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) leg ON true
+    WHERE s.driver_id=$1 AND b.status='ASSIGNED' AND b.started_at IS NULL
+      AND (b.appointment_at AT TIME ZONE 'Asia/Bangkok')::date<$2::date
+    ORDER BY b.appointment_at,b.id LIMIT 50`, [user.driver_id, user.service_day])
+  return { trips: rows }
+}

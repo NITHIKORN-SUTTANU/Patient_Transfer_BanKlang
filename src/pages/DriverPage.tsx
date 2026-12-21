@@ -80,6 +80,7 @@ export function DriverPage() {
   const today = bangkokDate(now)
   const todays = open.filter(b => bangkokDate(Date.parse(b.schedule!.departureAt)) === today || !!b.startedAt)
   const future = remote.data?.future ?? []
+  const missed = remote.data?.missed ?? []
   const history = remote.data?.history ?? []
   const historyTrip = screen === 'history' && params.has('trip') ? history.find(trip => trip.id === params.get('trip')) : undefined
   const activeJob = open.find(b => !!b.startedAt)
@@ -149,7 +150,9 @@ export function DriverPage() {
         <Toast className="app-toast-above-nav" message={notice} onClose={() => setNotice('')} />
         {!driver ? <section className="driver-card driver-empty"><h2>บัญชีนี้ยังไม่พร้อมใช้งาน</h2><p>กรุณาติดต่อเจ้าหน้าที่จัดรถเพื่อตรวจสอบบัญชี</p></section> : <>
           {(screen === 'history' ? remote.more.history : remote.more.jobs) && <div className="driver-notice"><p>แสดงเฉพาะรายการที่โหลดแล้ว</p><BookingButton secondary disabled={remote.loading || busy} onClick={() => remote.loadMore(screen === 'history' ? 'history' : 'jobs')}>{screen === 'history' ? 'โหลดประวัติเพิ่มเติม' : 'โหลดงานเพิ่มเติม'}</BookingButton></div>}
-          {screen === 'dashboard' && <><div className="driver-grid"><section><div className="driver-section-heading"><h2>งานที่ต้องทำ</h2>{todays.some(b => !!b.startedAt) && <span className="driver-badge active">● กำลังดำเนินการ</span>}</div>{todays.length ? tripCard(todays.find(b => !!b.startedAt) || todays[0], true) : <div className="driver-card driver-empty"><ServiceSymbol kind="check" /><h3>ไม่มีงานรับส่งวันนี้</h3><p>งานใหม่จะแสดงที่นี่เมื่อเจ้าหน้าที่มอบหมาย</p></div>}</section>{todays.length > 1 && <section><h2>งานถัดไป</h2>{todays.filter(b => b.id !== (todays.find(b => !!b.startedAt) || todays[0]).id).map(b => tripCard(b))}</section>}</div><section><h2>งานวันอื่น</h2>{future.length ? <div className="driver-grid">{future.map(job => tripCard(job, false, true))}</div> : <p>ไม่มีงานที่ได้รับมอบหมายในวันถัดไป</p>}
+          {screen === 'dashboard' && <><div className="driver-grid"><section><div className="driver-section-heading"><h2>งานที่ต้องทำ</h2>{todays.some(b => !!b.startedAt) && <span className="driver-badge active">● กำลังดำเนินการ</span>}</div>{todays.length ? tripCard(todays.find(b => !!b.startedAt) || todays[0], true) : <div className="driver-card driver-empty"><ServiceSymbol kind="check" /><h3>ไม่มีงานรับส่งวันนี้</h3><p>งานใหม่จะแสดงที่นี่เมื่อเจ้าหน้าที่มอบหมาย</p></div>}</section>{todays.length > 1 && <section><h2>งานถัดไป</h2>{todays.filter(b => b.id !== (todays.find(b => !!b.startedAt) || todays[0]).id).map(b => tripCard(b))}</section>}</div>{missed.length > 0 && <section className="driver-missed"><h2>งานที่เลยวันนัด</h2><p className="driver-helper">ยังไม่ได้เริ่มงานและเลยวันนัดแล้ว เจ้าหน้าที่จัดรถจะปิดงานนี้ ไม่ต้องดำเนินการ</p><div className="driver-grid">{missed.map(trip => <DriverTripCard key={trip.id} state="เลยวันนัด — รอเจ้าหน้าที่ปิดงาน" reference={trip.reference} pickupAt={trip.pickupAt} date={dispatchDate(trip.pickupAt)} className="is-missed">
+            <dl><div><dt>หมู่บ้าน</dt><dd>หมู่ {trip.villageNumber} {trip.villageName}</dd></div><div><dt>โรงพยาบาล</dt><dd>{trip.hospitalName}</dd></div></dl>
+          </DriverTripCard>)}</div></section>}<section><h2>งานวันอื่น</h2>{future.length ? <div className="driver-grid">{future.map(job => tripCard(job, false, true))}</div> : <p>ไม่มีงานที่ได้รับมอบหมายในวันถัดไป</p>}
           {remote.more.future && <BookingButton secondary disabled={remote.loading || busy} onClick={() => remote.loadMore('future')}>โหลดงานวันอื่นเพิ่มเติม</BookingButton>}
           </section></>}
           {screen === 'history' && (historyTrip

@@ -19,6 +19,7 @@ async function setup(page: Page, row: ReturnType<typeof fixture>, write: (route:
     handoverAt: row.status === 'COMPLETED' ? '2026-11-11T09:41:00+07:00' : null, endedAt: row.status === 'COMPLETED' ? null : '2026-11-11T09:10:00+07:00',
     endReason: row.status === 'ABORTED' ? 'pickup_failed' : null }] : [] } }))
   await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: [] } }))
+  await page.route('**/api/driver/missed', route => route.fulfill({ json: { trips: [] } }))
   await page.route('**/api/bookings**', route => {
     expect(route.request().headers().authorization).toBe('Bearer synthetic-token')
     return route.request().method() === 'GET' ? route.fulfill({ json: { bookings: ['COMPLETED', 'CANCELLED', 'ABORTED'].includes(row.status) ? [] : [row, ...extraJobs] } }) : write(route)
@@ -242,4 +243,25 @@ test('driver jobs refresh automatically and show the last update time; refresh p
   const before = reads
   await page.clock.runFor(60_000)
   expect(reads).toBe(before)
+})
+
+test('FR-056 a past assigned trip the driver never started shows read-only until the dispatcher closes it', async ({ page }) => {
+  const row = fixture()
+  const writes: string[] = []
+  await setup(page, row, async route => { writes.push(route.request().url()); await route.abort() })
+  await page.route('**/api/driver/missed', route => route.fulfill({ json: { trips: [{ id: 'missed-id', reference: 'BK-MISSED', appointmentAt: '2026-11-10T10:00:00+07:00',
+    departureAt: '2026-11-10T08:30:00+07:00', pickupAt: '2026-11-10T09:00:00+07:00', villageNumber: 4, villageName: 'บ้านเลยนัด', hospitalName: 'โรงพยาบาลปลายทาง' }] } }))
+  await page.getByRole('link', { name: 'งานวันนี้', exact: true }).click()
+  await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
+  const section = page.locator('.driver-missed')
+  await expect(section.getByRole('heading', { name: 'งานที่เลยวันนัด', exact: true })).toBeVisible()
+  await expect(section).toContainText('เจ้าหน้าที่จัดรถจะปิดงานนี้')
+  const card = section.locator('article.driver-trip')
+  await expect(card).toContainText('เลยวันนัด — รอเจ้าหน้าที่ปิดงาน')
+  await expect(card).toContainText('BK-MISSED')
+  await expect(card).toContainText('หมู่ 4 บ้านเลยนัด')
+  await expect(card.getByText('09:00 น.', { exact: true })).toBeVisible()
+  await expect(card.getByRole('button')).toHaveCount(0)
+  await card.screenshot({ path: 'test-results/driver-missed-card.png' })
+  expect(writes).toEqual([])
 })

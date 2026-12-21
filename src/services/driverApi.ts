@@ -41,9 +41,11 @@ export function driverError(error: unknown) {
   const known = error instanceof ApiError && error.reason ? driverReasonText.get(error.reason) : undefined
   return known ?? dispatcherError(error)
 }
+/** FR-056: own assigned trip whose appointment day passed before Start Trip, until the dispatcher closes it. */
+export interface DriverMissedTrip { id: string; reference: string; appointmentAt: string; departureAt: string; pickupAt: string; villageNumber: number; villageName: string; hospitalName: string }
 export function useDriverData(showFuture: boolean) {
   const session = useStaffSession()
-  const [data, setData] = useState<{ jobs: Booking[]; history: DriverHistory[]; future: Booking[] } | null>(null)
+  const [data, setData] = useState<{ jobs: Booking[]; history: DriverHistory[]; future: Booking[]; missed: DriverMissedTrip[] } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
@@ -59,7 +61,9 @@ export function useDriverData(showFuture: boolean) {
       bookingPages<DriverHistory>(staffRequest, '/driver/history', historyPages),
       staffRequest<Pick<Catalog, 'hospitals' | 'villages'>>('/catalog'),
       showFuture ? bookingPages<ApiBooking>(staffRequest, '/driver/future', futurePages) : { bookings: [], hasMore: false },
-    ]).then(([jobs, history, catalog, future]) => {
+      // A reminder only: if it cannot load, today's work still shows.
+      showFuture ? staffRequest<{ trips: DriverMissedTrip[] }>('/driver/missed').catch(() => ({ trips: [] })) : { trips: [] },
+    ]).then(([jobs, history, catalog, future, missed]) => {
       if (!active) return
       setError('')
       setUpdatedAt(Date.now())
@@ -71,7 +75,8 @@ export function useDriverData(showFuture: boolean) {
         // Whitelist history fields: never retain patient/contact/location data in history state.
         history: history.bookings.map(row => Object.fromEntries(historyFields.filter(key => key in row).map(key => [key, row[key]])) as unknown as DriverHistory),
         // Later-day trips: same card and details as today's work, but they cannot be started yet.
-        future: future.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && row.status === 'ASSIGNED' && !row.startedAt).map(toView) })
+        future: future.bookings.filter(row => row.driverId === session.user?.driverId && row.schedule && row.status === 'ASSIGNED' && !row.startedAt).map(toView),
+        missed: missed.trips ?? [] })
     }).catch(error => {
       if (!active) return
       // A failed background refresh keeps the last good jobs on screen; only access errors clear them.
