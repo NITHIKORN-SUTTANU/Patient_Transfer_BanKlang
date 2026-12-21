@@ -14,7 +14,12 @@ export function DriverTripDetails({ booking, onMap }: { booking: Booking; onMap:
   const contactName = details?.bookingFor === 'other' && details.contactName ? details.contactName : ''
   return <div className="driver-sheet">
     <section className="driver-sheet-summary" aria-labelledby="driver-sheet-patient">
-      <p className="driver-sheet-when"><span><ServiceSymbol kind="calendar" />{dispatchDate(schedule.pickupAt)}</span>{booking.vehicleName && <span><ServiceSymbol kind="vehicle" />{booking.vehicleName}</span>}</p>
+      {/* The three things a driver checks at a glance: day, pickup time and vehicle. */}
+      <dl className="driver-key-facts">
+        <div className="is-date"><dt><ServiceSymbol kind="calendar" />วันที่</dt><dd>{dispatchDate(schedule.pickupAt)}</dd></div>
+        <div className="is-time"><dt><ServiceSymbol kind="clock" />เวลารับผู้ป่วย</dt><dd>{dispatchTime(schedule.pickupAt)} น.</dd></div>
+        {booking.vehicleName && <div className="is-vehicle"><dt><ServiceSymbol kind="vehicle" />รถ</dt><dd>{booking.vehicleName}</dd></div>}
+      </dl>
       <p className="driver-sheet-label">ผู้รับบริการ</p>
       <h2 id="driver-sheet-patient">{booking.patientName}</h2>
       <ul className="driver-needs" aria-label="สิ่งที่ต้องเตรียม">
