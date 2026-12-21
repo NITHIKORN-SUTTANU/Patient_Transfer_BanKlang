@@ -219,7 +219,9 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
           // the trip may leave before and return after them (a day off leaves no window that day).
           const appointment = time(input.request.appointmentAt)
           if (kind === 'drivers' && !windows.some(window => window.start <= appointment && window.end >= appointment)) add('SHIFT', schedule.tripId, 'Appointment must fall within the driver’s working hours', id)
-          if (holds.some((hold, index) => resource.holds[index].tripId !== schedule.tripId && overlap(start, end, hold.start, hold.end))) add('HOLD', schedule.tripId, 'Resource has an operational hold', id)
+          // FR-019 (owner decision 19 December 2026): a readiness hold does not stop the dispatcher assigning
+          // new work; overlapping trips, hours, capability and origin are still checked. The hold still
+          // stops the driver starting a trip until readiness is confirmed (START_TRIP).
           if (record.legacy && schedule.origin.kind !== 'handoff') continue
           const previous = timeline[index - 1]?.schedule
           const updates = (resource.positionUpdates ?? []).map(update => ({ ...update, timestamp: time(update.at) }))

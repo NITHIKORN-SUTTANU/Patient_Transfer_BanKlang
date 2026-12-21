@@ -164,7 +164,7 @@ test('both resources must have the selected preceding hospital trip', () => {
   assert.equal(confirmReservation(ctx, chained(), now).ok, true)
 })
 
-test('capabilities, shifts, inactive resources and readiness holds are enforced', () => {
+test('capabilities, shifts and inactive resources are enforced; readiness holds do not block assignment', () => {
   const ctx = context()
   const request = input(); request.request.mobility = 'stretcher'
   assert.ok(codes(confirmReservation(ctx, request, now)).includes('CAPABILITY'))
@@ -178,8 +178,9 @@ test('capabilities, shifts, inactive resources and readiness holds are enforced'
   ctx.drivers[0].windows = [{ from: stamp('09:30'), until: stamp('16:00') }]
   assert.ok(codes(confirmReservation(ctx, input(), now)).includes('SHIFT'))
   ctx.drivers[0] = resource('driver')
+  // FR-019 (owner decision 19 December 2026): an unconfirmed readiness hold does not block assignment.
   ctx.vehicles[0].holds = [{ from: stamp('06:00'), reason: 'Readiness unconfirmed' }]
-  assert.ok(codes(confirmReservation(ctx, input(), now)).includes('HOLD'))
+  assert.ok(confirmReservation(ctx, input(), now).ok)
   ctx.vehicles[0] = { ...resource('vehicle'), active: false }
   assert.ok(codes(confirmReservation(ctx, input(), now)).includes('RESOURCE'))
 })

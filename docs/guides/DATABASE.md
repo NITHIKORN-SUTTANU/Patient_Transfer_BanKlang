@@ -6,6 +6,8 @@ Migration `013_dispatch_review` preserves existing verification IDs, outcomes (i
 
 Migration `029_hidden_records` adds `deleted_at` to vehicles, drivers and users (a hidden record must be inactive) and limits plate, driver-account and username uniqueness to records that are not hidden, so a record with only finished work can be hidden (FR-044) and its plate, account link or username used again. Additive: code from before it keeps working, so apply it before deploying code that reads `deleted_at`.
 
+Migration `031_assign_during_readiness_hold` removes the readiness-hold refusal from `guard_schedule_commit`: the dispatcher may assign a vehicle and driver whose readiness is still unconfirmed (FR-019, 19 December 2026). Overlap, closures, capability and driver hours are still refused, and the API still stops the driver starting a trip while a hold is open. Apply it (`npm run db:migrate`) before deploying the matching code.
+
 Migration `030_driver_hours_bound_appointment` changes the three driver-window guards (`guard_schedule_commit`, `protect_assignment_windows`, `guard_active_schedule_windows`) so an active driver window must contain the appointment time instead of the whole trip (FR-055). Its down migration restores the whole-trip rule.
 
 Since 17 December 2026 `drivers.daily_starts`/`daily_ends` always hold a copy of the service hours (`service_settings.opens_at`/`closes_at`); the server (`syncDriverHours`) copies them when the service hours change, when a driver is added and hourly. There is no API to set them per driver.

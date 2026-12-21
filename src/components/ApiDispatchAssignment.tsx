@@ -103,8 +103,8 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     <fieldset aria-labelledby={resourceHeadingId} disabled={checking}>
       <h2 id={resourceHeadingId}>เลือกรถและคนขับ</h2>
       <div className="dispatch-resource-row">
-        <ResourcePicker label="รถรับส่ง" placeholder="เลือกรถ" value={vehicleId} options={catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active && (!v.held || (modifying && v.id === booking.vehicleId)) }))} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
-        <ResourcePicker label="คนขับ" placeholder="เลือกคนขับ" value={driverId} options={catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active && (!d.held || (modifying && d.id === booking.driverId)) }))} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />
+        <ResourcePicker label="รถรับส่ง" placeholder="เลือกรถ" value={vehicleId} options={catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active }))} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
+        <ResourcePicker label="คนขับ" placeholder="เลือกคนขับ" value={driverId} options={catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active }))} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />
       </div>
       <div className="dispatch-assignment-fields">
         {needsHandoff ? <label className="booking-field">ต้นทาง<select value={originId} onChange={event => { setOriginId(event.target.value); setConfirmedAt('') }}><option value="">เลือกต้นทาง</option>{catalog.locations.map(location => <option value={location.id} key={location.id}>{location.name}</option>)}</select></label> : <label className="booking-field">ต้นทาง<select value={previousBookingId} onChange={event => { setPreviousBookingId(event.target.value); setError('') }}>
