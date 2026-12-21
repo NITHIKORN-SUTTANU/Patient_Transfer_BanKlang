@@ -253,3 +253,6 @@
 .driver-incident-modal .booking-field { display:grid; gap:8px; margin:0; }
 .driver-incident-modal textarea { font-weight:400; }
 .driver-incident-modal .driver-button + .driver-button { margin-top:-4px; }
+/* Incident/hold message sits on its own line directly above the incident buttons. */
+.driver-exceptions { flex-wrap:wrap; gap:10px; }
+.driver-exceptions > .driver-error { flex-basis:100%; margin:0; }
