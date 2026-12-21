@@ -697,3 +697,16 @@ test('บันทึกกิจกรรม shows trip activities with booking
   await expect(table).toContainText('อนุมัติคำขอ BK-APP')
   await expect(page.getByRole('button', { name: 'โหลดกิจกรรมก่อนหน้าเพิ่ม' })).toHaveCount(0)
 })
+
+// Moved from accessibility.spec.ts (which predates staff sign-in): the add-account dialog at 320 px.
+test('add-account dialog passes automated checks at 320 px and Escape returns focus to its button', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await setup(page)
+  await enterAdmin(page, '/admin/accounts')
+  const add = page.getByRole('button', { name: '+ เพิ่มบัญชี', exact: true })
+  await add.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map(v => v.id)).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(add).toBeFocused()
+})

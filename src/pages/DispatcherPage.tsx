@@ -861,7 +861,7 @@ export function DispatcherPage() {
                           ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || undoing} onClick={() => {
                             if (pickupNeedsVerification) openDetails(b)
                             else void decide('approved', b, true)
-                          }}>อนุมัติทันที</DispatchButton>
+                          }}>{pickupNeedsVerification ? 'ยืนยันจุดรับ →' : 'อนุมัติทันที'}</DispatchButton>
                           : <DispatchButton className={primaryClass} onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
                       </div>
                       {reviewing && quickApprovalError?.bookingId === b.id && <p className="dispatch-dashboard-blocker" role="alert">{quickApprovalError.message}</p>}

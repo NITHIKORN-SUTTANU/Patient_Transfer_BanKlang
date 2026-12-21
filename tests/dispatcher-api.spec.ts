@@ -155,9 +155,10 @@ test('dashboard keeps the review and assignment queues independently scannable w
   }
   const firstReview = review.locator('tbody tr').first()
   const firstAssignment = assignment.locator('tbody tr').first()
-  await expect(firstReview.getByRole('button')).toHaveText(['ตรวจสอบ →', 'อนุมัติทันที'])
+  // Without pickup coordinates the quick button says what it does: confirm the pickup first.
+  await expect(firstReview.getByRole('button')).toHaveText(['ตรวจสอบ →', 'ยืนยันจุดรับ →'])
   await expect(firstAssignment.getByRole('button')).toHaveText(['ตรวจสอบ →', 'จัดรถ →'])
-  const approve = firstReview.getByRole('button', { name: 'อนุมัติทันที', exact: true })
+  const approve = firstReview.getByRole('button', { name: 'ยืนยันจุดรับ →', exact: true })
   await approve.click()
   await expect(page.getByRole('dialog').getByLabel('ละติจูด')).toBeFocused()
   await page.keyboard.press('Escape')
@@ -478,7 +479,7 @@ test('approval pop-up collects missing pickup coordinates before submitting once
     return route.fulfill({ json: approved })
   })
   await enterDispatcher(page)
-  await page.getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  await page.getByRole('button', { name: 'ยืนยันจุดรับ →', exact: true }).click()
   const popup = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
   const approve = popup.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })
   const latitude = popup.getByRole('spinbutton', { name: 'ละติจูด' })
@@ -879,4 +880,29 @@ test('FR-056 a booking past its appointment day is closed as เลยวัน�
   await expect(card).toHaveCount(0)
   await page.getByRole('link', { name: 'ติดตามงานรับส่ง', exact: true }).first().click()
   await expect(page.locator('.dispatch-tracking-table')).toContainText('เลยวันนัด')
+})
+
+// Moved from accessibility.spec.ts (which predates staff sign-in): dispatcher dialogs at 320 px with keyboard focus.
+test('dispatcher vehicle picker and rejection dialog pass automated checks at 320 px and keep focus usable', async ({ page }) => {
+  const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+  const axeClean = async () => expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }))).toEqual([])
+  const request = requestRow()
+  const approved = { ...requestRow(), id: 'approved-id', reference: 'BK-approved', status: 'APPROVED' }
+  await page.setViewportSize({ width: 320, height: 640 })
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ', location_id: 'hospital-location' }],
+    vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false, capabilities: ['standard', 'wheelchair'] }], drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false }],
+    locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot' } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [request, approved] } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page, '/dispatcher/assignment?booking=approved-id')
+  await page.getByRole('button', { name: /^รถรับส่ง:/ }).click()
+  await axeClean()
+  await page.keyboard.press('Escape')
+  await enterDispatcher(page)
+  await page.locator('#dispatch-queue').getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  await page.getByRole('button', { name: 'ปฏิเสธคำขอ', exact: true }).click()
+  // A reason is required, so the dialog opens ready to type it.
+  await expect(page.getByRole('textbox', { name: 'เหตุผลการปฏิเสธ' })).toBeFocused()
+  await axeClean()
 })

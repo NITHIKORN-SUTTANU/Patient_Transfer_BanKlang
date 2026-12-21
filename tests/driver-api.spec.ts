@@ -288,3 +288,17 @@ test('FR-056 a past assigned trip the driver never started shows read-only until
   await card.screenshot({ path: 'test-results/driver-missed-card.png' })
   expect(writes).toEqual([])
 })
+
+// Moved from accessibility.spec.ts (which predates staff sign-in): the driver's confirm dialog at 320 px.
+test('driver confirm dialog passes automated checks at 320 px and Escape returns focus to the visible action', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-11T08:00:00+07:00'))
+  await page.setViewportSize({ width: 320, height: 640 })
+  await setup(page, fixture(), async route => { await route.abort() })
+  const action = page.getByRole('button', { name: 'เริ่มงาน', exact: true })
+  await action.click()
+  await expect(page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations.map(v => v.id)).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(action).toBeFocused()
+  await expect(action).toBeInViewport()
+})

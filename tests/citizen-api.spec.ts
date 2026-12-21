@@ -362,3 +362,55 @@ test('a rejected booking offers จองใหม่, which starts a new reques
   await page.getByRole('button', { name: 'จองใหม่ →', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ })).toBeVisible()
 })
+
+// Moved from accessibility.spec.ts (which predates LINE sign-in): forms, messages and pickers under the real citizen flow.
+const axeTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+async function axeClean(page: Page) {
+  await page.evaluate(() => document.fonts.ready)
+  const result = await new AxeBuilder({ page }).withTags(axeTags).analyze()
+  expect(result.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }))).toEqual([])
+}
+async function noSidewaysScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+}
+
+test('citizen forms, validation messages and picker dialogs pass automated checks at 320 px', async ({ page }) => {
+  test.setTimeout(90000)
+  await setup(page)
+  await page.setViewportSize({ width: 320, height: 900 })
+  await consent(page)
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(page.getByText('กรุณากรอกชื่อผู้ป่วย')).toBeVisible()
+  await axeClean(page)
+  await page.getByRole('button', { name: /วันนัดหมาย \*/ }).click()
+  await axeClean(page)
+  await page.getByRole('button', { name: /15 มกราคม/ }).click()
+  await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
+  await page.getByRole('button', { name: /เวลานัดหมาย \*/ }).click()
+  await axeClean(page)
+  await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  await page.getByRole('button', { name: 'ใช้ข้อมูลบันทึกไว้', exact: true }).click()
+  await page.getByLabel('โรงพยาบาล *', { exact: true }).selectOption('hospital')
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'การช่วยเหลือและจุดรับ', exact: true })).toBeVisible()
+  await axeClean(page)
+  await noSidewaysScroll(page)
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'ตรวจสอบข้อมูล', exact: true })).toBeVisible()
+  await axeClean(page)
+  await noSidewaysScroll(page)
+})
+
+test('date picker confirm stays reachable in a 320 × 320 viewport and Escape returns focus', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 320, height: 320 })
+  await consent(page)
+  const date = page.getByRole('button', { name: /วันนัดหมาย \*/ })
+  await date.click()
+  const confirm = page.getByRole('button', { name: 'ยืนยันวันที่', exact: true })
+  await confirm.focus()
+  await expect(confirm).toBeInViewport()
+  await noSidewaysScroll(page)
+  await page.keyboard.press('Escape')
+  await expect(date).toBeFocused()
+})
