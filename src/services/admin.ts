@@ -13,7 +13,7 @@ export function initializeAdmin() {
   ], drivers: state.drivers.map((d, i) => ({ ...d, accountId: d.accountId || `USR-DRV-${i + 1}` })), settings: state.settings || defaultSettings, auditEvents: state.auditEvents || [] }))
 }
 type Entity = AdminAccount | Vehicle | Driver | AdminSettings
-export type AdminCategory = AuditEvent['category']
+export type AdminCategory = Exclude<AuditEvent['category'], 'trips'>
 const required = (value: string, label: string) => { if (!value.trim()) throw new Error(`กรุณากรอก${label}`); if (value.length > 200) throw new Error(`${label}ยาวเกิน 200 ตัวอักษร`) }
 export function saveAdmin(category: AdminCategory, next: Entity, previous?: Entity, reason = '') {
   demoStore.update(state => {

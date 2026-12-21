@@ -356,3 +356,10 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-day-off-calendar button.is-off { background: #fdecec; color: #b23b3b; text-decoration: line-through; }
 .admin-day-off-modal .admin-field { margin-top: 12px; }
 @media (pointer: coarse) { .admin-day-off .admin-day-off-add, .admin-day-off .admin-day-off-remove, .admin-day-off .admin-day-off-confirm button { min-height: 44px; } }
+/* Trip activity details in บันทึกกิจกรรม (minimized: no patient details or typed text). */
+.admin-audit-facts { margin: 0; display: grid; border: 1px solid var(--color-hairline); border-radius: 12px; overflow: hidden; }
+.admin-audit-facts > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 10px 14px; }
+.admin-audit-facts > div + div { border-top: 1px solid var(--color-hairline); }
+.admin-audit-facts dt { color: var(--muted, #5b6b66); }
+.admin-audit-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.admin-audit-note { margin: 0; color: var(--muted, #5b6b66); font-size: 15px; }

@@ -10,7 +10,7 @@ import { lineIdentityVerifier, linePushSender } from './line.mjs'
 import { deliverNotifications } from './notifications.mjs'
 import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
-import { adminAccounts, adminSummary, adminTrips, deleteAccount, saveAccount } from './admin.mjs'
+import { adminAccounts, adminAudit, adminSummary, adminTrips, deleteAccount, saveAccount } from './admin.mjs'
 import { deleteResource, listWindows, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
@@ -272,17 +272,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&(path==='/api/driver/history'||path==='/api/driver/future')) {
           send(200,await bookingList(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor'),publicBooking,path.endsWith('/history')?'history':'future'));return
         }
-        if(request.method==='GET'&&path==='/api/admin/audit') {
-          check(user.role==='admin',403,'Administrator authority required')
-          const {rows}=await client.query(`SELECT a.id,a.action,a.entity_type AS "entityType",a.recorded_at AS "recordedAt",
-            CASE WHEN u.role='citizen' THEN 'citizen' ELSE u.display_name END AS actor,
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') AND a.after_data IS NOT NULL THEN a.entity_id END AS "entityId",
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') AND a.after_data IS NOT NULL THEN a.reason END AS reason,
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') THEN a.before_data END AS before,
-            CASE WHEN a.entity_type IN ('staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone') THEN a.after_data END AS after
-            FROM patient_transfer.audit_logs a LEFT JOIN patient_transfer.users u ON u.id=a.actor_id ORDER BY a.recorded_at DESC LIMIT 100`)
-          send(200,{events:rows});return
-        }
+        if(request.method==='GET'&&path==='/api/admin/audit') {send(200,await adminAudit(client,user,new URL(request.url,'http://localhost').searchParams));return}
         if(request.method==='GET'&&path==='/api/bookings') {
           send(200,await bookingList(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor'),publicBooking));return
         }

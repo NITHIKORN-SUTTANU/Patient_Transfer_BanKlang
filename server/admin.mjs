@@ -144,3 +144,41 @@ export async function adminSummary(client,user) {
   const {rows}=await client.query(`SELECT status,count(*)::int AS count FROM patient_transfer.bookings GROUP BY status ORDER BY status`)
   return {statuses:rows}
 }
+
+// Minimized audit (SRS 3.1): administrative changes keep their reason and before/after. Trip activities show
+// what happened, to which booking, who (and their role) and when, the status change and a fixed end category;
+// never the patient's details or the free text typed by dispatchers, drivers or citizens.
+const ADMIN_ENTITIES=['staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone']
+const tripEndReason=row=>row.toStatus==='CANCELLED'?(row.expired?'expired':row.action==='FAILED_PICKUP'?'pickup_failed':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
+  :row.toStatus==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
+  :row.toStatus==='ABORTED'?'incident':null
+export async function adminAudit(client,user,query) {
+  check(user.role==='admin',403,'Administrator authority required')
+  const cursor=query.get('cursor')
+  let after=null
+  if(cursor) {
+    const [at,id]=Buffer.from(cursor,'base64url').toString().split('|')
+    check(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at??'')&&/^[0-9a-f-]{36}$/.test(id??''),400,'Invalid cursor')
+    after={at,id}
+  }
+  const limit=100
+  const {rows}=await client.query(`SELECT a.id,a.action,a.entity_type AS "entityType",a.recorded_at AS "recordedAt",
+      CASE WHEN u.role='citizen' THEN 'citizen' ELSE u.display_name END AS actor,u.role AS "actorRole",
+      CASE WHEN a.entity_type=ANY($1) AND a.after_data IS NOT NULL THEN a.entity_id END AS "entityId",
+      CASE WHEN a.entity_type=ANY($1) AND a.after_data IS NOT NULL THEN a.reason END AS reason,
+      CASE WHEN a.entity_type=ANY($1) THEN a.before_data END AS before,
+      CASE WHEN a.entity_type=ANY($1) THEN a.after_data END AS after,
+      b.reference,te.from_status AS "fromStatus",te.to_status AS "toStatus",te.rejection_kind AS "rejectionKind",coalesce(te.expired,false) AS expired,
+      to_char(a.recorded_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
+    FROM patient_transfer.audit_logs a LEFT JOIN patient_transfer.users u ON u.id=a.actor_id
+    LEFT JOIN patient_transfer.bookings b ON a.entity_type='booking' AND b.id=a.entity_id
+    LEFT JOIN LATERAL(SELECT e.from_status,e.to_status,e.command_data->>'rejectionKind' AS rejection_kind,e.command_data->>'expired'='true' AS expired
+      FROM patient_transfer.trip_events e WHERE a.entity_type='booking' AND e.booking_id=a.entity_id AND e.command=a.action
+        AND e.recorded_at=a.recorded_at AND e.actor_id IS NOT DISTINCT FROM a.actor_id LIMIT 1) te ON true
+    WHERE ($2::timestamptz IS NULL OR (a.recorded_at,a.id)<($2::timestamptz,$3::uuid))
+    ORDER BY a.recorded_at DESC,a.id DESC LIMIT ${limit+1}`,[ADMIN_ENTITIES,after?.at??null,after?.id??null])
+  const page=rows.slice(0,limit),last=page.at(-1)
+  return {events:page.map(({rejectionKind,expired,...rest})=>{const row={...rest};delete row.cursor_at;return {...row,
+      ...(row.entityType==='booking'?{endReason:tripEndReason({...row,rejectionKind,expired})}:{reference:undefined,fromStatus:undefined,toStatus:undefined})}}),
+    nextCursor:rows.length>limit?Buffer.from(`${last.cursor_at}|${last.id}`).toString('base64url'):null}
+}

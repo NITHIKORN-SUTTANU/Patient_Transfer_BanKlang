@@ -15,7 +15,21 @@ export interface AdminCatalog {
   villages: { id: string; number: number; name: string }[];
   settings: { center: string; latitude: number; longitude: number; opensAt: string; closesAt: string } | null;
 }
-interface AdminAudit { id: string; action: string; entityType: string; entityId?: string; recordedAt: string; actor: string | null; reason?: string; before?: unknown; after?: unknown }
+interface AdminAudit { id: string; action: string; entityType: string; entityId?: string; recordedAt: string; actor: string | null; actorRole?: string | null; reason?: string; before?: unknown; after?: unknown
+  reference?: string | null; fromStatus?: string | null; toStatus?: string | null; endReason?: string | null }
+// Trip activities in the minimized audit (SRS 3.1): Thai name of what happened; no patient details or typed text.
+const tripActions: Record<string, string> = {
+  APPROVE: 'อนุมัติคำขอ', UNDO_APPROVE: 'เลิกทำการอนุมัติ', REJECT: 'ปฏิเสธคำขอ', CONFIRM_SCHEDULE: 'ยืนยันตาราง', ASSIGN: 'มอบหมายรถและคนขับ',
+  MODIFY_ASSIGNMENT: 'เปลี่ยนรถ คนขับ หรือตาราง', START_TRIP: 'เริ่มงาน', UNDO_START: 'ย้อนการเริ่มงาน', DEPART_ORIGIN: 'ออกจากต้นทาง',
+  CONFIRM_PICKUP: 'รับผู้ป่วยขึ้นรถ', DEPART_FOR_HOSPITAL: 'ออกเดินทางไปโรงพยาบาล', CONFIRM_HANDOVER: 'ส่งถึงโรงพยาบาล', CANCEL: 'ยกเลิก',
+  FAILED_PICKUP: 'รับผู้ป่วยไม่ได้', REPORT_INCIDENT: 'รายงานเหตุขัดข้อง', RESOLVE_INCIDENT: 'แก้ไขเหตุขัดข้อง', ABORT: 'ยุติการเดินทาง',
+  CONFIRM_READY: 'ยืนยันความพร้อม', CORRECT_MILESTONE: 'แก้สถานะที่บันทึกผิด', REVISE_DESTINATION: 'เปลี่ยนโรงพยาบาลหลังรับผู้ป่วย', ACCEPT_CONFIGURATION: 'ยอมรับตารางที่คำนวณใหม่',
+}
+export const tripEndReasonText: Record<string, string> = {
+  requester_cancelled: 'ผู้จองยกเลิก', staff_cancelled: 'เจ้าหน้าที่ยกเลิก', expired: 'เลยวันนัด', no_capacity: 'ไม่มีรถหรือคนขับว่าง',
+  not_eligible: 'ไม่ผ่านการตรวจสอบคำขอ', pickup_failed: 'รับผู้ป่วยไม่สำเร็จ', incident: 'เกิดเหตุระหว่างเดินทาง',
+}
+export const actorRoleText: Record<string, string> = { citizen: 'ผู้ใช้บริการ', dispatcher: 'เจ้าหน้าที่จัดรถ', driver: 'คนขับ', admin: 'ผู้ดูแลระบบ' }
 export interface AdminSummary { statuses: { status: string; count: number }[] }
 export interface AdminLiveAnalytics {
   total_bookings: number
@@ -45,6 +59,13 @@ export function adminError(error: unknown) {
   }
   return 'เชื่อมต่อระบบไม่ได้ กรุณาโหลดข้อมูลล่าสุดเพื่อตรวจสอบผลก่อนทำรายการซ้ำ'
 }
+function tripEvent(event: AdminAudit): AuditEvent {
+  const action = event.action === 'CANCEL' && event.endReason === 'expired' ? 'ปิดงานเลยวันนัด' : tripActions[event.action] ?? event.action
+  return { id: event.id, category: 'trips', action, at: event.recordedAt, recordId: event.reference ?? 'งานรับส่ง',
+    actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ', actorRole: event.actorRole ? actorRoleText[event.actorRole] ?? event.actorRole : undefined,
+    trip: { reference: event.reference ?? undefined, from: event.fromStatus ?? undefined, to: event.toStatus ?? undefined, endReason: event.endReason ? tripEndReasonText[event.endReason] ?? event.endReason : undefined },
+    after: '' }
+}
 export function useAdminData() {
   const session = useStaffSession()
   const [data, setData] = useState<{ state: DemoState; summary: AdminSummary; catalog: AdminCatalog; windows: AvailabilityWindow[]; daysOff: DayOff[] } | null>(null)
@@ -52,14 +73,28 @@ export function useAdminData() {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
+  const [auditPages, setAuditPages] = useState(1)
+  const [auditMore, setAuditMore] = useState(false)
   useEffect(() => {
     let active = true
+    const auditRequest = async () => {
+      const events: AdminAudit[] = []
+      let cursor: string | null = null
+      for (let page = 0; page < auditPages; page++) {
+        const result: { events: AdminAudit[]; nextCursor?: string | null } = await staffRequest(`/admin/audit${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)
+        events.push(...result.events)
+        cursor = result.nextCursor ?? null
+        if (!cursor) break
+      }
+      return { events, more: !!cursor }
+    }
     Promise.all([staffRequest<{ accounts: StaffAccount[] }>('/admin/accounts'), staffRequest<AdminCatalog>('/catalog'),
-      staffRequest<{ events: AdminAudit[] }>('/admin/audit'), staffRequest<AdminSummary>('/admin/summary'), staffRequest<{ windows: AvailabilityWindow[]; daysOff?: DayOff[] }>('/admin/availability')]).then(([accounts, fullCatalog, audit, summary, availability]) => {
+      auditRequest(), staffRequest<AdminSummary>('/admin/summary'), staffRequest<{ windows: AvailabilityWindow[]; daysOff?: DayOff[] }>('/admin/availability')]).then(([accounts, fullCatalog, audit, summary, availability]) => {
       if (!active) return
       // Deleted (hidden) vehicles and drivers stay in the catalog for old trips' names; admin screens leave them out.
       const catalog = { ...fullCatalog, vehicles: fullCatalog.vehicles.filter(vehicle => !vehicle.deleted), drivers: fullCatalog.drivers.filter(driver => !driver.deleted) }
-      const events: AuditEvent[] = audit.events.map(event => ({ id: event.id, action: ({ CREATE_STAFF_ACCOUNT: 'เพิ่มบัญชี', UPDATE_STAFF_ACCOUNT: 'แก้ไขบัญชี', CREATE_RESOURCE: 'เพิ่มทรัพยากร', UPDATE_RESOURCE: 'แก้ไขทรัพยากร', CREATE_AVAILABILITY: 'เพิ่มช่วงเวลาปฏิบัติงาน', CREATE_DAILY_AVAILABILITY: 'เพิ่มเวลาทำงานประจำวัน', SET_DAILY_HOURS: 'ตั้งเวลาทำงานประจำวัน', UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน', SET_DAY_OFF: 'เพิ่มวันหยุดคนขับ', REMOVE_DAY_OFF: 'ยกเลิกวันหยุดคนขับ', DELETE_RESOURCE: 'ลบทรัพยากร', DELETE_STAFF_ACCOUNT: 'ลบบัญชี' } as Record<string, string>)[event.action] ?? event.action, at: event.recordedAt, actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ',
+      setAuditMore(audit.more)
+      const events: AuditEvent[] = audit.events.map(event => event.entityType === 'booking' ? tripEvent(event) : ({ id: event.id, action: ({ CREATE_STAFF_ACCOUNT: 'เพิ่มบัญชี', UPDATE_STAFF_ACCOUNT: 'แก้ไขบัญชี', CREATE_RESOURCE: 'เพิ่มทรัพยากร', UPDATE_RESOURCE: 'แก้ไขทรัพยากร', CREATE_AVAILABILITY: 'เพิ่มช่วงเวลาปฏิบัติงาน', CREATE_DAILY_AVAILABILITY: 'เพิ่มเวลาทำงานประจำวัน', SET_DAILY_HOURS: 'ตั้งเวลาทำงานประจำวัน', UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน', SET_DAY_OFF: 'เพิ่มวันหยุดคนขับ', REMOVE_DAY_OFF: 'ยกเลิกวันหยุดคนขับ', DELETE_RESOURCE: 'ลบทรัพยากร', DELETE_STAFF_ACCOUNT: 'ลบบัญชี' } as Record<string, string>)[event.action] ?? event.action, at: event.recordedAt, actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ',
         category: event.entityType === 'staff_account' ? 'accounts' : event.entityType === 'vehicles' ? 'vehicles' : event.entityType === 'drivers' ? 'drivers' : 'settings',
         recordId: event.entityId ?? event.entityType, reason: event.reason,
         before: event.before ? JSON.stringify(event.before, null, 2) : event.entityType === 'staff_account' ? undefined : 'รายละเอียดจำกัดตามสิทธิ์',
@@ -74,6 +109,6 @@ export function useAdminData() {
         auditEvents: events } })
     }).catch(error => { if (active) { setData(null); setError(adminError(error)) } }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [session.user?.id, version])
-  return { data, loading, error, updatedAt, reload: () => { setLoading(true); setError(''); setVersion(value => value + 1) } }
+  }, [session.user?.id, version, auditPages])
+  return { data, loading, error, updatedAt, auditMore, loadMoreAudit: () => { setLoading(true); setAuditPages(value => value + 1) }, reload: () => { setLoading(true); setError(''); setVersion(value => value + 1) } }
 }

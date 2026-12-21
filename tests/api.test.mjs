@@ -972,6 +972,14 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal((await request(`/bookings/${requested.id}`,'citizen')).expired,true)
       const trips=(await request('/admin/trips?month=2030-01&status=CANCELLED&limit=100','admin')).trips
       assert.equal(trips.find(row=>row.id===scheduled.id).endReason,'expired')
+      // Minimized audit: booking number, status change and fixed outcome, never the typed reason or patient details.
+      const audit=(await request('/admin/audit','admin')).events
+      const closure=audit.find(row=>row.entityType==='booking'&&row.action==='CANCEL'&&row.reference===scheduled.reference)
+      assert.ok(closure,'closure audited')
+      assert.equal(closure.fromStatus,'ASSIGNED');assert.equal(closure.toStatus,'CANCELLED');assert.equal(closure.endReason,'expired');assert.equal(closure.actorRole,'dispatcher')
+      assert.equal(closure.reason??null,null)
+      for(const secret of ['Synthetic patient','0800000000','Synthetic address']) assert.equal(JSON.stringify(audit).includes(secret),false,secret)
+      await request('/admin/audit','officer',undefined,403)
     })
   } finally {
     if(server) {server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}

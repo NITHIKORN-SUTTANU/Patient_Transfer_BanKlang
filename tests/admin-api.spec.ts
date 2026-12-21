@@ -662,3 +662,38 @@ test('history lists each trip by month and status without patient details (secti
   await expect.poll(() => asked.at(-1)!.get('month')).toBe('2030-01')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('บันทึกกิจกรรม shows trip activities with booking number, status change and outcome, without typed text, and pages back', async ({ page }) => {
+  await setup(page)
+  const trip = { entityType: 'booking', actor: 'เจ้าหน้าที่จัดรถทดสอบ', actorRole: 'dispatcher' }
+  const first = [
+    { ...trip, id: '00000000-0000-4000-8000-0000000000a1', action: 'CANCEL', recordedAt: '2026-12-21T03:00:00Z', reference: 'BK-OLD', fromStatus: 'ASSIGNED', toStatus: 'CANCELLED', endReason: 'expired' },
+    { ...trip, id: '00000000-0000-4000-8000-0000000000a2', action: 'REPORT_INCIDENT', recordedAt: '2026-12-21T02:00:00Z', actor: 'คนขับทดสอบ', actorRole: 'driver', reference: 'BK-INC', fromStatus: 'PICKED_UP', toStatus: 'PICKED_UP', endReason: null },
+    { id: '00000000-0000-4000-8000-0000000000a3', action: 'UPDATE_RESOURCE', entityType: 'vehicles', recordedAt: '2026-12-21T01:00:00Z', actor: 'ผู้ดูแลทดสอบ', actorRole: 'admin', entityId: 'vehicle-1', reason: 'เปลี่ยนป้าย', before: { plate: 'ก1' }, after: { plate: 'ก2' } },
+  ]
+  const older = [{ ...trip, id: '00000000-0000-4000-8000-0000000000a4', action: 'APPROVE', recordedAt: '2026-12-20T01:00:00Z', reference: 'BK-APP', fromStatus: 'REQUESTED', toStatus: 'APPROVED', endReason: null }]
+  await page.route('**/api/admin/audit**', route => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor')
+    return route.fulfill({ json: cursor === 'next' ? { events: older, nextCursor: null } : { events: first, nextCursor: 'next' } })
+  })
+  await enterAdmin(page, '/admin/audit')
+  const table = page.locator('table')
+  await expect(table).toContainText('ปิดงานเลยวันนัด BK-OLD')
+  await expect(table).toContainText('มอบหมายแล้ว → ยกเลิกแล้ว · เลยวันนัด')
+  await expect(table).toContainText('รายงานเหตุขัดข้อง BK-INC')
+  await expect(table).toContainText('คนขับ')
+  await page.getByLabel('ประเภทกิจกรรม').selectOption('trips')
+  await expect(table).not.toContainText('vehicle-1')
+  await page.getByRole('button', { name: 'ปิดงานเลยวันนัด BK-OLD' }).click()
+  const dialog = page.getByRole('dialog', { name: 'รายละเอียดกิจกรรม' })
+  await expect(dialog).toContainText('BK-OLD')
+  await expect(dialog).toContainText('เลยวันนัด')
+  await expect(dialog).toContainText('เจ้าหน้าที่จัดรถทดสอบ (เจ้าหน้าที่จัดรถ)')
+  await expect(dialog).toContainText('ไม่แสดงข้อมูลผู้ป่วยและข้อความที่ผู้ใช้พิมพ์')
+  await expect(dialog.locator('pre')).toHaveCount(0)
+  await dialog.screenshot({ path: 'test-results/admin-trip-audit.png' })
+  await dialog.getByRole('button', { name: 'ปิดรายละเอียด' }).first().click()
+  await page.getByRole('button', { name: 'โหลดกิจกรรมก่อนหน้าเพิ่ม' }).click()
+  await expect(table).toContainText('อนุมัติคำขอ BK-APP')
+  await expect(page.getByRole('button', { name: 'โหลดกิจกรรมก่อนหน้าเพิ่ม' })).toHaveCount(0)
+})

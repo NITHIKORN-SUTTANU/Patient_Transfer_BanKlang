@@ -26,7 +26,8 @@ export interface Driver { id: string; name: string; active: boolean; accountId?:
 export type AdminRole = 'Dispatcher' | 'Driver' | 'Admin'
 export interface AdminAccount { id: string; name: string; username: string; role: AdminRole; active: boolean; revision?: number; used?: boolean; linkedDriver?: boolean }
 export interface AdminSettings { center: string; parking?: { latitude: number; longitude: number }; serviceArea: string; opensAt: string; closesAt: string }
-export interface AuditEvent { id: string; at: string; actor: string; category: 'accounts' | 'vehicles' | 'drivers' | 'settings'; action: string; recordId: string; reason?: string; before?: string; after: string }
+export interface AuditEvent { id: string; at: string; actor: string; actorRole?: string; category: 'accounts' | 'vehicles' | 'drivers' | 'settings' | 'trips'; action: string; recordId: string; reason?: string; before?: string; after: string
+  trip?: { reference?: string; from?: string; to?: string; endReason?: string } }
 export interface DemoState {
   version: 1
   selectedActor: ActorId | null
