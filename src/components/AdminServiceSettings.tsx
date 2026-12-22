@@ -167,7 +167,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     try {
       const path = kind === 'phone' ? '/admin/contact-phone' : kind === 'hours' ? '/admin/service-hours' : kind === 'depot' ? '/admin/depot' : kind === 'closure' ? '/admin/closures' : `/admin/${kind === 'hospital' ? 'hospitals' : 'villages'}${previous?.id ? `/${previous.id}` : ''}`
       const body = kind === 'phone' ? {contactPhone:phone,reason,expectedRevision:previous?.revision ?? 0} : kind === 'hours' ? {opensAt,closesAt,reason,expectedRevision:previous?.revision ?? 0} : kind === 'closure' ? {date,active,reason,expectedRevision:previous?.revision ?? 0}
-        : {name,reason,...(previous || kind === 'depot' ? {expectedRevision:previous?.revision ?? 0} : {}),...(kind !== 'depot' ? {active} : {}),
+        : {name,...(previous || kind === 'depot' ? {expectedRevision:previous?.revision ?? 0} : {}),...(kind !== 'depot' ? {active} : {}),
           ...(kind === 'village' ? {number:Number(number)} : {}),...(point ? {latitude:lat,longitude:lng} : {})}
       const result = await staffRequest<{affectedCount: number}>(path,body)
       onSaved(result.affectedCount)
@@ -213,10 +213,10 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
       </section>
     </section>}
     {(kind === 'hospital' || kind === 'closure') && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}
-    <div className="admin-save-bar">
+    <div className={`admin-save-bar${hasPoint ? ' admin-save-bar-plain' : ''}`}>
       {error && <p role="alert" className="admin-error">{error}</p>}
-      {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
-      <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+      {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{hasPoint || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
+      {!hasPoint && <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
       <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
     </div>
   </fieldset></form></BookingModal>

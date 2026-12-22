@@ -739,13 +739,15 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal(future.hospitalLocationId,changed.locationId)
       const data=await request('/admin/service-data','admin')
       assert.equal(JSON.stringify(data).includes(booking.id),false)
-      const depot=await request('/admin/depot','admin',{name:'Versioned depot',latitude:data.settings.latitude+0.001,longitude:data.settings.longitude,expectedRevision:data.settings.revision,reason:'Approved depot coordinates'})
+      const depot=await request('/admin/depot','admin',{name:'Versioned depot',latitude:data.settings.latitude+0.001,longitude:data.settings.longitude,expectedRevision:data.settings.revision})
       assert.notEqual(depot.locationId,data.settings.locationId)
       assert.equal((await pool.query('SELECT location_id FROM patient_transfer.vehicles WHERE id=$1',[ids.vehicle])).rows[0].location_id,ids.depot)
       const village=data.villages[0]
       // FR-010: villages carry no area geometry; area fields are refused.
       await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,shape:'circle',latitude:18,longitude:99,radiusMetres:100,reason:'Area refused',expectedRevision:village.revision},400)
-      await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,reason:'Approved village name',expectedRevision:village.revision})
+      await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,expectedRevision:village.revision})
+      const {rows:[noReason]}=await pool.query("SELECT actor_id,reason,before_data,after_data FROM patient_transfer.audit_logs WHERE action='UPDATE_VILLAGE' AND entity_id=$1 ORDER BY recorded_at DESC LIMIT 1",[village.id])
+      assert.equal(noReason.reason,null);assert.ok(noReason.actor_id&&noReason.before_data&&noReason.after_data)
       await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,reason:'Stale village',expectedRevision:village.revision},409)
       const added=await request('/admin/villages','admin',{name:'หมู่บ้านใหม่',number:98,active:true,reason:'Approved new village'})
       assert.deepEqual(Object.keys(added).sort(),['active','affectedCount','id','latitude','longitude','name','number','revision'])

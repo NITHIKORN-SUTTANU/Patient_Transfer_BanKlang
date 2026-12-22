@@ -305,19 +305,17 @@ test('admin read failure and revocation show errors without cached prototype acc
   await expect(page.getByRole('heading', { name: 'เข้าสู่ระบบเจ้าหน้าที่', exact: true })).toBeVisible()
 })
 
-test('service master failure preserves coordinates, reason and revision for review', async ({page})=>{
+test('service master failure preserves coordinates and revision for review', async ({page})=>{
   const fixture=await setup(page)
   await enterAdmin(page,'/admin/settings')
   await page.getByRole('button',{name:'จัดการศูนย์รถ',exact:true}).click()
   const dialog=page.getByRole('dialog')
   await dialog.getByLabel('ละติจูด',{exact:true}).fill('18.62')
   await dialog.getByRole('button',{name:'ตรวจสอบ',exact:true}).click()
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง',{exact:true}).fill('พิกัดที่เทศบาลอนุมัติ')
   fixture.controls.failWrite=true
   await dialog.getByRole('button',{name:'บันทึก',exact:true}).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(dialog.getByLabel('ละติจูด',{exact:true})).toHaveValue('18.62')
-  await expect(dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง',{exact:true})).toHaveValue('พิกัดที่เทศบาลอนุมัติ')
   expect(fixture.writes[0]).toMatchObject({expectedRevision:3,latitude:18.62})
 })
 
@@ -418,7 +416,7 @@ test('first depot is chosen by current location, map or typed coordinates', asyn
   await expect(googleCard.getByLabel('ละติจูด', { exact: true })).toBeVisible()
   await expect(dialog.getByText('ยังไม่ได้เลือกตำแหน่ง', { exact: true })).toBeVisible()
   await dialog.getByLabel('ชื่อ', { exact: true }).fill('ศูนย์รถเทศบาลตำบลบ้านกลาง')
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ตั้งค่าศูนย์รถครั้งแรก')
+  await expect(dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog.getByRole('alert')).toHaveText('กรุณาเลือกตำแหน่งศูนย์รถบนแผนที่ หรือกรอกพิกัดเอง')
   expect(fixture.writes).toHaveLength(0)
@@ -446,7 +444,7 @@ test('first depot is chosen by current location, map or typed coordinates', asyn
   await expect(dialog.getByText('พิกัดที่เลือก 18.583500, 99.042200', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(fixture.writes.at(-1)).toEqual({ name: 'ศูนย์รถเทศบาลตำบลบ้านกลาง', latitude: 18.5835, longitude: 99.0422, reason: 'ตั้งค่าศูนย์รถครั้งแรก', expectedRevision: 0 })
+  expect(fixture.writes.at(-1)).toEqual({ name: 'ศูนย์รถเทศบาลตำบลบ้านกลาง', latitude: 18.5835, longitude: 99.0422, expectedRevision: 0 })
 })
 
 test('a village point is optional and saved from the map or typed coordinates', async ({ page }) => {
@@ -459,9 +457,8 @@ test('a village point is optional and saved from the map or typed coordinates', 
   const dialog = page.getByRole('dialog')
   const save = async () => {
     await page.getByRole('button', { name: 'จัดการหมู่บ้าน', exact: true }).click()
-    await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ตั้งจุดอ้างอิงหมู่บ้าน')
   }
-  const base = { name: 'บ้านทดสอบ', number: 5, active: true, reason: 'ตั้งจุดอ้างอิงหมู่บ้าน', expectedRevision: 2 }
+  const base = { name: 'บ้านทดสอบ', number: 5, active: true, expectedRevision: 2 }
   await save()
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
@@ -515,7 +512,7 @@ test('บันทึก stays in view and closing with unsaved changes asks fir
   await expect(editor).toHaveCount(0)
   await open()
   await editor.getByLabel('ละติจูด', { exact: true }).fill('18.59, 99.02')
-  await expect(editor.getByText('ยังไม่ได้บันทึก ใส่เหตุผล แล้วกดบันทึก', { exact: true })).toBeInViewport()
+  await expect(editor.getByText('ยังไม่ได้บันทึก กดบันทึกเพื่อใช้ข้อมูลนี้', { exact: true })).toBeInViewport()
   await expect(save).toBeInViewport({ ratio: 1 })
   // The chosen coordinates are scrolled clear of the fixed bar.
   await expect.poll(async () => {
@@ -535,10 +532,9 @@ test('บันทึก stays in view and closing with unsaved changes asks fir
   expect(fixture.writes).toHaveLength(0)
   await open()
   await editor.getByLabel('ละติจูด', { exact: true }).fill('18.59, 99.02')
-  await editor.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ย้ายศูนย์รถ')
   await save.click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(fixture.writes.at(-1)).toMatchObject({ latitude: 18.59, longitude: 99.02, reason: 'ย้ายศูนย์รถ' })
+  expect(fixture.writes.at(-1)).toMatchObject({ latitude: 18.59, longitude: 99.02 })
 })
 
 test('a pop-up closes only on a click outside it, not on a drag that crosses its edge', async ({ page }) => {

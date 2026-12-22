@@ -354,7 +354,7 @@ The following permission matrix is normative. `Own` means authenticated requeste
 | Change post-pickup destination, correct, ABORT or confirm readiness | — | Yes, with physical/state/reason constraints | — | — |
 | Manage accounts/roles/resources/windows/master data/configuration/closures | — | Read needed operational catalog only | Read needed assigned context only | Yes, with deactivation/revocation safeguards |
 | Confirm geospatial replacement schedule | — | Yes, UC-28 | — | Initiate configuration/proposal only |
-| Read audit/history | Own status/history only | Necessary operational history | Minimized own history | Protected administrative/minimized audit: administrative changes with reason and before/after; trip activities with action, booking reference, status change, fixed end-reason category, actor/role and time only (no patient details or free text typed by users) |
+| Read audit/history | Own status/history only | Necessary operational history | Minimized own history | Protected administrative/minimized audit: administrative changes with before/after and a reason, which is optional for hospital, village and depot records; trip activities with action, booking reference, status change, fixed end-reason category, actor/role and time only (no patient details or free text typed by users) |
 | Export patient-bearing daily manifest | — | Yes, for authorized service work | — | — |
 | Export monthly aggregate report | — | Yes | — | Yes |
 | Review booking delivery failures | — | Operational queue | Own command acknowledgement only | Sanitized configuration/service diagnostics only |

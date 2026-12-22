@@ -26,6 +26,8 @@ export async function serviceData(client,user,fallbackPhone='') {
     WHERE r.accepted_at IS NULL AND b.started_at IS NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')`)
   return {hospitals:hospitals.map(version),villages:villages.map(version),settings:settings?version(settings):null,closures:closures.map(version),pendingReviewCount:pending.count}
 }
+// Hospital, village and depot changes need no typed reason: the audit keeps the actor, time and before/after values.
+const optionalReason=body=>body.reason===undefined?null:text(body.reason,'reason',1000)
 async function audit(client,user,action,kind,id,before,after,reason,now) {
   await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at,before_data,after_data)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[user.id,action,kind,id,reason,now,before,after])
@@ -55,9 +57,9 @@ export async function configurationChange(client,user,kind,id,data,now) {
 function revision(body,row) {check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(row.revision),409,'Master data changed; reload revision')}
 export async function saveHospital(client,user,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
-  const required=['name','active','latitude','longitude','reason',...(id?['expectedRevision']:[])]
-  fields(body,required,required);coordinates(body)
-  const name=text(body.name,'hospital name',120),reason=text(body.reason,'reason',1000)
+  const required=['name','active','latitude','longitude',...(id?['expectedRevision']:[])]
+  fields(body,[...required,'reason'],required);coordinates(body)
+  const name=text(body.name,'hospital name',120),reason=optionalReason(body)
   check(typeof body.active==='boolean',400,'Hospital status required')
   let before
   if(id) {
@@ -81,11 +83,11 @@ export async function saveHospital(client,user,body,now,id) {
 // coordinates keeps the saved point; null clears it. Changing it never reopens planned work.
 export async function saveVillage(client,user,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
-  const keys=['name','number','active','reason',...(id?['expectedRevision']:[])]
-  fields(body,[...keys,'latitude','longitude'],keys)
+  const keys=['name','number','active',...(id?['expectedRevision']:[])]
+  fields(body,[...keys,'reason','latitude','longitude'],keys)
   const pointGiven=Object.hasOwn(body,'latitude')||Object.hasOwn(body,'longitude')
   if(pointGiven&&!(body.latitude===null&&body.longitude===null)) coordinates(body)
-  const name=text(body.name,'village name',120),reason=text(body.reason,'reason',1000)
+  const name=text(body.name,'village name',120),reason=optionalReason(body)
   check(Number.isInteger(body.number)&&body.number>=1&&body.number<=99&&typeof body.active==='boolean',400,'Approved village number and status required')
   let before
   if(id) {const {rows:[row]}=await client.query(`${villageSql} WHERE id=$1 FOR UPDATE`,[uuid(id)]);check(row,404,'Village not found');revision(body,row);before=version(row)}
@@ -103,8 +105,8 @@ export async function saveVillage(client,user,body,now,id) {
 }
 export async function saveDepot(client,user,body,now) {
   check(user.role==='admin',403,'Administrator authority required')
-  fields(body,['name','latitude','longitude','reason','expectedRevision'],['name','latitude','longitude','reason','expectedRevision']);coordinates(body)
-  const name=text(body.name,'depot name',120),reason=text(body.reason,'reason',1000)
+  fields(body,['name','latitude','longitude','reason','expectedRevision'],['name','latitude','longitude','expectedRevision']);coordinates(body)
+  const name=text(body.name,'depot name',120),reason=optionalReason(body)
   const {rows:[row]}=await client.query(`SELECT s.revision,s.depot_name AS name,s.depot_location_id AS "locationId",ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude
     FROM patient_transfer.service_settings s JOIN patient_transfer.locations l ON l.id=s.depot_location_id FOR UPDATE OF s`)
   if(!row) {

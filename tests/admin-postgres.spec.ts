@@ -116,7 +116,6 @@ test('original admin screens manage resources, windows and driver revocation thr
     await dialog.getByLabel('ละติจูด', { exact: true }).fill('18.61')
     await dialog.getByLabel('ลองจิจูด', { exact: true }).fill('99.06')
     await dialog.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
-    await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ข้อมูลสังเคราะห์สำหรับทดสอบ')
     await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('row').filter({ hasText: 'โรงพยาบาลทดสอบจริง' })).toBeVisible()
