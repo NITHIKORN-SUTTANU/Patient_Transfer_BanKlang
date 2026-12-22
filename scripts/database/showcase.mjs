@@ -2,7 +2,7 @@
 //
 //   node --experimental-strip-types scripts/database/showcase.mjs add      (needs DATABASE_URL)
 //   node --experimental-strip-types scripts/database/showcase.mjs add --small   (1 vehicle, 1 driver, 3 trips today)
-//   node --experimental-strip-types scripts/database/showcase.mjs add --one-driver   (1 vehicle, 1 driver, 1 dispatcher, 20 bookings)
+//   node --experimental-strip-types scripts/database/showcase.mjs add --one-driver   (1 vehicle, 1 driver, 1 dispatcher, 22 bookings)
 //   node --experimental-strip-types scripts/database/showcase.mjs live     (keeps today's trips moving)
 //   node --experimental-strip-types scripts/database/showcase.mjs status
 //   node --experimental-strip-types scripts/database/showcase.mjs remove
@@ -20,6 +20,7 @@ import { newToken, tokenHash } from '../../server/auth.mjs'
 
 for (const key of ['ALLOW_LINE_DELIVERY', 'LINE_CHANNEL_ACCESS_TOKEN']) delete process.env[key]
 const { createApi } = await import('../../server/app.mjs')
+const { EXPIRED_REASON } = await import('../../server/commands.mjs')
 const { osrmRouting } = await import('../../server/routing.mjs')
 
 const PREFIX = 'showcase-'
@@ -49,12 +50,15 @@ const VEHICLES = [
 ]
 const DRIVERS = ['นายสมชาย ทาสม', 'นายบุญส่ง ปินตา', 'นายวิชัย แสนคำ', 'นายประพันธ์ อินต๊ะ']
 
-function usage(message) { process.stderr.write(`${message}\nUsage: showcase.mjs add | live | status | remove\n`); process.exit(1) }
+function usage(message) { process.stderr.write(`${message}\nUsage: showcase.mjs add [--small | --one-driver] | live | status | remove\n`); process.exit(1) }
 const mode = process.argv[2]
 const SMALL = process.argv.includes('--small')
-// --one-driver: 20 bookings for one vehicle and one driver: 12 in the last six days (one
-// cancelled, one failed pickup, one rejected), 3 today, 3 assigned in the next two days and
-// 2 new requests waiting for the dispatcher.
+// --one-driver: 22 bookings for one vehicle and one driver: 14 in the last six days, 3 today,
+// 3 assigned in the next two days and 2 new requests waiting for the dispatcher. Of the 14,
+// four passed their day without anyone closing them, so the dispatcher can try
+// ปิดงาน · เลยวันนัด (FR-056): two assigned but never started, one approved but never assigned
+// and one never reviewed. A fifth was already closed that way. The rest are finished, cancelled,
+// failed or rejected.
 const ONE = !SMALL && process.argv.includes('--one-driver')
 if (!['add', 'live', 'status', 'remove'].includes(mode)) usage('Choose a mode.')
 if (!process.env.DATABASE_URL) usage('DATABASE_URL is required.')
@@ -276,7 +280,10 @@ async function addShowcase() {
       for (let d = -6; d <= -1; d++) {
         const day = addDays(today, d)
         add(day, '09:00', d === -2 ? { outcome: 'reject' } : {})
-        add(day, '13:30', d === -5 ? { outcome: 'cancel' } : d === -3 ? { outcome: 'failed' } : {})
+        // Bookings nobody dealt with before their day passed; the missed trip is always the day's last.
+        if (d === -2) add(day, '11:00', { missed: 'approved' })
+        if (d === -1) add(day, '11:00', { missed: 'requested' })
+        add(day, '13:30', { [-5]: { outcome: 'cancel' }, [-4]: { missed: 'closed', stop: 'assigned' }, [-3]: { outcome: 'failed' }, [-2]: { missed: 'assigned', stop: 'assigned' }, [-1]: { missed: 'assigned', stop: 'assigned' } }[d])
       }
       for (const [clock, stop] of [['08:00', null], ['10:30', 'pickup'], ['13:30', 'assigned']]) add(today, clock, { stop })
       add(addDays(today, 1), '09:00'); add(addDays(today, 1), '13:30'); add(addDays(today, 2), '10:00')
@@ -310,7 +317,7 @@ async function addShowcase() {
     const schedule = (when, priority, run) => { events.push({ when, priority, run, seq: events.length }) }
     const office = when => { let t = when; const clock = new Date(t + 7 * 3600000).toISOString().slice(11, 16); if (clock < '08:30') t = at(bangkokDay(t), '08:30'); else if (clock > '16:30') t = at(addDays(bangkokDay(t), 1), '08:30'); return t }
     const state = new Map()
-    const stats = { pending: 0, submitted: 0, completed: 0, assigned: 0, rejected: 0, cancelled: 0, failed: 0, noCapacity: 0 }
+    const stats = { pending: 0, submitted: 0, completed: 0, assigned: 0, rejected: 0, cancelled: 0, failed: 0, noCapacity: 0, missed: 0, closed: 0 }
     const command = (booking, role, type, extra = {}) => call(`/bookings/${booking.id}/commands`, role, { eventId: randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type, ...extra } })
 
     for (const [index, plan] of plans.entries()) schedule(plan.submit, 1, async () => {
@@ -321,6 +328,7 @@ async function addShowcase() {
         pickupAddress: f.address, landmark: f.landmark, ...(plan.mapPin ? { latitude: f.home.latitude, longitude: f.home.longitude } : { pickupMethod: 'address' }) }
       let booking = await call('/bookings', f.role, body)
       state.set(index, booking); stats.submitted++
+      if (plan.missed === 'requested') { stats.missed++; return }
       // Requests from the last 30 hours wait for a real dispatcher; about half have had the
       // confirmation call already, so the queue shows both "to call" and "to approve".
       if (plan.submit >= realNow - 30 * 3600000) {
@@ -333,6 +341,7 @@ async function addShowcase() {
         if (plan.outcome === 'reject') { booking = await command(booking, 'dispatcher', 'REJECT', { reason: 'ผู้ป่วยอาการไม่คงที่ ควรใช้บริการรถฉุกเฉิน 1669', rejectionKind: 'other' }); stats.rejected++; return }
         booking = await command(booking, 'dispatcher', 'APPROVE', plan.mapPin ? {} : { pickup: f.home })
         state.set(index, booking)
+        if (plan.missed === 'approved') { stats.missed++; return }
         const day = bangkokDay(plan.appointment)
         if (planned.has(day)) return schedule(control.nowMs + between(2, 25) * MIN, 3, () => assign(index, plan))
         if (!waiting.has(day)) {
@@ -413,6 +422,10 @@ async function addShowcase() {
           plan.cancelled = true; crew.trips.splice(crew.trips.indexOf(trip), 1)
         })
       }
+      if (plan.missed === 'assigned') stats.missed++
+      if (plan.missed === 'closed') schedule(at(addDays(bangkokDay(plan.appointment), 1), '08:45'), 4, async () => {
+        save(await command(current(), 'dispatcher', 'CANCEL', { reason: EXPIRED_REASON, expired: true })); stats.closed++
+      })
       if (plan.stop === 'assigned') return
       schedule(depart, 5, async () => { if (plan.cancelled) return; save(await command(current(), driver.role, 'START_TRIP')); save(await command(current(), driver.role, 'DEPART_ORIGIN')) })
       const pickedAt = Math.max(depart + MIN, pickup + Math.round(between(-2, 2)) * MIN)
@@ -468,7 +481,7 @@ async function addShowcase() {
     await pool.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,reason,recorded_at) VALUES($1,'SHOWCASE_GENERATED','showcase',$2,$3)`,
       [adminId, `Fictional showcase data ${firstDay}..${lastDay}; ${rowCount} historical alert receipts marked read`, iso(realNow)])
     await pool.query(`UPDATE patient_transfer.auth_sessions SET revoked_at=$2 WHERE user_id = ANY($1::uuid[]) AND revoked_at IS NULL`, [showcaseUsers, iso(realNow)])
-    log(`Done. Requests ${stats.submitted}, assigned ${stats.assigned}, completed ${stats.completed}, cancelled ${stats.cancelled}, failed pickups ${stats.failed}, rejected ${stats.rejected + stats.noCapacity} (${stats.noCapacity} for capacity), waiting for approval ${stats.pending}.`)
+    log(`Done. Requests ${stats.submitted}, assigned ${stats.assigned}, completed ${stats.completed}, cancelled ${stats.cancelled}, failed pickups ${stats.failed}, rejected ${stats.rejected + stats.noCapacity} (${stats.noCapacity} for capacity), past their day and still open ${stats.missed}, closed as เลยวันนัด ${stats.closed}, waiting for approval ${stats.pending}.`)
     log('Run "live" to let the fictional drivers carry out today\'s trips on the real clock.')
     log(`Accounts: ${drivers.map(d => d.username).join(', ')} (driver), ${PREFIX}dispatcher (dispatcher) — set a password in the admin screen (บัญชีผู้ใช้) to sign in.`)
   } finally {
@@ -510,6 +523,8 @@ async function live() {
             const booking = await call(`/bookings/${id}`, 'dispatcher')
             const s = booking.schedule, now = nowMs(), driver = driverRole.get(booking.driverId)
             if (!s || !driver) continue
+            // Past its day and never started: left for the dispatcher to close as เลยวันนัด (FR-056).
+            if (!booking.startedAt && bangkokDay(Date.parse(booking.appointmentAt)) < bangkokDay(now)) continue
             const step = async type => { await call(`/bookings/${id}/commands`, driver, { eventId: randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type } }); log(`  ${clockText(new Date(nowMs()).toISOString())} ${booking.reference ?? id.slice(0, 8)} ${type}`); acted++ }
             if (booking.status === 'ASSIGNED' && !booking.startedAt && now >= Date.parse(s.readyAt)) {
               // The live run was not on when this trip was due; close it rather than leave it hanging.
