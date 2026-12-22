@@ -459,14 +459,16 @@ test('a village point is optional and saved from the map or typed coordinates', 
   const dialog = page.getByRole('dialog')
   const save = async () => {
     await page.getByRole('button', { name: 'จัดการหมู่บ้าน', exact: true }).click()
-    await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ตั้งจุดกลางหมู่บ้าน')
+    await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ตั้งจุดอ้างอิงหมู่บ้าน')
   }
-  const base = { name: 'บ้านทดสอบ', number: 5, active: true, reason: 'ตั้งจุดกลางหมู่บ้าน', expectedRevision: 2 }
+  const base = { name: 'บ้านทดสอบ', number: 5, active: true, reason: 'ตั้งจุดอ้างอิงหมู่บ้าน', expectedRevision: 2 }
   await save()
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(fixture.writes.at(-1)).toEqual(base)
   await save()
+  await expect(dialog.getByRole('region', { name: 'จุดอ้างอิงหมู่บ้าน', exact: true })).toBeVisible()
+  await expect(dialog.getByText(/เลือกสถานที่ใดก็ได้ในหมู่บ้าน/)).toBeVisible()
   await dialog.getByText('กรอกพิกัดเอง', { exact: true }).click()
   await dialog.getByLabel('ละติจูด', { exact: true }).fill('18.59')
   await dialog.getByLabel('ลองจิจูด', { exact: true }).fill('99.02')
