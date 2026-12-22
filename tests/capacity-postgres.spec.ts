@@ -78,7 +78,8 @@ test('capacity evidence rejects viable, stale, foreign or incomplete checks and 
   await f.command(a,'REJECT',{reason:'Capacity rejection',rejectionKind:'capacity',capacityCheckId:beforeRevision.id},'dispatcher',409)
   let current=await f.request(path,'dispatcher',body)
   // Changed route results are evaluated again at decision time, not trusted from the saved check.
-  f.control.minutes=180
+  // Ten hours would mean leaving the day before (HOURS), which is not a lack of vehicles or drivers.
+  f.control.minutes=600
   await f.command(a,'REJECT',{reason:'Capacity rejection',rejectionKind:'capacity',capacityCheckId:current.id},'dispatcher',409)
   f.control.minutes=35;current=await f.request(path,'dispatcher',body)
   const eventId=randomUUID(),command={type:'REJECT',reason:'No valid considered alternatives',rejectionKind:'capacity',capacityCheckId:current.id},payload={eventId,expectedRevision:a.revision,expectedExecutionVersion:a.executionVersion,command}

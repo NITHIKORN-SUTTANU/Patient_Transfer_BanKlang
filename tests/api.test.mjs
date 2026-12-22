@@ -81,11 +81,19 @@ test('authenticated API persists complete synthetic journeys',async t=>{
     const command=(booking,type,extra={},role='officer',expected=200,eventId=randomUUID())=>request(`/bookings/${booking.id}/commands`,role,
       {eventId,expectedRevision:booking.revision,expectedExecutionVersion:booking.executionVersion,command:{type,...extra}},expected)
     const scheduleBody=booking=>({eventId:randomUUID(),expectedRevision:booking.revision,vehicleId:ids.vehicle,driverId:ids.roster,originLocationId:ids.depot})
+    // Synthetic events share one clock time, so an entry may be on any page: read them all.
+    async function auditEvents() {
+      const events=[];let cursor=null
+      do { const page=await request(`/admin/audit${cursor?`?cursor=${encodeURIComponent(cursor)}`:''}`,'admin');events.push(...page.events);cursor=page.nextCursor } while(cursor)
+      return events
+    }
     async function assigned(day) {
       let booking=await intake(day)
       booking=await command(booking,'APPROVE')
-      booking=await request(`/bookings/${booking.id}/schedule`,'officer',scheduleBody(booking))
-      return request(`/bookings/${booking.id}/assignment`,'officer',scheduleBody(booking))
+      // Later tests move the depot, so start from the depot this booking was made with.
+      const body=()=>({...scheduleBody(booking),originLocationId:booking.depotLocationId})
+      booking=await request(`/bookings/${booking.id}/schedule`,'officer',body())
+      return request(`/bookings/${booking.id}/assignment`,'officer',body())
     }
     async function readyAll(day,clock='10:00') {
       now=stamp(day,clock)
@@ -652,7 +660,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal(flagged.status,'ASSIGNED');assert.equal(flagged.scheduleReviewRequired,true)
       const config=await (await globalThis.fetch(`${base}/api/config`)).json()
       assert.deepEqual([config.opensAt,config.closesAt],['09:30','18:00'])
-      const audit=(await request('/admin/audit','admin')).events.find(event=>event.action==='UPDATE_SERVICE_HOURS')
+      const audit=(await auditEvents()).find(event=>event.action==='UPDATE_SERVICE_HOURS'&&event.after.opensAt==='09:30')
       assert.deepEqual([audit.before.opensAt,audit.after.opensAt],['06:00','09:30'])
       // Booking intake follows the configured hours: 17:00 is now allowed, 08:00 is not.
       await intake('23',{appointmentAt:stamp('23','17:00')})
@@ -687,7 +695,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
         settings=(await request('/admin/service-data','admin')).settings
         assert.deepEqual([settings.contactPhone,settings.contactPhoneSource],['053000000','settings'])
         assert.equal((await request('/admin/contact-phone','admin',body('+66 81 234 5678',settings.revision))).contactPhone,'0812345678')
-        const audit=(await request('/admin/audit','admin')).events.find(event=>event.action==='UPDATE_CONTACT_PHONE'&&event.after.contactPhone==='0812345678')
+        const audit=(await auditEvents()).find(event=>event.action==='UPDATE_CONTACT_PHONE'&&event.after.contactPhone==='0812345678')
         assert.deepEqual([audit.before.contactPhone,audit.after.contactPhone],['053000000','0812345678'])
       } finally {await pool.query('UPDATE patient_transfer.service_settings SET contact_phone=NULL')}
       assert.equal(await config(),'0800000001')
@@ -943,6 +951,10 @@ test('authenticated API persists complete synthetic journeys',async t=>{
 
     await t.test('FR-056 a dispatcher closes a booking whose appointment day passed as เลยวันนัด, with no notification',async()=>{
       const expired={reason:'เลยวันนัด',expired:true}
+      // An earlier test moved the depot after these resources were last confirmed at the old one.
+      const {rows:[{depot}]}=await pool.query('SELECT depot_location_id AS depot FROM patient_transfer.service_settings')
+      now=stamp('26','04:00')
+      for(const [kind,id] of [['vehicles',ids.vehicle],['drivers',ids.roster]]) await request(`/resources/${kind}/${id}/readiness`,'officer',{locationId:depot,reason:'Synthetic readiness at the current depot'})
       const requested=await intake('26')
       const approved=await command(await intake('26',{appointmentAt:stamp('26','11:00')}),'APPROVE')
       const scheduled=await assigned('26')
@@ -951,6 +963,8 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       now=stamp('26','23:59')
       await command(requested,'CANCEL',expired,'officer',409)
       now=stamp('27','00:01')
+      // Earlier account changes revoked the first driver session.
+      tokens.driver=(await request('/auth/login',null,{username:'synthetic-driver',password})).token
       await command(requested,'CANCEL',expired,'citizen',403)
       await command(requested,'CANCEL',expired,'driver',403)
       await command(requested,'CANCEL',{...expired,reason:'other'},'officer',400)
@@ -973,12 +987,14 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const trips=(await request('/admin/trips?month=2030-01&status=CANCELLED&limit=100','admin')).trips
       assert.equal(trips.find(row=>row.id===scheduled.id).endReason,'expired')
       // Minimized audit: booking number, status change and fixed outcome, never the typed reason or patient details.
-      const audit=(await request('/admin/audit','admin')).events
+      const audit=(await auditEvents())
       const closure=audit.find(row=>row.entityType==='booking'&&row.action==='CANCEL'&&row.reference===scheduled.reference)
       assert.ok(closure,'closure audited')
       assert.equal(closure.fromStatus,'ASSIGNED');assert.equal(closure.toStatus,'CANCELLED');assert.equal(closure.endReason,'expired');assert.equal(closure.actorRole,'dispatcher')
       assert.equal(closure.reason??null,null)
-      for(const secret of ['Synthetic patient','0800000000','Synthetic address']) assert.equal(JSON.stringify(audit).includes(secret),false,secret)
+      // Driver records are left out: they hold the driver's own phone, which is the same synthetic number.
+      const audited=JSON.stringify(audit.filter(row=>row.entityType!=='drivers'))
+      for(const secret of ['Synthetic patient','0800000000','Synthetic address']) assert.equal(audited.includes(secret),false,secret)
       await request('/admin/audit','officer',undefined,403)
     })
   } finally {
