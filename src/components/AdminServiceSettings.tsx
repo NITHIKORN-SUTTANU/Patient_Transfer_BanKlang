@@ -97,8 +97,9 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   }
   // Only the village pop-up has a section heading above the two cards.
   const PointHeading = kind === 'village' ? 'h4' : 'h3'
-  const googleMapsUrl = `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1',
-    query: point ? `${point.latitude},${point.longitude}` : kind === 'hospital' && name.trim() ? name.trim() : [name.trim(), getMunicipality().areaName].filter(Boolean).join(' ') })}`
+  // The search bar shows only the entered name; the map centre keeps results near the chosen point or the municipality.
+  const mapsCenter = point ?? getMunicipality().mapCenter
+  const googleMapsUrl = `https://www.google.com/maps/search/${encodeURIComponent(name.trim() || getMunicipality().areaName)}/@${mapsCenter.latitude},${mapsCenter.longitude},14z`
   const manualPending = draftLatitude.trim() !== latitude.trim() || draftLongitude.trim() !== longitude.trim()
   function checkManual(typedLatitude = draftLatitude, typedLongitude = draftLongitude) {
     const typedLat = Number(typedLatitude), typedLng = Number(typedLongitude)
@@ -162,12 +163,13 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
         <PointHeading id="google-point-title">วิธีที่ 1 · คัดลอกพิกัดจาก Google Maps</PointHeading>
         <ol className="admin-point-steps">
           <li><p>เปิด Google Maps แล้วคลิกขวา (หรือกดค้างบนมือถือ) ที่ตำแหน่ง เพื่อคัดลอกพิกัด</p>
-            <a className="booking-button booking-secondary admin-button" href={googleMapsUrl} target="_blank" rel="noopener noreferrer">{point ? 'ดูจุดนี้ใน Google Maps' : 'เปิด Google Maps'}<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a></li>
+            <a className="booking-button booking-secondary admin-button" href={googleMapsUrl} target="_blank" rel="noopener noreferrer">เปิด Google Maps<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a></li>
           <li><p>วางพิกัดในช่องใดก็ได้ ระบบเติมให้ทั้งสองช่องและปักหมุดทันที</p>
             <div className="admin-point-inputs" onPaste={pasteCoordinates}><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" placeholder={`เช่น ${getMunicipality().mapCenter.latitude.toFixed(4)}`} value={draftLatitude} onChange={event => {setDraftLatitude(event.target.value);setManualError('')}} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" placeholder={`เช่น ${getMunicipality().mapCenter.longitude.toFixed(4)}`} value={draftLongitude} onChange={event => {setDraftLongitude(event.target.value);setManualError('')}} /></AdminField><AdminButton secondary onClick={() => checkManual()}>ตรวจสอบ</AdminButton></div></li>
         </ol>
         {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
         <p className={`admin-point-status${point ? ' is-set' : ''}`} role="status">{point && <ServiceSymbol kind="check" />}<span>{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</span></p>
+        {point && <a className="admin-point-view" href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`} target="_blank" rel="noopener noreferrer">ดูจุดที่เลือก<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a>}
       </section>
       <section className="admin-point-card" aria-labelledby="map-point-title">
         <PointHeading id="map-point-title">วิธีที่ 2 · เลือกบนแผนที่นี้</PointHeading>

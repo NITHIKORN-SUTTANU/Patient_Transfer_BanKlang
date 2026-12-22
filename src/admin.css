@@ -139,6 +139,7 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-point-inputs input::placeholder { color:#5c716c; opacity:1; }
 .admin-point-status { display:flex; align-items:center; gap:8px; font-size:15px; color:#46605c; }
 .admin-point-status svg { flex:none; width:20px; height:20px; }
+.admin-point-view { align-self:flex-start; display:inline-flex; align-items:center; min-height:44px; margin-top:-10px; color:var(--color-primary); font-size:15px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
 .admin-point-status.is-set { color:var(--color-primary); font-weight:700; }
 .admin-form-section { display:flex; flex-direction:column; gap:14px; min-width:0; }
 .admin-form-section h3 { margin:0; font-size:18px; font-weight:700; color:var(--color-primary); }
