@@ -223,7 +223,7 @@ test('days off are picked on a calendar (several at once), listed in a table, an
   for (const day of [first, second, third, fourth]) await (await calendarDay(picker, day)).click()
   await expect(picker.getByText('เลือกแล้ว 4 วัน', { exact: true })).toBeVisible()
   await expect(save).toBeDisabled()
-  await picker.getByLabel('เหตุผล (ไม่บังคับ)', { exact: true }).fill('ลาพักร้อน')
+  await picker.getByLabel('เหตุผล (ต้องระบุ)', { exact: true }).fill('ลาพักร้อน')
   await save.click()
   await expect(picker).toHaveCount(0)
   expect(fixture.writes[0]).toEqual({ expectedResourceRevision: 4, dates: [first, second, third, fourth], reason: 'ลาพักร้อน' })
@@ -656,14 +656,15 @@ test('admin deletes a vehicle unless it has current or future work; finished wor
   await confirm.getByLabel('เหตุผลในการลบ').fill('ขายรถแล้ว')
   await confirm.getByRole('button', { name: 'ลบรถ', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByText('รถที่เคยวิ่งงาน')).toHaveCount(0)
+  await expect(page.getByText('ลบรถ รถที่เคยวิ่งงาน แล้ว', { exact: true })).toBeVisible()
+  await expect(page.getByRole('row', { name: /รถที่เคยวิ่งงาน/ })).toHaveCount(0)
   await page.getByRole('row', { name: /รถเพิ่มผิด/ }).getByRole('button', { name: 'จัดการรถ', exact: true }).click()
   dialog = page.getByRole('dialog', { name: 'แก้ไขรถ' })
   await dialog.getByRole('button', { name: 'ลบรถ', exact: true }).click()
   confirm = page.getByRole('dialog', { name: 'ลบรถ' })
   await expect(confirm.getByText(/จะถูกลบออกจากระบบ/)).toBeVisible()
   await confirm.getByRole('button', { name: 'ลบรถ', exact: true }).click()
-  await expect(confirm.getByRole('alert')).toHaveText('กรุณาระบุหมายเหตุการลบ')
+  await expect(confirm.getByRole('alert')).toHaveText('กรุณาระบุเหตุผลในการลบ')
   expect(deletes).toHaveLength(1)
   await confirm.getByLabel('เหตุผลในการลบ').fill('เพิ่มรถซ้ำโดยไม่ตั้งใจ')
   await confirm.getByRole('button', { name: 'ลบรถ', exact: true }).click()
@@ -671,7 +672,7 @@ test('admin deletes a vehicle unless it has current or future work; finished wor
   expect(deletes.map(row => [new URL(row.url).pathname, row.body])).toEqual([
     ['/api/admin/resources/vehicles/worked/delete', { expectedRevision: 3, reason: 'ขายรถแล้ว' }],
     ['/api/admin/resources/vehicles/mistake/delete', { expectedRevision: 3, reason: 'เพิ่มรถซ้ำโดยไม่ตั้งใจ' }]])
-  await expect(page.getByText('รถเพิ่มผิด')).toHaveCount(0)
+  await expect(page.getByRole('row', { name: /รถเพิ่มผิด/ })).toHaveCount(0)
   await expect(page.getByText('รถที่มีงานพรุ่งนี้')).toBeVisible()
   expect(fixture.writes).toEqual([])
 })
@@ -727,8 +728,8 @@ test('admin deletes a staff account unless it is linked to a driver; used accoun
   expect(deletes.map(row => [new URL(row.url).pathname, row.body])).toEqual([
     ['/api/admin/accounts/worked/delete', { expectedRevision: 1, reason: 'ลาออกแล้ว' }],
     ['/api/admin/accounts/mistake/delete', { expectedRevision: 2, reason: 'สร้างบัญชีผิดชื่อ' }]])
-  await expect(page.getByText('บัญชีเพิ่มผิด')).toHaveCount(0)
-  await expect(page.getByText('เจ้าหน้าที่ที่ลาออก')).toHaveCount(0)
+  await expect(page.getByText('ลบบัญชี บัญชีเพิ่มผิด แล้ว', { exact: true })).toBeVisible()
+  await expect(page.getByRole('row', { name: /บัญชีเพิ่มผิด|เจ้าหน้าที่ที่ลาออก/ })).toHaveCount(0)
   expect(fixture.writes).toEqual([])
 })
 

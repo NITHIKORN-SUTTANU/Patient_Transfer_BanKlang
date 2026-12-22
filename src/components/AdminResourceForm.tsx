@@ -4,7 +4,7 @@ import type { AdminAccount } from '../data/seed'
 import type { AdminCatalog, AdminResource } from '../services/adminApi'
 import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
-import { AdminButton, AdminDeleteDialog, AdminField, AdminToggle } from './AdminForms'
+import { AdminButton, AdminDeleteDialog, AdminDeleteSection, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
 import { ServiceSymbol } from './ServiceSymbol'
 import { useUnsavedGuard } from './useUnsavedGuard'
@@ -13,7 +13,7 @@ const support = { standard: 'เดินได้', wheelchair: 'รถเข�
 const typeCapabilities: Record<string, string[]> = { 'ทั่วไป': ['standard'], EMS: ['standard', 'stretcher', 'wheelchair'] }
 const vehicleTypes = Object.keys(typeCapabilities)
 export function AdminResourceForm({ kind, previous, catalog, accounts, activeTripCount = 0, onGoAccounts, onOpenDaysOff, onClose, onSaved }: {
-  kind: 'vehicles' | 'drivers'; previous?: AdminResource; catalog: AdminCatalog; accounts: AdminAccount[]; activeTripCount?: number; onGoAccounts?: () => void; onOpenDaysOff?: () => void; onClose: () => void; onSaved: () => void;
+  kind: 'vehicles' | 'drivers'; previous?: AdminResource; catalog: AdminCatalog; accounts: AdminAccount[]; activeTripCount?: number; onGoAccounts?: () => void; onOpenDaysOff?: () => void; onClose: () => void; onSaved: (message?: string) => void;
 }) {
   const [name, setName] = useState(previous?.name ?? '')
   const [plate, setPlate] = useState(previous?.plate ?? '')
@@ -55,12 +55,13 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
     } catch (error) { setError(adminError(error)) }
     finally { pending.current = false; setBusy(false) }
   }
+  const deleteBlocked = !previous || previous.busy === false ? null : previous.busy ? `${noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน` : `ยังตรวจสอบไม่ได้ว่าลบ${noun}นี้ได้หรือไม่ กรุณาโหลดข้อมูลใหม่`
   // FR-044: blocked while it has current or future work; never used → removed; only finished work → hidden, history kept.
   async function remove(note: string) {
     if (!previous) return
     try { await staffRequest(`/admin/resources/${kind}/${previous.id}/delete`, { expectedRevision: previous.revision, reason: note }) }
     catch (error) { throw new Error(adminError(error)) }
-    onSaved()
+    onSaved(`ลบ${noun} ${previous.name} แล้ว`)
   }
   return <><BookingModal title={`${previous ? 'แก้ไข' : 'เพิ่ม'}${noun}`} className="admin-modal admin-editor-modal" onClose={requestClose}>
     <form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}>
@@ -90,8 +91,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
         <AdminToggle label={kind === 'vehicles' ? 'สถานะรถ' : 'สถานะคนขับ'} checked={active} onChange={value => { setActive(value); setConfirmation(false) }} />
         {!previous && <p className="admin-muted">{noun}ใหม่พร้อมใช้งานทันทีที่บันทึก ระบบถือว่า{noun}เริ่มงานที่ศูนย์รถทุกเช้า</p>}
         {kind === 'drivers' && <div className="admin-hours-summary"><p className="admin-muted">เวลาทำงาน: ตามเวลาให้บริการ{serviceHours && ` ${serviceHours}`} ทุกวัน (ยกเว้นวันหยุด) ออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง{!previous && ' กำหนดวันหยุดได้หลังบันทึก ในจัดการคนขับ'}</p>{previous && onOpenDaysOff && <AdminButton secondary onClick={() => leave(onOpenDaysOff)}>วันหยุด / วันลา</AdminButton>}</div>}
-        {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={previous.busy !== false} aria-describedby={previous.busy ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบ{noun}</button>
-          {previous.busy && <p id="delete-blocked-note" className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน</p>}</div>}
+        {previous && <AdminDeleteSection label={`ลบ${noun}`} alternative="ถ้าหยุดใช้ชั่วคราว ให้ปิดใช้งานแทนการลบ" blocked={deleteBlocked} onDelete={() => setDeleting(true)} />}
         <div className={`admin-save-bar${reasonNeeded ? '' : ' admin-save-bar-plain'}`}>
           {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
           {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}

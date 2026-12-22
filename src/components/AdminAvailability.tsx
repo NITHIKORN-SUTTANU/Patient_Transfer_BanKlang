@@ -89,7 +89,7 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onBack, on
             <td className="col-action">{confirming ? <span className="admin-day-off-confirm">
               <button type="button" className="admin-day-off-remove-confirm" disabled={busy} aria-label={`ยืนยันยกเลิกวันหยุด ${group.label}`} onClick={() => void removeDayOff(group)}>{busy ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิก'}</button>
               <button type="button" className="admin-day-off-keep" disabled={busy} onClick={() => setRemoving('')}>ไม่ยกเลิก</button>
-            </span> : <button type="button" className="admin-day-off-remove" disabled={busy} aria-label={`ยกเลิกวันหยุด ${group.label}`} onClick={() => setRemoving(group.key)}>ยกเลิก</button>}</td>
+            </span> : <button type="button" className="admin-danger-outline admin-day-off-remove" disabled={busy} aria-label={`ยกเลิกวันหยุด ${group.label}`} onClick={() => setRemoving(group.key)}>ยกเลิก</button>}</td>
           </tr>
         })}</tbody>
       </table></div> : <div className="admin-day-off-empty"><CalendarIcon /><span><strong>ยังไม่มีวันหยุดที่กำหนดไว้</strong><span className="admin-muted">กด “เพิ่มวันหยุด” แล้วแตะวันที่บนปฏิทิน เลือกได้หลายวัน</span></span></div>}

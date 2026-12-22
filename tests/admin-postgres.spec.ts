@@ -82,7 +82,7 @@ test('original admin screens manage resources, windows and driver revocation thr
     const picker = page.getByRole('dialog', { name: 'เลือกวันหยุด' })
     const calendar = picker.getByRole('group', { name: 'วันหยุด' })
     for (const day of ['15', '17']) await calendar.getByRole('button', { name: new RegExp(`^\\S+ ${day} ม\\.ค\\.`) }).click()
-    await picker.getByLabel('เหตุผล (ไม่บังคับ)', { exact: true }).fill('ลาพักร้อนทดสอบ')
+    await picker.getByLabel('เหตุผล (ต้องระบุ)', { exact: true }).fill('ลาพักร้อนทดสอบ')
     await picker.getByRole('button', { name: 'บันทึกวันหยุด', exact: true }).click()
     await expect(picker).toHaveCount(0)
     const list = dialog.getByRole('table', { name: 'วันหยุดที่กำหนดไว้' })

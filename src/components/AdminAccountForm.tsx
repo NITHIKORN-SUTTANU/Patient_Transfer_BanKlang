@@ -2,14 +2,14 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AdminAccount } from '../data/seed'
 import { accountRoleLabels } from '../data/actors'
-import { AdminButton, AdminDeleteDialog, AdminField, AdminToggle } from './AdminForms'
+import { AdminButton, AdminDeleteDialog, AdminDeleteSection, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
 import { ServiceSymbol } from './ServiceSymbol'
 import { useUnsavedGuard } from './useUnsavedGuard'
 import { adminError, type StaffAccount } from '../services/adminApi'
 import { staffRequest, staffSession, useStaffSession } from '../services/staffSession'
 
-export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: { previous?: AdminAccount; accounts?: AdminAccount[]; onClose: () => void; onSaved: () => void }) {
+export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: { previous?: AdminAccount; accounts?: AdminAccount[]; onClose: () => void; onSaved: (message?: string) => void }) {
   const session = useStaffSession()
   const [name, setName] = useState(previous?.name ?? '')
   const [username, setUsername] = useState(previous?.username ?? '')
@@ -51,7 +51,7 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
     finally { pending.current = false; setBusy(false) }
   }
   const own = previous?.id === session.user?.id
-  // Why delete is unavailable, shown under the disabled link; null when it can be deleted.
+  // Why delete is unavailable, shown beside the disabled button; null when it can be deleted.
   const deleteBlocked = !previous ? null : own ? 'ลบบัญชีของตนเองไม่ได้'
     : previous.linkedDriver ? 'บัญชีนี้ผูกกับข้อมูลคนขับ ต้องลบข้อมูลคนขับก่อน จึงจะลบบัญชีได้'
     : previous.role === 'Admin' && previous.active && activeAdminsCount <= 1 ? 'ต้องมีผู้ดูแลระบบที่ใช้งานได้อย่างน้อยหนึ่งบัญชี จึงลบบัญชีนี้ไม่ได้'
@@ -61,7 +61,7 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
     if (!previous) return
     try { await staffRequest(`/admin/accounts/${previous.id}/delete`, { expectedRevision: previous.revision, reason: note }) }
     catch (error) { throw new Error(adminError(error)) }
-    onSaved()
+    onSaved(`ลบบัญชี ${previous.name} แล้ว`)
   }
   return <><BookingModal title={previous ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} className="admin-modal admin-editor-modal" onClose={requestClose}>
     <form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}>
@@ -71,8 +71,7 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
         <AdminField label="บทบาทและสิทธิ์"><select value={role} onChange={event => { setRole(event.target.value as AdminAccount['role']); setConfirmed(false) }}>{(['Dispatcher', 'Driver', 'Admin'] as const).map(value => <option key={value} value={value}>{accountRoleLabels[value]}</option>)}</select></AdminField>
         <AdminField label={previous ? 'รหัสผ่านใหม่ (เว้นว่างเพื่อคงเดิม)' : 'รหัสผ่านเริ่มต้น'}><input type="password" autoComplete="new-password" required={!previous} minLength={12} maxLength={512} value={password} onChange={event => { setPassword(event.target.value); setConfirmed(false) }} /></AdminField>
         <AdminToggle label="สถานะบัญชี" checked={active} onChange={value => { setActive(value); setConfirmed(false) }} on="ใช้งานอยู่" off="ระงับการใช้งาน" />
-        {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={!!deleteBlocked} aria-describedby={deleteBlocked ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบบัญชี</button>
-          {deleteBlocked && <p id="delete-blocked-note" className="admin-muted">{deleteBlocked}</p>}</div>}
+        {previous && <AdminDeleteSection label="ลบบัญชี" alternative="ถ้าหยุดใช้ชั่วคราว ให้ระงับการใช้งานแทนการลบ" blocked={deleteBlocked} onDelete={() => setDeleting(true)} />}
         <div className={`admin-save-bar${reasonNeeded ? '' : ' admin-save-bar-plain'}`}>
           {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
           {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}

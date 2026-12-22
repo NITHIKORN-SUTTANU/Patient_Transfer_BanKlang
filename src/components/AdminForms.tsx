@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { AdminAccount, AdminSettings, DemoState, Driver, Vehicle } from '../data/seed'
 import { BookingButton, BookingModal, FieldNeed } from './BookingUI'
+import { ServiceSymbol } from './ServiceSymbol'
 import { TimeField } from './TimeField'
 import { defaultSettings, saveAdmin, type AdminCategory } from '../services/admin'
 import { PickupMap } from './LocationMap'
@@ -10,6 +11,11 @@ import { PickupMap } from './LocationMap'
 export type AdminEntity = AdminAccount | AdminSettings | Driver | Vehicle
 export interface AdminEditor { category: AdminCategory; previous?: AdminEntity; disable?: boolean; settingsSection?: 'center' | 'serviceArea' | 'hours' }
 export function AdminButton(props: Parameters<typeof BookingButton>[0]) { return <BookingButton {...props} className={`admin-button ${props.className || ''}`} /> }
+/** Last part of an edit pop-up: the delete button, with what to do instead or why it cannot be deleted. */
+export function AdminDeleteSection({ label, alternative, blocked, onDelete }: { label: string; alternative: string; blocked: string | null; onDelete: () => void }) {
+  return <div className="admin-delete-row"><p id="admin-delete-note" className="admin-muted">{blocked ?? alternative}</p>
+    <button type="button" className="admin-danger-outline" disabled={!!blocked} aria-describedby="admin-delete-note" onClick={onDelete}><ServiceSymbol kind="trash" />{label}</button></div>
+}
 // FR-044 delete confirmation: its own pop-up with what happens and a required note (sent as the audit reason).
 export function AdminDeleteDialog({ title, name, consequence, hint, onConfirm, onClose }: { title: string; name: string; consequence: string; hint: string; onConfirm: (note: string) => Promise<void>; onClose: () => void }) {
   const [note, setNote] = useState('')
@@ -18,7 +24,7 @@ export function AdminDeleteDialog({ title, name, consequence, hint, onConfirm, o
   const pending = useRef(false)
   async function confirm() {
     if (pending.current) return
-    if (!note.trim()) { setError('กรุณาระบุหมายเหตุการลบ'); return }
+    if (!note.trim()) { setError('กรุณาระบุเหตุผลในการลบ'); return }
     pending.current = true; setBusy(true); setError('')
     try { await onConfirm(note.trim()) } catch (failure) { setError(failure instanceof Error ? failure.message : 'ลบไม่สำเร็จ กรุณาลองอีกครั้ง') }
     finally { pending.current = false; setBusy(false) }
@@ -28,9 +34,9 @@ export function AdminDeleteDialog({ title, name, consequence, hint, onConfirm, o
       <p>ต้องการลบ <strong>{name}</strong> ใช่หรือไม่</p>
       <p className="admin-warning">{consequence}</p>
       <p className="admin-muted">{hint}</p>
-      <AdminField label="เหตุผลในการลบ" need="required"><textarea data-initial-focus required maxLength={1000} disabled={busy} value={note} onChange={event => { setNote(event.target.value); setError('') }} /></AdminField>
+      <AdminField label="เหตุผลในการลบ" need="required"><textarea data-initial-focus required aria-invalid={!!error && !note.trim()} maxLength={1000} disabled={busy} value={note} onChange={event => { setNote(event.target.value); setError('') }} /></AdminField>
       {error && <p role="alert" className="admin-error">{error}</p>}
-      <div className="admin-form-actions"><AdminButton secondary disabled={busy} onClick={onClose}>ยกเลิก</AdminButton><AdminButton danger disabled={busy} onClick={() => void confirm()}>{busy ? 'กำลังลบ…' : title}</AdminButton></div>
+      <div className="admin-form-actions"><AdminButton secondary disabled={busy} onClick={onClose}>ยกเลิก</AdminButton><AdminButton danger disabled={busy} onClick={() => void confirm()}>{!busy && <ServiceSymbol kind="trash" />}{busy ? 'กำลังลบ…' : title}</AdminButton></div>
     </div>
   </BookingModal>
 }
