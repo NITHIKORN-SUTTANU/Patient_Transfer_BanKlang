@@ -51,9 +51,10 @@ const VEHICLES = [
 ]
 const DRIVERS = ['นายสมชาย ทาสม', 'นายบุญส่ง ปินตา', 'นายวิชัย แสนคำ', 'นายประพันธ์ อินต๊ะ']
 
-function usage(message) { process.stderr.write(`${message}\nUsage: showcase.mjs add [--small | --one-driver] | live | status | remove\n`); process.exit(1) }
+function usage(message) { process.stderr.write(`${message}\nUsage: showcase.mjs add [--small | --one-driver] | live | status | remove [--also BOOKING-REFERENCE ...]\n`); process.exit(1) }
 const mode = process.argv[2]
 const SMALL = process.argv.includes('--small')
+const ALSO = process.argv.includes('--also') ? process.argv.slice(process.argv.indexOf('--also') + 1) : []
 // --one-driver: 22 bookings for one vehicle and one driver: 14 in the last six days, 3 today,
 // 3 assigned in the next two days and 2 new requests waiting for the dispatcher. Of the 14,
 // four passed their day without anyone closing them, so the dispatcher can try
@@ -62,6 +63,7 @@ const SMALL = process.argv.includes('--small')
 // failed or rejected.
 const ONE = !SMALL && process.argv.includes('--one-driver')
 if (!['add', 'live', 'status', 'remove'].includes(mode)) usage('Choose a mode.')
+if (ALSO.length && mode !== 'remove' || process.argv.includes('--also') && !ALSO.length) usage('--also needs booking references and works only with remove.')
 if (!process.env.DATABASE_URL) usage('DATABASE_URL is required.')
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 15000 })
 const log = text => process.stdout.write(`${text}\n`)
@@ -96,11 +98,24 @@ async function remove() {
     await client.query("SET LOCAL lock_timeout='20s'")
     const ids = await showcaseIds(client)
     if (!ids.userIds.length) { await client.query('ROLLBACK'); log('No showcase data found.'); return }
-    const bookingIds = ids.bookings.map(row => row.id)
-    const { rows: foreign } = await client.query(`SELECT count(*)::int AS n FROM patient_transfer.schedules s
+    // Test bookings made by hand that the owner names after --also are deleted together with the showcase data.
+    const { rows: also } = await client.query('SELECT id,reference FROM patient_transfer.bookings WHERE reference = ANY($1::text[])', [ALSO])
+    const unknown = ALSO.filter(reference => !also.some(row => row.reference === reference))
+    if (unknown.length) throw new Error(`No booking has the reference ${unknown.join(', ')}. Nothing was deleted.`)
+    const bookingIds = [...new Set([...ids.bookings, ...also].map(row => row.id))]
+    const { rows: unlinked } = await client.query(`SELECT b.reference FROM patient_transfer.bookings b WHERE b.id = ANY($3::uuid[]) AND NOT EXISTS(
+      SELECT 1 FROM patient_transfer.schedules s WHERE s.booking_id=b.id
+      AND (s.vehicle_id = ANY($1::uuid[]) OR s.driver_id = ANY($2::uuid[]) OR s.previous_booking_id = ANY($4::uuid[])))`, [ids.vehicleIds, ids.driverIds, also.map(row => row.id), bookingIds])
+    if (unlinked.length) throw new Error(`Not linked to showcase data: ${unlinked.map(row => row.reference).join(', ')}. Nothing was deleted.`)
+    const { rows: foreign } = await client.query(`SELECT DISTINCT b.reference,b.status,to_char(b.appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM-DD HH24:MI') AS appointment
+      FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id
       WHERE (s.vehicle_id = ANY($1::uuid[]) OR s.driver_id = ANY($2::uuid[]) OR s.previous_booking_id = ANY($3::uuid[]))
       AND NOT (s.booking_id = ANY($3::uuid[]))`, [ids.vehicleIds, ids.driverIds, bookingIds])
-    if (foreign[0].n) throw new Error(`${foreign[0].n} real schedule(s) use showcase vehicles, drivers or trips; reassign them first. Nothing was deleted.`)
+    // Past assignments stay as history, so moving or cancelling such a booking does not free it.
+    if (foreign.length) throw new Error(`${foreign.length} other booking(s) used showcase vehicles, drivers or trips. Nothing was deleted.
+${foreign.map(row => `  ${row.reference}  appointment ${row.appointment}  ${row.status}`).join('\n')}
+If these are only your own tests, delete them too:
+  node --experimental-strip-types scripts/database/showcase.mjs remove --also ${foreign.map(row => row.reference).join(' ')}`)
     const { rows: tables } = await client.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='patient_transfer' AND c.relkind='r'`)
     // History tables are append-only; switch their guards off inside this transaction only.
