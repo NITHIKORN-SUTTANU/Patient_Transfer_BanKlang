@@ -1,3 +1,4 @@
+import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
 import { test, expect } from '@playwright/test'
 import { startOperationalTestApi, ids } from './helpers/operational-postgres'
@@ -139,9 +140,7 @@ test('original citizen draft survives a server cutoff rejection and submits an e
     await page.getByRole('button', { name: /15 มกราคม/ }).click()
     await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
     await page.locator('.booking-input-trigger').nth(1).click()
-    await page.getByRole('listbox', { name: 'ชั่วโมง', exact: true }).press('9')
-    await page.getByRole('listbox', { name: 'นาที', exact: true }).press('Home')
-    await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+    await chooseSlot(page, '09:00')
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
     await chooseCitizenPickup(page, 18.59, 99.05)
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
@@ -157,12 +156,11 @@ test('original citizen draft survives a server cutoff rejection and submits an e
     await expect(page.getByLabel('ชื่อผู้ป่วย *', { exact: true })).toHaveValue('ผู้ป่วยทดสอบขอบเขตเวลา')
     await expect(page.getByLabel('เบอร์โทรศัพท์ของคุณ *', { exact: true })).toHaveValue('0800000000')
     await page.locator('.booking-input-trigger').nth(1).click()
-    await page.getByRole('listbox', { name: 'นาที', exact: true }).press('ArrowDown')
-    await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+    await chooseSlot(page, '10:00')
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
     await expect(page.locator('.booking-pickup-value strong')).toContainText(Number('18.59').toFixed(6))
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
-    f.control.now = '2030-01-13T02:01:00.000Z'
+    f.control.now = '2030-01-13T03:00:00.000Z'
     const accepted = page.waitForResponse(r => r.url().endsWith('/api/bookings') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'ลองส่งคำขออีกครั้ง', exact: true }).click()
     const success = await accepted
@@ -173,7 +171,7 @@ test('original citizen draft survives a server cutoff rejection and submits an e
     expect(rows).toHaveLength(1)
     const row = rows[0]
     expect(row.appointment_at.getTime() - row.submitted_at.getTime()).toBe(48 * 3600000)
-    expect(row.appointment_at.toISOString()).toBe('2030-01-15T02:01:00.000Z')
+    expect(row.appointment_at.toISOString()).toBe('2030-01-15T03:00:00.000Z')
     expect(row.patient_name).toBe('ผู้ป่วยทดสอบขอบเขตเวลา')
     expect(row.pickup_address).toBe('จุดรับบนแผนที่')
     expect(row.line_subject).toBe(subject)

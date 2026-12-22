@@ -743,20 +743,23 @@ test('authenticated API persists complete synthetic journeys',async t=>{
         assert.deepEqual(await slots(),{date:'2030-03-12',fullHours:[]})
         const day=clock=>({appointmentAt:`2030-03-12T${clock}:00+07:00`})
         // Two people submit for the same hour at the same moment: exactly one is accepted.
-        const raced=await Promise.allSettled([intake('12',day('09:00')),intake('12',day('09:59'))])
+        const raced=await Promise.allSettled([intake('12',day('09:00')),intake('12',day('09:00'))])
         assert.deepEqual(raced.map(result=>result.status).sort(),['fulfilled','rejected'])
-        const refused=await intake('12',day('09:30'),422)
+        const refused=await intake('12',day('09:00'),422)
         assert.deepEqual([refused.details.code,refused.details.field],['BOOKING_HOUR_FULL','time'])
+        // Only whole hours can be booked.
+        for(const clock of ['10:30','10:01','15:59']) assert.deepEqual((({code,field})=>[code,field])((await intake('12',day(clock),422)).details),['BOOKING_NOT_HOURLY','time'])
+        await intake('12',{appointmentAt:'2030-03-12T10:00:00.001+07:00'},422)
         // The next hour is free, and exactly 16:00 is a place of its own.
-        await intake('12',day('10:00'));await intake('12',day('15:59'));await intake('12',day('16:00'))
+        await intake('12',day('10:00'));await intake('12',day('15:00'));await intake('12',day('16:00'))
         assert.deepEqual((await slots()).fullHours,[9,10,15,16])
         // Rejection gives the place back.
         await command(raced.find(result=>result.status==='fulfilled').value,'REJECT',{reason:'Synthetic',rejectionKind:'other'})
         assert.deepEqual((await slots()).fullHours,[10,15,16])
-        await intake('12',day('09:30'))
+        await intake('12',day('09:00'))
         // A higher limit opens the hour again; lowering it keeps the bookings already made.
         await limit(2);assert.deepEqual((await slots()).fullHours,[])
-        await intake('12',day('09:45'));await limit(1)
+        await intake('12',day('09:00'));await limit(1)
         assert.deepEqual((await slots()).fullHours,[9,10,15,16])
         const audit=(await auditEvents()).find(event=>event.action==='UPDATE_BOOKING_LIMIT'&&event.before?.bookingsPerHour===2&&event.after.bookingsPerHour===1)
         assert.ok(audit)

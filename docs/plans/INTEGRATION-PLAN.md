@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Fixed hourly slots (23 December 2026, owner decision; FR-057 and TC-A07 revised in both SRS editions):** citizens choose 07:00, 08:00 … from buttons instead of the hour/minute wheels; the server refuses other times (`BOOKING_NOT_HOURLY`). Dispatcher changes may still use exact times; existing bookings keep theirs. No migration. Conflict checks at assignment are unchanged, because one trip can take longer than an hour.
+
 - **Service closure days can be deleted (23 December 2026, owner request; FR-046, FR-050 and TC-A02 changed in both SRS editions):** การตั้งค่าระบบ → วันปิดบริการ rows have ลบ with an inline confirmation; it replaces the reopen switch in the screen. No migration, no reason; audited as `DELETE_CLOSURE`; existing bookings and waiting reviews stay.
 
 - **Bookings per hour (23 December 2026, owner decision; FR-057 and TC-A07 added to both SRS editions):** the administrator sets how many bookings citizens may make per clock hour (การตั้งค่าระบบ → ทั่วไป; 1–20, default 1; exactly the closing time is its own hour). The time picker marks full hours and offers the nearest free ones; the server refuses a full hour under the operational lock. Travel calculation and conflict checks are unchanged, and dispatcher time changes are not limited. **Migration `034_bookings_per_hour` must be applied to the live database before pushing.** The owner sets the live service hours to 07:00–16:00 in admin; the default stays 08:00.

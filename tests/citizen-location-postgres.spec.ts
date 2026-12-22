@@ -1,3 +1,4 @@
+import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
 import { test, expect } from '@playwright/test'
 import { startOperationalTestApi, ids } from './helpers/operational-postgres'
@@ -46,9 +47,7 @@ for (const mode of ['denied', 'timeout', 'late', 'outside', 'inactive', 'address
     await page.getByRole('button', { name: /15 มกราคม/ }).click()
     await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
     await page.locator('.booking-input-trigger').nth(1).click()
-    await page.getByRole('listbox', { name: 'ชั่วโมง', exact: true }).press('9')
-    await page.getByRole('listbox', { name: 'นาที', exact: true }).press('Home')
-    await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+    await chooseSlot(page, '09:00')
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
     await expect(page.getByRole('radio', { name: 'เลือกจุดบนแผนที่', exact: true })).toBeChecked()
     await expect(page.getByLabel('ที่อยู่จุดรับ *')).toHaveCount(0)

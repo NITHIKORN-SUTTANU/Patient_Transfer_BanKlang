@@ -1,3 +1,4 @@
+import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
@@ -81,24 +82,26 @@ async function patient(page: Page, profile = true) {
   await page.getByRole('button', { name: /15 มกราคม/ }).click()
   await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
   await page.locator('.booking-input-trigger').nth(1).click()
-  await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  await chooseSlot(page, '10:00')
   await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'การช่วยเหลือและจุดรับ', exact: true })).toBeVisible()
 }
 
-test('appointment picker offers only the default 08:00 through 16:00 Bangkok time', async ({ page }) => {
+test('appointment picker offers only whole hours from 08:00 through 16:00 by default', async ({ page }) => {
   await setup(page)
   await consent(page)
   await page.locator('.booking-input-trigger').nth(1).click()
   const dialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
-  const hours = dialog.getByRole('listbox', { name: 'ชั่วโมง' })
-  await expect(hours.getByRole('option')).toHaveText(['08', '09', '10', '11', '12', '13', '14', '15', '16'])
-  await hours.focus()
-  await hours.press('End')
-  await expect(dialog.getByRole('listbox', { name: 'นาที' }).getByRole('option')).toHaveText(['00'])
+  await expect(dialog.getByRole('group', { name: 'เวลานัดหมาย' }).getByRole('button')).toHaveText(['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'])
+  await expect(dialog.getByText('ถ้านัดไม่ตรงชั่วโมง ให้เลือกเวลาก่อนนัด เช่น นัด 09:30 เลือก 09:00', { exact: true })).toBeVisible()
+  // Nothing is chosen for the citizen.
+  await expect(dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: '16:00', exact: true }).click()
   await expect(dialog.getByText('16:00 น.', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
   await expect(page.locator('.booking-input-trigger').nth(1)).toContainText('16:00')
+  await page.locator('.booking-input-trigger').nth(1).click()
+  await expect(dialog.getByRole('button', { name: '16:00', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('FR-053 appointment picker follows administrator-set service hours', async ({ page }) => {
@@ -107,41 +110,40 @@ test('FR-053 appointment picker follows administrator-set service hours', async 
   await consent(page)
   await page.locator('.booking-input-trigger').nth(1).click()
   const dialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
-  await expect(dialog.getByText('เลือกเวลานัดระหว่าง 08:30–18:15 น.', { exact: true })).toBeVisible()
-  const hours = dialog.getByRole('listbox', { name: 'ชั่วโมง' })
-  await expect(hours.getByRole('option')).toHaveText(['08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18'])
-  await hours.focus()
-  await hours.press('Home')
-  await expect(dialog.getByRole('listbox', { name: 'นาที' }).getByRole('option').first()).toHaveText('30')
-  await hours.press('End')
-  const minutes = dialog.getByRole('listbox', { name: 'นาที' }).getByRole('option')
-  await expect(minutes).toHaveCount(16)
-  await expect(minutes.last()).toHaveText('15')
+  await expect(dialog.getByText('เลือกเวลานัดระหว่าง 09:00–18:00 น.', { exact: true })).toBeVisible()
+  const slots = dialog.getByRole('group', { name: 'เวลานัดหมาย' }).getByRole('button')
+  await expect(slots).toHaveCount(10)
+  await expect(slots.first()).toHaveText('09:00')
+  await expect(slots.last()).toHaveText('18:00')
 })
 
-test('FR-057 full hours are marked, cannot be confirmed and offer the nearest free hours', async ({ page }) => {
+test('FR-057 full hours are marked and cannot be chosen; a full day asks for another day', async ({ page }) => {
   const fixture = await setup(page)
+  Object.assign(fixture.config, { opensAt: '07:00', closesAt: '16:00' })
   fixture.controls.fullHours = [9, 10]
   await page.setViewportSize({ width: 320, height: 800 })
   await consent(page)
-  await page.locator('.booking-input-trigger').nth(0).click()
+  const triggers = page.locator('.booking-input-trigger')
+  await triggers.nth(0).click()
   await page.getByRole('button', { name: /15 มกราคม/ }).click()
   await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
-  await page.locator('.booking-input-trigger').nth(1).click()
+  await triggers.nth(1).click()
   const dialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
-  const hours = dialog.getByRole('listbox', { name: 'ชั่วโมง' })
-  // 10:30 is the usual start; its hour is full, so the wheel starts on the nearest free one.
-  await expect(hours.getByRole('option', { selected: true })).toHaveText('11')
-  await expect(hours.getByRole('option').filter({ hasText: 'เต็ม' })).toHaveText(['09เต็ม', '10เต็ม'])
-  await hours.getByRole('option', { name: '09 เต็ม' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('ช่วง 09:00 น. มีผู้จองเต็มแล้ว')
-  await expect(dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '09:00 เต็ม' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '10:00 เต็ม' })).toBeDisabled()
+  await dialog.getByRole('button', { name: '08:00', exact: true }).click()
+  for (const width of process.env.SHOTS ? [390, 1280, 320] : []) { await page.setViewportSize({ width, height: 844 }); await page.screenshot({ path: `${process.env.SHOTS}/grid-${width}.png` }) }
   expect((await new AxeBuilder({ page }).include('dialog[open]').analyze()).violations).toEqual([])
-  await dialog.getByRole('button', { name: '08:00 น.', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
-  await expect(page.locator('.booking-input-trigger').nth(1)).toContainText('08:00')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  await expect(triggers.nth(1)).toContainText('08:00')
+  fixture.controls.fullHours = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+  await triggers.nth(0).click()
+  await page.getByRole('button', { name: /16 มกราคม/ }).click()
+  await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
+  await triggers.nth(1).click()
+  await expect(dialog.getByRole('alert')).toHaveText('วันนี้ไม่มีเวลาว่างแล้ว กรุณาเลือกวันอื่น')
+  await expect(dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true })).toBeDisabled()
 })
 
 test('FR-057 an hour taken before submission returns the citizen to the time field with the form kept', async ({ page }) => {
@@ -431,7 +433,7 @@ test('citizen forms, validation messages and picker dialogs pass automated check
   await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
   await page.getByRole('button', { name: /เวลานัดหมาย \*/ }).click()
   await axeClean(page)
-  await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  await chooseSlot(page, '10:00')
   await page.getByRole('button', { name: 'ใช้ข้อมูลบันทึกไว้', exact: true }).click()
   await page.getByLabel('โรงพยาบาล *', { exact: true }).selectOption('hospital')
   await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()

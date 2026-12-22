@@ -21,3 +21,10 @@ export function isAppointmentClock(clock: string, hours: ServiceHours = DEFAULT_
   const value = Number(h) * 3600 + Number(minutes) * 60 + Number(seconds)
   return value >= clockMinutes(hours.opensAt) * 60 && value <= clockMinutes(hours.closesAt) * 60
 }
+
+/** FR-057: citizens book whole-hour slots only (07:00, 08:00, …). */
+export const isHourlySlot = (clock: string) => /^\d{2}:00(?::00(?:\.0{1,3})?)?$/.test(clock)
+export function hourlySlots(hours: ServiceHours = DEFAULT_SERVICE_HOURS) {
+  const first = Math.ceil(clockMinutes(hours.opensAt) / 60), last = Math.floor(clockMinutes(hours.closesAt) / 60)
+  return Array.from({ length: last - first + 1 }, (_, index) => `${String(first + index).padStart(2, '0')}:00`)
+}

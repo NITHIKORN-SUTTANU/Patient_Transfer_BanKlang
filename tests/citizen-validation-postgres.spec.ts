@@ -1,3 +1,4 @@
+import { chooseSlot } from './time-picker'
 import { test, expect } from '@playwright/test'
 import { startOperationalTestApi, ids } from './helpers/operational-postgres'
 import { recoveryFingerprint } from '../scripts/database/recovery.mjs'
@@ -68,9 +69,7 @@ for (const operation of ['intake', 'profile-replace', 'profile-update'] as const
     await page.getByRole('button', { name: /15 มกราคม/ }).click()
     await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
     await page.locator('.booking-input-trigger').nth(1).click()
-    await page.getByRole('listbox', { name: 'ชั่วโมง', exact: true }).press('9')
-    await page.getByRole('listbox', { name: 'นาที', exact: true }).press('Home')
-    await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+    await chooseSlot(page, '09:00')
     const beforeClient = await recoveryFingerprint(f.pool)
     await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
     await expect(page.getByLabel('ชื่อผู้ป่วย *', { exact: true })).toHaveAttribute('aria-invalid', 'true')

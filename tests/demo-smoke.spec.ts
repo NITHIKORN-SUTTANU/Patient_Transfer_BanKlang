@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { setPickerTime } from './time-picker'
+import { chooseSlot } from './time-picker'
 
 // Demo smoke suite: real screens + the in-browser demo API backend (`npm run test:demo`).
 // Each test runs in a fresh browser context, so it starts from the seeded demo database.
@@ -28,9 +28,7 @@ async function startCitizenBooking(page: Page, patient: string) {
   await expect(dateDialog).toBeHidden()
   await page.locator('.booking-input-trigger').nth(1).click()
   const timeDialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
-  await setPickerTime(page, 'ชั่วโมง', '14')
-  await setPickerTime(page, 'นาที', '0')
-  await timeDialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  await chooseSlot(page, '14:00')
   await expect(timeDialog).toBeHidden()
   await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
 }

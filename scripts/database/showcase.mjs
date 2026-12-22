@@ -42,7 +42,7 @@ const FIRST = ['สมศรี', 'บุญมา', 'คำปัน', 'ศร�
 const YOUNG = ['สุภาพร', 'ณัฐพล', 'วรรณา', 'ธนากร', 'กมลชนก', 'อนุชา', 'พรทิพย์', 'วีระพงษ์', 'ปิยะนุช', 'จิราพร', 'ศักดิ์ชัย', 'นงลักษณ์']
 const LAST = ['ใจคำ', 'คำมูล', 'อินต๊ะ', 'ปัญญาวงค์', 'ศรีวิชัย', 'ไชยวงศ์', 'ธรรมสอน', 'บุญเรือง', 'แสนคำ', 'จันทร์แก้ว', 'อุ่นเรือน', 'กันทะวงค์', 'ปินตา', 'สุริยะ', 'ทาสม']
 const LANDMARKS = ['ใกล้วัดในหมู่บ้าน', 'ตรงข้ามร้านค้าชุมชน', 'ข้างศาลาอเนกประสงค์', 'หลังโรงเรียนประจำหมู่บ้าน', 'ซอยติดตลาดสด', 'บ้านรั้วสีเขียว ปากซอย', 'ใกล้ อสม. ประจำหมู่', '']
-const CLOCKS = ['07:30', '08:00', '08:30', '09:00', '09:00', '09:30', '10:00', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30', '14:00', '14:30', '15:00']
+const CLOCKS = ['07:00', '08:00', '08:00', '09:00', '09:00', '10:00', '10:00', '11:00', '13:00', '13:00', '14:00', '15:00']
 // Types must be ones the admin form offers (ทั่วไป or EMS); only EMS carries wheelchairs.
 const VEHICLES = [
   { name: 'รถตู้รับส่งผู้ป่วย 1', plate: 'นข 4521 ลำพูน', vehicleType: 'EMS', capabilities: ['standard', 'stretcher', 'wheelchair'] },
@@ -284,7 +284,7 @@ async function addShowcase() {
     }
 
     // Booking plan: weekdays busy, weekends light; regulars come back two or three times a week.
-    const plans = SMALL ? families.map((family, i) => ({ day: smallDay, family, clock: ['08:00', '10:30', '13:30'][i], stop: [null, 'pickup', 'assigned'][i] })) : []
+    const plans = SMALL ? families.map((family, i) => ({ day: smallDay, family, clock: ['08:00', '10:00', '13:00'][i], stop: [null, 'pickup', 'assigned'][i] })) : []
     if (ONE) {
       let k = 0
       const add = (day, clock, extra = {}) => plans.push({ day, family: families[k++ % families.length], clock, ...extra })
@@ -294,14 +294,14 @@ async function addShowcase() {
         // Bookings nobody dealt with before their day passed; the missed trip is always the day's last.
         if (d === -2) add(day, '11:00', { missed: 'approved' })
         if (d === -1) add(day, '11:00', { missed: 'requested' })
-        add(day, '13:30', { [-5]: { outcome: 'cancel' }, [-4]: { missed: 'closed', stop: 'assigned' }, [-3]: { outcome: 'failed' }, [-2]: { missed: 'assigned', stop: 'assigned' }, [-1]: { missed: 'assigned', stop: 'assigned' } }[d])
+        add(day, '13:00', { [-5]: { outcome: 'cancel' }, [-4]: { missed: 'closed', stop: 'assigned' }, [-3]: { outcome: 'failed' }, [-2]: { missed: 'assigned', stop: 'assigned' }, [-1]: { missed: 'assigned', stop: 'assigned' } }[d])
       }
-      for (const [clock, stop] of [['08:00', null], ['10:30', 'pickup'], ['13:30', 'assigned']]) add(today, clock, { stop })
+      for (const [clock, stop] of [['08:00', null], ['10:00', 'pickup'], ['13:00', 'assigned']]) add(today, clock, { stop })
       const nextOpen = []
       for (let day = addDays(today, 1); nextOpen.length < 4; day = addDays(day, 1)) if (!closed.has(day)) nextOpen.push(day)
-      add(nextOpen[0], '09:00'); add(nextOpen[0], '13:30'); add(nextOpen[1], '10:00')
+      add(nextOpen[0], '09:00'); add(nextOpen[0], '13:00'); add(nextOpen[1], '10:00')
       // One pinned on the map and one with a typed address only: both can be approved.
-      add(nextOpen[2], '09:30', { pending: true, mapPin: true }); add(nextOpen[3], '13:00', { pending: true, mapPin: false })
+      add(nextOpen[2], '09:00', { pending: true, mapPin: true }); add(nextOpen[3], '13:00', { pending: true, mapPin: false })
     }
     if (!SMALL && !ONE) for (let day = firstDay; day <= lastDay; day = addDays(day, 1)) {
       const dow = weekday(day), target = dow === 0 ? 2 : dow === 6 ? 3 : 9
@@ -322,7 +322,7 @@ async function addShowcase() {
       let clock = pick(openClocks)
       for (let tries = 0; tries < 6 && (busy.get(`${plan.day}${clock}`) ?? 0) >= 2; tries++) clock = pick(openClocks)
       busy.set(`${plan.day}${clock}`, (busy.get(`${plan.day}${clock}`) ?? 0) + 1)
-      plan.appointment = at(plan.day, within(plan.clock ?? (plan.family.regular ? ['07:00', '08:00', '09:30', '10:30', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock)))
+      plan.appointment = at(plan.day, within(plan.clock ?? (plan.family.regular ? ['07:00', '08:00', '09:00', '10:00', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock)))
       const hourOf = clock => `${plan.day}${clock.slice(0, 2)}`
       let chosen = iso(plan.appointment + 7 * 3600000).slice(11, 16)
       if ((perHour.get(hourOf(chosen)) ?? 0) >= bookingsPerHour) {

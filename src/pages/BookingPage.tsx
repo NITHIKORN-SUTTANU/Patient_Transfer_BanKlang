@@ -191,7 +191,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     if (error instanceof ApiError && error.field) {
       const field = ({ contactPhone: 'phone', requesterName: 'contactName', latitude: 'pickup', longitude: 'pickup', hospitalId: 'hospital', mobility: 'assistance', assistance: 'extras' } as Record<string, string>)[error.field] ?? error.field
       go(['patientName', 'contactName', 'phone', 'hospital', 'time'].includes(field) ? 'patient' : 'assistance')
-      showErrors({ [field]: ['PICKUP_VILLAGE_UNAVAILABLE', 'BOOKING_HOUR_FULL'].includes(error.code ?? '') ? citizenError(error) : 'กรุณาตรวจสอบข้อมูลในช่องนี้อีกครั้ง' })
+      showErrors({ [field]: ['PICKUP_VILLAGE_UNAVAILABLE', 'BOOKING_HOUR_FULL', 'BOOKING_NOT_HOURLY'].includes(error.code ?? '') ? citizenError(error) : 'กรุณาตรวจสอบข้อมูลในช่องนี้อีกครั้ง' })
     }
   }
   function patientNext() {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { transitionTrip } from '../src/domain/lifecycle.ts'
 import { assignProductionTrip, modifyProductionTrip } from '../src/domain/assignment.ts'
 import { confirmReservation, routeMilliseconds } from '../src/domain/scheduling.ts'
-import { DEFAULT_SERVICE_HOURS, isAppointmentClock } from '../src/domain/appointmentHours.ts'
+import { DEFAULT_SERVICE_HOURS, isAppointmentClock, isHourlySlot } from '../src/domain/appointmentHours.ts'
 import { serviceHours } from './service-hours.mjs'
 import { ensureDailyWindows } from './daily-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
@@ -387,6 +387,8 @@ export async function createBooking(client,user,body,now,noticeVersion) {
       AND status NOT IN ('CANCELLED','REJECTED'))>=coalesce((SELECT bookings_per_hour FROM patient_transfer.service_settings),1) AS full`,[date,DEFAULT_SERVICE_HOURS.opensAt,DEFAULT_SERVICE_HOURS.closesAt,body.appointmentAt])
   const hours={opensAt:day.opensAt,closesAt:day.closesAt}
   check(isAppointmentClock(clock,hours),422,`Appointment must be between ${hours.opensAt} and ${hours.closesAt} Bangkok time`,{code:'BOOKING_OUTSIDE_HOURS',...hours})
+  // FR-057: citizens book whole-hour slots; a dispatcher may still set an exact time later.
+  check(isHourlySlot(clock),422,'Appointment must start on the hour',{code:'BOOKING_NOT_HOURLY',field:'time'})
   check(!day.closed,422,'Service closed on appointment date',{code:'BOOKING_DATE_CLOSED'})
   // FR-057: the operational lock serializes submissions, so two people cannot take the last place.
   check(!day.full,422,'Appointment hour is fully booked',{code:'BOOKING_HOUR_FULL',field:'time'})

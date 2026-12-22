@@ -1,3 +1,4 @@
+import { isHourlySlot } from '../domain/appointmentHours'
 import {
   BAN_KLANG_DEPOT,
   BAN_KLANG_VILLAGES,
@@ -922,6 +923,7 @@ export async function handleDemoApiRequest<T>(
     const allBookings = mergeWithOverlayBookings(db)
 
     const local = new Date(Date.parse(appointmentAt) + 7 * 3600000).toISOString()
+    if (!isHourlySlot(local.slice(11, 19))) throw new ApiError(422, 'time', 'BOOKING_NOT_HOURLY')
     if (demoFullHours(db, allBookings, local.slice(0, 10)).includes(Number(local.slice(11, 13)))) throw new ApiError(422, 'time', 'BOOKING_HOUR_FULL')
 
     const capacity = checkCitizenSlotCapacity({

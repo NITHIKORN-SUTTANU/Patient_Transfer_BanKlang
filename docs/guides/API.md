@@ -73,7 +73,7 @@ The original driver screens now use this API through verified roster identity. D
 | `POST /api/auth/logout` | Authenticated | Revoke the current session |
 | `POST /api/consents` | Citizen | Record accepted/refused decision for the current notice |
 | `GET /api/profiles` | Citizen | List only the authenticated requester's saved patient profiles |
-| `GET /api/booking-slots?date=YYYY-MM-DD` | Citizen | FR-057: `{date, fullHours}`, the Bangkok clock hours with no place left; no counts or booking details. `POST /api/bookings` for a full hour returns 422 `BOOKING_HOUR_FULL` with field `time` |
+| `GET /api/booking-slots?date=YYYY-MM-DD` | Citizen | FR-057: `{date, fullHours}`, the Bangkok clock hours with no place left; no counts or booking details. `POST /api/bookings` for a full hour returns 422 `BOOKING_HOUR_FULL`, and for a time not on the hour `BOOKING_NOT_HOURLY`, both with field `time` |
 | `POST /api/profiles` | Citizen | Create a saved profile with current accepted consent and eligible pickup |
 | `POST /api/profiles/:id` | Owner citizen | Replace saved profile fields; leave submitted bookings unchanged |
 | `POST /api/bookings` | Citizen | Validate and create an own REQUESTED booking |

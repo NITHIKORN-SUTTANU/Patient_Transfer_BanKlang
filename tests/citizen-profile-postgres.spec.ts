@@ -1,3 +1,4 @@
+import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
@@ -55,9 +56,7 @@ for (const scenario of [null, 'profile', 'intake', 'notice-profile', 'notice-int
       await page.getByRole('button', { name: /15 มกราคม/ }).click()
       await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
       await page.locator('.booking-input-trigger').nth(1).click()
-      await page.getByRole('listbox', { name: 'ชั่วโมง', exact: true }).press('9')
-      await page.getByRole('listbox', { name: 'นาที', exact: true }).press('Home')
-      await page.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+      await chooseSlot(page, '09:00')
       await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
       if (profileId) {
         await page.getByRole('button', { name: 'รถเข็น', exact: true }).click()

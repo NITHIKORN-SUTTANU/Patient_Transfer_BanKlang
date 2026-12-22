@@ -42,7 +42,11 @@ export async function startOperationalTestApi(providers: { liffId?: string; veri
   const command=(booking:ApiBooking,type:string,extra={},role='dispatcher',status=200)=>request(`/bookings/${booking.id}/commands`,role,{eventId:randomUUID(),expectedRevision:booking.revision,expectedExecutionVersion:booking.executionVersion,command:{type,...extra}},status)
   async function requested(clock='09:00') {
     const consent=await request('/consents','citizen',{accepted:true,noticeVersion:'development-v1'},201)
-    return request('/bookings','citizen',{consentId:consent.id,bookingFor:'self',patientName:'ผู้ป่วยทดสอบการตั้งค่า',requesterName:'ผู้ขอทดสอบ',contactPhone:'0800000000',pickupAddress:'จุดรับสังเคราะห์',latitude:18.59,longitude:99.05,villageId:ids.village,hospitalId:ids.hospital,mobility:'standard',appointmentAt:`2030-01-15T${clock}${clock.length === 5 ? ':00' : ''}+07:00`},201) as Promise<ApiBooking>
+    const booking=await request('/bookings','citizen',{consentId:consent.id,bookingFor:'self',patientName:'ผู้ป่วยทดสอบการตั้งค่า',requesterName:'ผู้ขอทดสอบ',contactPhone:'0800000000',pickupAddress:'จุดรับสังเคราะห์',latitude:18.59,longitude:99.05,villageId:ids.village,hospitalId:ids.hospital,mobility:'standard',appointmentAt:`2030-01-15T${clock.slice(0,2)}:00:00+07:00`},201) as Promise<ApiBooking>
+    if (/^\d{2}:00$/.test(clock)) return booking
+    // Citizens book whole hours (FR-057); other times stand for bookings made before that rule.
+    await api.pool.query('UPDATE patient_transfer.bookings SET appointment_at=$2 WHERE id=$1',[booking.id,`2030-01-15T${clock}${clock.length === 5 ? ':00' : ''}+07:00`])
+    return get(booking.id)
   }
   async function assigned(clock='09:00',extra={}) {
     let booking=await requested(clock)
