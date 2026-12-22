@@ -5,7 +5,7 @@ import {bangkokDate} from '../services/booking'
 import {DispatchButton,DispatchModal} from './DispatcherUI'
 import {isInteractiveDemoActive} from '../services/interactiveDemo'
 
-export function MonthlyReportExport() {
+export function MonthlyReportExport({initialMonth}:{initialMonth?:string}={}) {
  const [month,setMonth]=useState(()=>bangkokDate().slice(0,7)),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [open,setOpen]=useState(false)
  const pending=useRef(false)
@@ -22,7 +22,7 @@ export function MonthlyReportExport() {
   }catch(error){setError(dispatcherError(error))}
   finally{pending.current=false;setBusy(false)}
  }
- return <><button type="button" className="dispatch-report-link" aria-haspopup="dialog" onClick={()=>setOpen(true)}>ส่งออกรายงานสรุปรายเดือน</button>
+ return <><button type="button" className="dispatch-report-link" aria-haspopup="dialog" onClick={()=>{if(initialMonth)setMonth(initialMonth);setNotice('');setError('');setOpen(true)}}>ส่งออกรายงานสรุปรายเดือน</button>
   {open&&<DispatchModal title="ส่งออกรายงานสรุปรายเดือน" kind="dispatch-report-modal" onClose={()=>{if(!pending.current)setOpen(false)}} footer={<>
    <DispatchButton disabled={busy||!month} onClick={()=>void download()}>{busy?'กำลังสร้างรายงาน…':'ดาวน์โหลดรายงานรายเดือน (.xlsx)'}</DispatchButton>
   </>}>

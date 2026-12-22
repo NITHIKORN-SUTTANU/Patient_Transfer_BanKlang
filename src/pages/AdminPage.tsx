@@ -12,7 +12,6 @@ import { AdminResourceForm } from '../components/AdminResourceForm'
 import { Toast } from '../components/Toast'
 import { AdminServiceSettings, VillagePointAlert } from '../components/AdminServiceSettings'
 import { NotificationAlert, NotificationFailures } from '../components/NotificationFailures'
-import { MonthlyReportExport } from '../components/MonthlyReportExport'
 import { AdminAvailability } from '../components/AdminAvailability'
 import { AdminSeedDataUtility } from '../components/AdminSeedDataUtility'
 import { ExecutiveAnalyticsDashboard } from '../components/ExecutiveAnalyticsDashboard'
@@ -106,7 +105,6 @@ export function AdminPage() {
       <StaffSidebarProfile />
     </aside>
     <main tabIndex={-1} id="admin-main" ref={main}><header className="admin-heading"><div className="admin-heading-copy"><h1 tabIndex={-1}>{headers[screen][0]}</h1><p>{headers[screen][1]}</p></div><div className="admin-heading-actions">{remote.updatedAt && <p className="admin-updated-at"><i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.</p>}<RefreshIconButton disabled={remote.loading} busy={remote.loading} onClick={remote.reload} /></div></header>
-      {screen === 'history' && <MonthlyReportExport />}
       {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p role="alert" className="admin-error">{remote.error}</p>}
       <Toast message={notice} onClose={() => setNotice('')} />
       
@@ -138,7 +136,7 @@ export function AdminPage() {
           <p className="admin-muted admin-footnote">ตรวจสอบตารางรถและคนขับก่อนมอบหมายงาน</p>
         </section>
       </>}
-      {screen === 'history' && <><Metrics values={[[ 'งานรับ–ส่งทั้งหมด', summaryStatuses.reduce((sum, row) => sum + row.count, 0)], ['เสร็จสิ้น', summaryStatuses.find(row => row.status === 'COMPLETED')?.count ?? 0], ['ยุติการเดินทาง', summaryStatuses.find(row => row.status === 'ABORTED')?.count ?? 0]]} /><section className="admin-panel"><h2>ประวัติการเดินรถแบบสรุป</h2><p className="admin-muted">ยอดรวมตามสถานะ รายละเอียดแต่ละเที่ยวอยู่ในรายการด้านล่าง</p><Table className="admin-status-table" headings={['สถานะ', 'จำนวน']} empty={!summaryStatuses.length}>{summaryStatuses.map(row => <tr key={row.status}><th scope="row">{statusLabels[row.status] ?? row.status}</th><td>{row.count}</td></tr>)}</Table><div className="admin-history-link-note"><span className="admin-muted">ดูกราฟแนวโน้มรายเดือน ช่วงเวลานัด หมู่บ้าน และโรงพยาบาล</span><AdminButton secondary onClick={() => go('')}>ไปหน้าภาพรวมระบบ →</AdminButton></div></section><AdminTripList /></>}
+      {screen === 'history' && <AdminTripList refreshKey={remote.updatedAt} onOpenOverview={() => go('')} />}
       {screen === 'settings' && <><Metrics values={[[ 'จองล่วงหน้า', '48 ชม.'], ['ถึงโรงพยาบาลก่อนนัด', '20 นาที'], ['ศูนย์รถ', '1 จุด']]} /><AdminServiceSettings onChanged={remote.reload} visible={!!remote.data && !remote.loading} startAtVillages={hash === '#villages'} /><NotificationFailures admin id="line-delivery" defaultOpen={hash === '#line-delivery'} /></>}
       {screen === 'audit' && <section className="admin-panel"><div className="admin-filters"><AdminField label="ค้นหากิจกรรม"><input type="search" placeholder="เลขที่งาน ชื่อ หรือกิจกรรม" value={search} onChange={e => setSearch(e.target.value)} /></AdminField><AdminField label="ประเภทกิจกรรม"><select value={category} onChange={e => setCategory(e.target.value)}><option value="">ทุกประเภทกิจกรรม</option>{[['trips', 'งานรับส่ง'], ['accounts', 'บัญชี'], ['vehicles', 'รถ'], ['drivers', 'คนขับ'], ['settings', 'การตั้งค่า']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></AdminField></div><div className="admin-filter-summary"><p role="status">แสดง {auditRows.length} จาก {events.length} รายการที่โหลดแล้ว</p>{(search.trim() || category) && <button type="button" className="admin-text-button" onClick={() => { setSearch(''); setCategory('') }}>ล้างตัวกรอง</button>}</div><Table headings={['เวลา', 'ผู้ดำเนินการ', 'กิจกรรม']} empty={!auditRows.length}>{auditRows.map(e => <tr key={e.id}><td>{dispatchDate(e.at)} {dispatchTime(e.at)}</td><td>{e.actor}{e.actorRole && <small>{e.actorRole}</small>}</td><td><button className="admin-text-button" onClick={() => setAuditId(e.id)}>{e.action} {e.recordId}</button>{e.trip ? tripChange(e.trip) && <small>{tripChange(e.trip)}</small> : e.reason && <small>{e.reason}</small>}</td></tr>)}</Table>{remote.auditMore && <AdminButton secondary disabled={remote.loading} onClick={remote.loadMoreAudit}>{remote.loading ? 'กำลังโหลด…' : 'โหลดกิจกรรมก่อนหน้าเพิ่ม'}</AdminButton>}</section>}
       </div></main>

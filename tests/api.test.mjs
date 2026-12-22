@@ -945,6 +945,11 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       for(const secret of ['Synthetic patient','0800000000','Synthetic address','18.59']) assert.equal(text.includes(secret),false,secret)
       const completed=all.find(row=>row.status==='COMPLETED')
       assert.ok(completed.handoverAt&&completed.vehicleName&&completed.driverName&&completed.villageNumber>=1)
+      const first=await request('/admin/trips?month=2030-01&limit=1&status=CANCELLED,REJECTED','admin')
+      assert.equal(Object.values(first.counts).reduce((sum,count)=>sum+count,0),n,'month totals ignore the filter and page size')
+      for(const [status,count] of Object.entries(first.counts)) assert.equal(count,all.filter(row=>row.status===status).length,status)
+      assert.deepEqual((await request('/admin/trips?month=2030-01&limit=100&status=CANCELLED,REJECTED','admin')).trips.map(row=>row.id),all.filter(row=>['CANCELLED','REJECTED'].includes(row.status)).map(row=>row.id),'several statuses')
+      await request('/admin/trips?month=2030-01&status=CANCELLED,LOST','admin',undefined,400)
       const cancelled=(await request('/admin/trips?month=2030-01&status=CANCELLED','admin')).trips
       assert.ok(cancelled.length&&cancelled.every(row=>row.status==='CANCELLED'&&['requester_cancelled','staff_cancelled'].includes(row.endReason)))
       for(const status of ['REJECTED','ABORTED']) for(const row of (await request(`/admin/trips?month=2030-01&status=${status}`,'admin')).trips)

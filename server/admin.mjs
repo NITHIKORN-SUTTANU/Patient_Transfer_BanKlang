@@ -105,9 +105,9 @@ export async function deleteAccount(client,user,id,body,now) {
 const TRIP_STATUSES=['REQUESTED','APPROVED','SCHEDULED','ASSIGNED','PICKING_UP','PICKED_UP','IN_TRANSIT','COMPLETED','CANCELLED','REJECTED','ABORTED']
 export async function adminTrips(client,user,query) {
   check(user.role==='admin',403,'Administrator authority required')
-  const month=query.get('month'),status=query.get('status')||null,cursor=query.get('cursor')
+  const month=query.get('month'),statuses=query.get('status')?.split(',').filter(Boolean)??[],cursor=query.get('cursor')
   check(/^\d{4}-(0[1-9]|1[0-2])$/.test(month??''),400,'Month must be YYYY-MM')
-  check(!status||TRIP_STATUSES.includes(status),400,'Unknown status')
+  check(statuses.every(status=>TRIP_STATUSES.includes(status)),400,'Unknown status')
   let after=null
   if(cursor) {
     const [at,id]=Buffer.from(cursor,'base64url').toString().split('|')
@@ -128,15 +128,18 @@ export async function adminTrips(client,user,query) {
     LEFT JOIN LATERAL (SELECT command,command_data,actor_id FROM patient_transfer.trip_events WHERE booking_id=b.id
       AND command IN ('CANCEL','REJECT','FAILED_PICKUP','REPORT_INCIDENT') ORDER BY sequence DESC LIMIT 1) e ON true
     LEFT JOIN patient_transfer.users u ON u.id=e.actor_id
-    WHERE to_char(b.appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')=$1 AND ($2::text IS NULL OR b.status::text=$2)
+    WHERE to_char(b.appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')=$1 AND (cardinality($2::text[])=0 OR b.status::text=ANY($2::text[]))
       AND ($3::timestamptz IS NULL OR (b.appointment_at,b.id)<($3::timestamptz,$4::uuid))
-    ORDER BY b.appointment_at DESC,b.id DESC LIMIT ${limit+1}`,[month,status,after?.at??null,after?.id??null])
+    ORDER BY b.appointment_at DESC,b.id DESC LIMIT ${limit+1}`,[month,statuses,after?.at??null,after?.id??null])
+  // The month's totals ignore the status filter; they come with the first page only.
+  const counts=after?undefined:Object.fromEntries((await client.query(`SELECT status,count(*)::int AS count FROM patient_transfer.bookings
+    WHERE to_char(appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')=$1 GROUP BY status`,[month])).rows.map(row=>[row.status,row.count]))
   const page=rows.slice(0,limit)
   const reason=row=>row.status==='CANCELLED'?(row.expired?'expired':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
     :row.status==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
     :row.status==='ABORTED'?(row.lastCommand==='FAILED_PICKUP'?'pickup_failed':'incident'):null
   const last=page.at(-1)
-  return {trips:page.map(({lastCommand,rejectionKind,actorRole,expired,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole,expired})})),
+  return {...(counts&&{counts}),trips:page.map(({lastCommand,rejectionKind,actorRole,expired,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole,expired})})),
     nextCursor:rows.length>limit?Buffer.from(`${last.appointmentAt.toISOString()}|${last.id}`).toString('base64url'):null}
 }
 export async function adminSummary(client,user) {
