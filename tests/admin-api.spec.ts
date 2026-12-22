@@ -470,9 +470,12 @@ test('a village point is optional and saved from the map or typed coordinates', 
   await expect(dialog.getByRole('region', { name: 'จุดอ้างอิงหมู่บ้าน', exact: true })).toBeVisible()
   await expect(dialog.getByText(/เลือกสถานที่ใดก็ได้ในหมู่บ้าน/)).toBeVisible()
   const mapsLink = dialog.getByRole('link', { name: /Google Maps/ })
-  // The Google Maps search bar holds exactly the village name.
+  // The subdistrict stops Google jumping from a bare village name to one similar place.
   const searchesFor = (name: string) => new RegExp(`/maps/search/${encodeURIComponent(name)}/@[0-9.]+,[0-9.]+,14z$`)
-  await expect(mapsLink).toHaveAttribute('href', searchesFor('บ้านทดสอบ'))
+  await expect(mapsLink).toHaveAttribute('href', searchesFor('บ้านทดสอบ ตำบลบ้านกลาง'))
+  await dialog.getByLabel('ชื่อ', { exact: true }).fill('บ้านกลาง')
+  await expect(mapsLink).toHaveAttribute('href', searchesFor('บ้านกลาง'))
+  await dialog.getByLabel('ชื่อ', { exact: true }).fill('บ้านทดสอบ')
   await expect(mapsLink).toHaveAttribute('target', '_blank')
   // Google Maps copies both values as one text; pasting it fills both fields and moves the pin.
   await dialog.getByLabel('ละติจูด', { exact: true }).evaluate(input => {
@@ -482,7 +485,7 @@ test('a village point is optional and saved from the map or typed coordinates', 
   })
   await expect(dialog.getByLabel('ลองจิจูด', { exact: true })).toHaveValue('99.02')
   await expect(dialog.getByText('พิกัดที่เลือก 18.590000, 99.020000', { exact: true })).toBeVisible()
-  await expect(mapsLink).toHaveAttribute('href', searchesFor('บ้านทดสอบ'))
+  await expect(mapsLink).toHaveAttribute('href', searchesFor('บ้านทดสอบ ตำบลบ้านกลาง'))
   await expect(dialog.getByRole('link', { name: /ดูจุดที่เลือก/ })).toHaveAttribute('href', /query=18\.59,99\.02$/)
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)

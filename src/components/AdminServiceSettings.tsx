@@ -97,9 +97,12 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   }
   // Only the village pop-up has a section heading above the two cards.
   const PointHeading = kind === 'village' ? 'h4' : 'h3'
-  // The search bar shows only the entered name; the map centre keeps results near the chosen point or the municipality.
+  // Google has no entry for most villages: a bare village name jumps to one similar place (such as a cemetery).
+  // Adding the subdistrict keeps the typed name in the search bar and lists places to choose from.
+  const areaName = getMunicipality().areaName, placeName = name.trim()
+  const mapsQuery = !placeName ? areaName : kind === 'village' && !areaName.includes(placeName) ? `${placeName} ${areaName}` : placeName
   const mapsCenter = point ?? getMunicipality().mapCenter
-  const googleMapsUrl = `https://www.google.com/maps/search/${encodeURIComponent(name.trim() || getMunicipality().areaName)}/@${mapsCenter.latitude},${mapsCenter.longitude},14z`
+  const googleMapsUrl = `https://www.google.com/maps/search/${encodeURIComponent(mapsQuery)}/@${mapsCenter.latitude},${mapsCenter.longitude},14z`
   const manualPending = draftLatitude.trim() !== latitude.trim() || draftLongitude.trim() !== longitude.trim()
   function checkManual(typedLatitude = draftLatitude, typedLongitude = draftLongitude) {
     const typedLat = Number(typedLatitude), typedLng = Number(typedLongitude)
