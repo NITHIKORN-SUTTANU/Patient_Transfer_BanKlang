@@ -145,7 +145,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     finally {pending.current = false;setBusy(false)}
   }
   const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:'จัดการวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ',phone:'แก้ไขเบอร์โทรติดต่อเทศบาล'}[kind]
-  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว ผู้จองเลือกหมู่บ้านจากรายการนี้' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     {kind === 'phone' ? <AdminField label="เบอร์โทรติดต่อเทศบาล"><input type="tel" inputMode="tel" autoComplete="off" required maxLength={16} placeholder={previous?.contactPhone ?? '053xxxxxx'} value={phone} onChange={event => setPhone(event.target.value)} /></AdminField> : kind === 'hours' ? <><p className="admin-muted">เวลานี้เป็นทั้งเวลาที่ประชาชนจองนัดได้และเวลาทำงานของคนขับทุกคน (ยกเว้นวันหยุดของแต่ละคน) คนขับออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง</p><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><TimeField label="เวลาเปิดให้บริการ" required value={opensAt} onChange={setOpensAt} /><TimeField label="เวลาปิดให้บริการ" required value={closesAt} onChange={setClosesAt} />{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : kind === 'village' ? <section className="admin-form-section" aria-labelledby="village-details-title">
       <h3 id="village-details-title">ข้อมูลหมู่บ้าน</h3>
       <div className="admin-village-fields">
@@ -157,10 +157,11 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     {hasPoint && <section className={`admin-parking-location${kind === 'village' ? ' admin-form-section' : ''}`} aria-label={kind === 'village' ? pointName : `ตำแหน่ง${pointName}`}>
       {kind === 'village' && <>
         <h3>{pointName} <small>(ไม่บังคับ)</small></h3>
-        <div className="admin-callout"><ServiceSymbol kind="pin" /><div>
-          <strong>เลือกสถานที่ใดก็ได้ในหมู่บ้าน เช่น วัด ศาลา หรือโรงเรียน</strong>
-          <p>ผู้จองเลือกหมู่บ้านจากรายการนี้ ระบบใช้จุดนี้ประมาณเวลาเดินทาง<mark>เมื่อผู้จองกรอกที่อยู่โดยไม่ปักหมุด</mark> การเปลี่ยนจุดไม่กระทบตารางที่จัดไว้แล้ว</p>
+        <div className="admin-case-note" role="note"><ServiceSymbol kind="alert" /><div>
+          <strong>ใช้ในกรณีที่ผู้จองกรอกที่อยู่โดยไม่ปักหมุด</strong>
+          <p>ระบบจะประมาณเวลาเดินทางจากจุดนี้แทน ถ้าผู้จองปักหมุด ระบบใช้หมุดของผู้จอง การเปลี่ยนจุดไม่กระทบตารางที่จัดไว้แล้ว</p>
         </div></div>
+        <p className="admin-point-tip"><ServiceSymbol kind="pin" /><span>เลือกสถานที่ใดก็ได้ในหมู่บ้าน เช่น วัด ศาลา หรือโรงเรียน</span></p>
       </>}
       <section className="admin-point-card" aria-labelledby="google-point-title">
         <PointHeading id="google-point-title">วิธีที่ 1 · คัดลอกพิกัดจาก Google Maps</PointHeading>

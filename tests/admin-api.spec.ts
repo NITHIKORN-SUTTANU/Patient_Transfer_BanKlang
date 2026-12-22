@@ -469,6 +469,7 @@ test('a village point is optional and saved from the map or typed coordinates', 
   await save()
   await expect(dialog.getByRole('region', { name: 'จุดอ้างอิงหมู่บ้าน', exact: true })).toBeVisible()
   await expect(dialog.getByText(/เลือกสถานที่ใดก็ได้ในหมู่บ้าน/)).toBeVisible()
+  await expect(dialog.getByRole('note')).toContainText('ใช้ในกรณีที่ผู้จองกรอกที่อยู่โดยไม่ปักหมุด')
   const mapsLink = dialog.getByRole('link', { name: /Google Maps/ })
   // The subdistrict stops Google jumping from a bare village name to one similar place.
   const searchesFor = (name: string) => new RegExp(`/maps/search/${encodeURIComponent(name)}/@[0-9.]+,[0-9.]+,14z$`)

@@ -146,11 +146,12 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-form-section h3 small { font-size:15px; font-weight:400; color:#46605c; }
 .admin-form-section + .admin-form-section, .admin-form-section + .admin-field { padding-top:18px; border-top:1px solid #d4e0de; }
 .admin-village-fields { display:grid; grid-template-columns:116px minmax(0, 1fr) auto; gap:14px; }
-.admin-callout { display:flex; gap:12px; padding:14px 16px; border:1px solid #9fcfc0; border-left:4px solid var(--color-primary); border-radius:12px; background:#eaf6f1; color:#1f3b38; line-height:1.6; }
-.admin-callout svg { flex:none; width:24px; height:24px; margin-top:1px; color:var(--color-primary); }
-.admin-callout strong { font-size:16px; }
-.admin-callout p { margin:4px 0 0; font-size:15px; }
-.admin-callout mark { padding:1px 4px; border-radius:4px; background:#ffe9a8; color:#1f3b38; font-weight:700; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+.admin-case-note { display:flex; gap:12px; padding:14px 16px; border:1px solid #e8b04a; border-left:4px solid #b86e00; border-radius:12px; background:#fff6e0; color:#3d2c0a; line-height:1.6; }
+.admin-case-note svg { flex:none; width:24px; height:24px; margin-top:1px; color:#965712; }
+.admin-case-note strong { font-size:16px; color:#7a4300; }
+.admin-case-note p { margin:4px 0 0; font-size:15px; }
+.admin-point-tip { display:flex; gap:8px; margin:0; font-size:15px; font-weight:600; line-height:1.6; color:#1f3b38; }
+.admin-point-tip svg { flex:none; width:22px; height:22px; margin-top:1px; color:var(--color-primary); }
 .admin-parking-location .pickup-map-frame { height:clamp(240px, 36vh, 340px); }
 .admin-parking-location .pickup-map-panel .booking-small { margin-top:8px; }
 @media (max-width: 480px) {

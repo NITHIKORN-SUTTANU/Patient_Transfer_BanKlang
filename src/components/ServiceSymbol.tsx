@@ -1,4 +1,4 @@
-export type ServiceSymbolKind = 'vehicle' | 'person' | 'calendar' | 'settings' | 'home' | 'route' | 'history' | 'people' | 'list' | 'shield' | 'phone' | 'pin' | 'check' | 'clock' | 'hospital' | 'walk' | 'wheel' | 'bed' | 'close'
+export type ServiceSymbolKind = 'vehicle' | 'person' | 'calendar' | 'settings' | 'home' | 'route' | 'history' | 'people' | 'list' | 'shield' | 'phone' | 'pin' | 'check' | 'clock' | 'hospital' | 'walk' | 'alert' | 'wheel' | 'bed' | 'close'
 
 export function ServiceSymbol({ kind = 'vehicle' }: { kind?: ServiceSymbolKind }) {
   const paths = {
@@ -15,6 +15,7 @@ export function ServiceSymbol({ kind = 'vehicle' }: { kind?: ServiceSymbolKind }
     phone: <path d="m8 3 2 5-3 2a14 14 0 0 0 7 7l2-3 5 2v3a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z" />,
     pin: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
     check: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
+    alert: <><path d="M12 4 2.8 20h18.4Z" /><path d="M12 10v4.5m0 2.7v.1" /></>,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5h4" /></>,
     hospital: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 21v-5h6v5M12 6v6m-3-3h6" /></>,
     walk: <><circle cx="13" cy="4" r="2" /><path d="m7 13 3-5h4l3 5h3M12 8l-2 7-4 6m4-6 5 1 2 5" /></>,
