@@ -107,6 +107,9 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const [confirmClose, setConfirmClose] = useState(false)
   // After a paste, show the chosen coordinates above the fixed save bar.
   const pointStatus = useRef<HTMLParagraphElement>(null)
+  const [method, setMethod] = useState<'google' | 'map' | null>(null)
+  const locationSection = useRef<HTMLElement>(null)
+  useEffect(() => { if (method) locationSection.current?.querySelector('.admin-method.is-open')?.scrollIntoView({ block: 'start' }) }, [method])
   useEffect(() => {
     if (pointChanged && document.activeElement?.closest('.admin-point-inputs')) pointStatus.current?.scrollIntoView({ block: 'nearest' })
   }, [latitude, longitude, pointChanged])
@@ -155,6 +158,23 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   }
   // Only the village pop-up has a section heading above the two cards.
   const PointHeading = kind === 'village' ? 'h4' : 'h3'
+  // The two ways to set a point are separate: one is open at a time, and switching drops anything typed but not applied.
+  function chooseMethod(next: 'google' | 'map') {
+    locationRequest.current += 1
+    setLocating(false); setLocationError(''); setManualError(''); setError('')
+    setDraftLatitude(latitude); setDraftLongitude(longitude)
+    setMethod(method === next ? null : next)
+  }
+  const methodHeading = (id: 'google' | 'map', titleId: string, title: string, detail: string) => <PointHeading className="admin-method-heading"><button type="button" aria-expanded={method === id} aria-controls={method === id ? `${titleId}-body` : undefined} aria-describedby={`${titleId}-detail`} onClick={() => chooseMethod(id)}>
+    <span className="admin-method-dot" aria-hidden="true" />
+    <span className="admin-method-copy"><span id={titleId}>{title}</span><small id={`${titleId}-detail`}>{detail}</small></span>
+    {method === id && <span className="admin-method-current">กำลังใช้วิธีนี้</span>}
+    <svg className="admin-method-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+  </button></PointHeading>
+  const pointResult = <div className="admin-point-result">
+    <p ref={pointStatus} className={`admin-point-status${point ? ' is-set' : ''}`} role="status">{point && <ServiceSymbol kind="check" />}<span>{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</span>{point && pointChanged && <span className="admin-point-unsaved">ยังไม่ได้บันทึก</span>}</p>
+    {point && <a className="admin-point-view" href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`} target="_blank" rel="noopener noreferrer">ดูจุดที่เลือก<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a>}
+  </div>
   // Google has no entry for most villages: a bare village name jumps to one similar place (such as a cemetery).
   // Adding the subdistrict keeps the typed name in the search bar and lists places to choose from.
   const areaName = getMunicipality().areaName, placeName = name.trim()
@@ -213,7 +233,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
         <AdminToggle label="สถานะ" checked={active} onChange={setActive} />
       </div>
     </section> : <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
-    {hasPoint && <section className={`admin-parking-location${kind === 'village' ? ' admin-form-section' : ''}`} aria-label={kind === 'village' ? pointName : `ตำแหน่ง${pointName}`}>
+    {hasPoint && <section ref={locationSection} className={`admin-parking-location${kind === 'village' ? ' admin-form-section' : ''}`} aria-label={kind === 'village' ? pointName : `ตำแหน่ง${pointName}`}>
       {kind === 'village' && <>
         <h3>{pointName} <small>{active ? '(ต้องระบุ)' : '(ไม่บังคับเมื่อปิดใช้งาน)'}</small></h3>
         <div className="admin-case-note" role="note"><ServiceSymbol kind="alert" /><div>
@@ -222,23 +242,32 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
         </div></div>
         <p className="admin-point-tip"><ServiceSymbol kind="pin" /><span>เลือกสถานที่ใดก็ได้ในหมู่บ้าน เช่น วัด ศาลา หรือโรงเรียน</span></p>
       </>}
-      <section className="admin-point-card" aria-labelledby="google-point-title">
-        <PointHeading id="google-point-title">วิธีที่ 1 · คัดลอกพิกัดจาก Google Maps</PointHeading>
-        <ol className="admin-point-steps">
-          <li><p>เปิด Google Maps แล้วคลิกขวา (หรือกดค้างบนมือถือ) ที่ตำแหน่ง เพื่อคัดลอกพิกัด</p>
-            <a className="booking-button booking-secondary admin-button" href={googleMapsUrl} target="_blank" rel="noopener noreferrer">เปิด Google Maps<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a></li>
-          <li><p><strong>วางครั้งเดียว</strong>ในช่องใดก็ได้ ระบบแยกให้ทั้งสองช่องและปักหมุดทันที</p>
-            <div className="admin-point-inputs" onPaste={pasteCoordinates}><AdminField label="ละติจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.latitude.toFixed(4)}`} value={draftLatitude} onChange={event => changeCoordinate(event.target.value, draftLatitude, setDraftLatitude)} /></AdminField><AdminField label="ลองจิจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.longitude.toFixed(4)}`} value={draftLongitude} onChange={event => changeCoordinate(event.target.value, draftLongitude, setDraftLongitude)} /></AdminField><AdminButton secondary onClick={() => checkManual()}>ตรวจสอบ</AdminButton></div></li>
-        </ol>
-        {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
-        <p ref={pointStatus} className={`admin-point-status${point ? ' is-set' : ''}`} role="status">{point && <ServiceSymbol kind="check" />}<span>{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</span>{point && pointChanged && <span className="admin-point-unsaved">ยังไม่ได้บันทึก</span>}</p>
-        {point && <a className="admin-point-view" href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`} target="_blank" rel="noopener noreferrer">ดูจุดที่เลือก<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a>}
+      {!method && <>
+        {point && pointResult}
+        <p className="admin-method-prompt">{point ? 'ต้องการเปลี่ยนจุด ให้เลือก 1 วิธี' : 'เลือก 1 วิธีเพื่อตั้งจุด'}</p>
+      </>}
+      <section className={`admin-point-card admin-method${method === 'google' ? ' is-open' : ''}`} aria-labelledby="google-point-title">
+        {methodHeading('google', 'google-point-title', 'วิธีที่ 1 · คัดลอกพิกัดจาก Google Maps', 'ค้นหาสถานที่ใน Google Maps แล้วนำพิกัดมาวาง')}
+        {method === 'google' && <div className="admin-method-body" id="google-point-title-body">
+          <ol className="admin-point-steps">
+            <li><p>เปิด Google Maps แล้วคลิกขวา (หรือกดค้างบนมือถือ) ที่ตำแหน่ง เพื่อคัดลอกพิกัด</p>
+              <a className="booking-button booking-secondary admin-button" href={googleMapsUrl} target="_blank" rel="noopener noreferrer">เปิด Google Maps<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a></li>
+            <li><p><strong>วางครั้งเดียว</strong>ในช่องใดก็ได้ ระบบแยกให้ทั้งสองช่องและปักหมุดทันที</p>
+              <div className="admin-point-inputs" onPaste={pasteCoordinates}><AdminField label="ละติจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.latitude.toFixed(4)}`} value={draftLatitude} onChange={event => changeCoordinate(event.target.value, draftLatitude, setDraftLatitude)} /></AdminField><AdminField label="ลองจิจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.longitude.toFixed(4)}`} value={draftLongitude} onChange={event => changeCoordinate(event.target.value, draftLongitude, setDraftLongitude)} /></AdminField><AdminButton secondary onClick={() => checkManual()}>ตรวจสอบ</AdminButton></div></li>
+          </ol>
+          {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
+          {pointResult}
+          {point && <div className="admin-point-preview"><PickupMap locationName={pointName} value={point} /></div>}
+        </div>}
       </section>
-      <section className="admin-point-card" aria-labelledby="map-point-title">
-        <PointHeading id="map-point-title">วิธีที่ 2 · เลือกบนแผนที่นี้</PointHeading>
-        <AdminButton secondary disabled={locating} onClick={locate}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
-        {locationError && <p className="admin-error" role="alert">{locationError}</p>}
-        <PickupMap locationName={pointName} value={point} onChange={selectPoint} />
+      <section className={`admin-point-card admin-method${method === 'map' ? ' is-open' : ''}`} aria-labelledby="map-point-title">
+        {methodHeading('map', 'map-point-title', 'วิธีที่ 2 · เลือกบนแผนที่นี้', 'ค้นหา เลื่อนแผนที่ หรือใช้ตำแหน่งปัจจุบัน')}
+        {method === 'map' && <div className="admin-method-body" id="map-point-title-body">
+          <AdminButton secondary disabled={locating} onClick={locate}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
+          {locationError && <p className="admin-error" role="alert">{locationError}</p>}
+          <PickupMap locationName={pointName} value={point} onChange={selectPoint} />
+          {pointResult}
+        </div>}
       </section>
     </section>}
     {(kind === 'hospital' || kind === 'closure') && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}

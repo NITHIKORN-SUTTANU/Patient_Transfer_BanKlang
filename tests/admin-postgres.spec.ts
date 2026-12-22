@@ -113,6 +113,7 @@ test('original admin screens manage resources, windows and driver revocation thr
     await page.getByRole('button', { name: '+ เพิ่มโรงพยาบาล', exact: true }).click()
     dialog = page.getByRole('dialog')
     await dialog.getByLabel('ชื่อ', { exact: true }).fill('โรงพยาบาลทดสอบจริง')
+    await dialog.getByRole('button', { name: /วิธีที่ 1/ }).click()
     await dialog.getByLabel('ละติจูด', { exact: true }).fill('18.61')
     await dialog.getByLabel('ลองจิจูด', { exact: true }).fill('99.06')
     await dialog.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()

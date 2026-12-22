@@ -128,7 +128,28 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-parking-location { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .admin-parking-location .pickup-map-panel { margin:0; }
 .admin-point-card { display:flex; flex-direction:column; gap:12px; min-width:0; padding:16px; border:1px solid #c5ded6; border-radius:14px; background:#fff; }
-.admin-point-card > :is(h3, h4) { margin:0; font-size:16px; font-weight:700; color:#1f3b38; }
+.admin-method { padding:0; gap:0; overflow:hidden; scroll-margin-top:14px; }
+.admin-method.is-open { border-color:var(--color-primary); box-shadow:0 0 0 1px var(--color-primary); }
+.admin-point-card > .admin-method-heading { margin:0; font-size:16px; font-weight:700; color:#1f3b38; }
+.admin-method-heading button { display:flex; align-items:center; gap:12px; width:100%; min-height:64px; padding:12px 16px; border:0; border-radius:14px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; transition:background .15s; }
+.admin-method-heading button:hover { background:#f2faf7; }
+.admin-method-heading button:focus-visible { outline:3px solid #f2b33d; outline-offset:-3px; }
+.admin-method.is-open .admin-method-heading button { background:#eaf6f1; border-radius:14px 14px 0 0; }
+.admin-method-dot { flex:none; width:22px; height:22px; border:2px solid #6b807a; border-radius:50%; background:#fff; }
+.admin-method.is-open .admin-method-dot { border:7px solid var(--color-primary); }
+.admin-method-copy { flex:1; min-width:0; display:grid; gap:2px; }
+.admin-method-copy small { font-size:14px; font-weight:400; line-height:1.5; color:#46605c; }
+.admin-method-current { flex:none; padding:2px 10px; border-radius:999px; background:var(--color-primary); color:#fff; font-size:13px; }
+.admin-method-chevron { flex:none; width:22px; height:22px; color:var(--color-primary); transition:transform .2s; }
+.admin-method.is-open .admin-method-chevron { transform:rotate(180deg); }
+.admin-method-body { display:flex; flex-direction:column; gap:12px; min-width:0; padding:16px; animation:admin-method-open .2s ease-out; }
+@keyframes admin-method-open { from { opacity:0; transform:translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .admin-method-body { animation:none; } .admin-method-heading button, .admin-method-chevron { transition:none; } }
+.admin-method-prompt { margin:0; font-size:16px; font-weight:700; color:#1f3b38; }
+.admin-point-result { display:grid; gap:0; min-width:0; }
+.admin-point-result p { margin:0; }
+.admin-parking-location .admin-point-preview .pickup-map-frame { height:200px; }
+.admin-point-preview .pickup-map-coordinates { display:none; }
 .admin-point-card p { margin:0; }
 .admin-point-steps { display:grid; gap:14px; margin:0; padding:0; list-style:none; counter-reset:point-step; }
 .admin-point-steps > li { position:relative; display:grid; gap:8px; min-width:0; padding-left:38px; counter-increment:point-step; }
@@ -139,7 +160,7 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-point-inputs input::placeholder { color:#5c716c; opacity:1; }
 .admin-point-status { display:flex; align-items:center; gap:8px; font-size:15px; color:#46605c; }
 .admin-point-status svg { flex:none; width:20px; height:20px; }
-.admin-point-view { align-self:flex-start; display:inline-flex; align-items:center; min-height:44px; margin-top:-10px; color:var(--color-primary); font-size:15px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.admin-point-view { align-self:flex-start; display:inline-flex; align-items:center; min-height:44px; justify-self:start; color:var(--color-primary); font-size:15px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
 .admin-point-status.is-set { color:var(--color-primary); font-weight:700; }
 .admin-form-section { display:flex; flex-direction:column; gap:14px; min-width:0; }
 .admin-form-section h3 { margin:0; font-size:18px; font-weight:700; color:var(--color-primary); }
@@ -168,7 +189,9 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 @media (max-width: 480px) {
   .admin-village-fields { grid-template-columns:104px minmax(0, 1fr); gap:10px; }
   .admin-village-fields > .admin-field:last-child { grid-column:1 / -1; }
-  .admin-point-card { padding:14px 12px; }
+  .admin-method-heading button { gap:10px; padding:12px; }
+  .admin-method-body { padding:14px 12px; }
+  .admin-method-current { display:none; }
   .admin-point-inputs { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   .admin-point-inputs .admin-button { grid-column:1 / -1; }
   .admin-point-inputs .admin-field input { padding-inline:10px; }
