@@ -455,7 +455,12 @@ test('an active village needs a point, reminded until set and saved from the map
   await enterAdmin(page, '/admin')
   await expect(page.getByText('ตั้งค่าเริ่มต้นยังไม่ครบ: ยังไม่ได้ตั้งจุดอ้างอิง 1 หมู่บ้าน', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /ไปตั้งค่าหมู่บ้าน/ }).click()
-  await page.getByRole('button', { name: /ตั้งค่า หมู่ 5 บ้านทดสอบ/ }).click()
+  // The reminder opens the village list itself, not the top of the settings page.
+  const next = page.getByRole('button', { name: /ตั้งค่า หมู่ 5 บ้านทดสอบ/ })
+  await expect(next).toBeInViewport({ ratio: 1 })
+  await expect(next).toBeFocused()
+  await expect(page.getByText(/ตั้งแล้ว 0 จาก 1 หมู่บ้าน/)).toBeVisible()
+  await next.click()
   await expect(page.getByRole('dialog', { name: 'จัดการหมู่บ้าน', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('row', { name: /บ้านทดสอบ/ })).toContainText('ต้องตั้งค่า')
@@ -474,6 +479,9 @@ test('an active village needs a point, reminded until set and saved from the map
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(fixture.writes.at(-1)).toEqual({ ...base, active: false })
+  // After saving, the page returns to the village list, ready for the next one.
+  await expect(next).toBeInViewport({ ratio: 1 })
+  await expect(next).toBeFocused()
   await save()
   await expect(dialog.getByRole('region', { name: 'จุดอ้างอิงหมู่บ้าน', exact: true })).toBeVisible()
   await expect(dialog.getByText(/เลือกสถานที่ใดก็ได้ในหมู่บ้าน/)).toBeVisible()

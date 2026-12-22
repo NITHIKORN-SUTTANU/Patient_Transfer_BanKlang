@@ -150,6 +150,17 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-case-note svg { flex:none; width:24px; height:24px; margin-top:1px; color:#965712; }
 .admin-case-note strong { font-size:16px; color:#7a4300; }
 .admin-case-note p { margin:4px 0 0; font-size:15px; }
+.admin-setup-note { align-items:center; margin-bottom:16px; }
+.admin-setup-note > svg { align-self:flex-start; }
+.admin-setup-copy { flex:1; min-width:0; }
+.admin-setup-note p { color:#5c4310; }
+.admin-setup-note progress { display:block; width:100%; max-width:360px; height:8px; margin-top:10px; border:0; border-radius:999px; overflow:hidden; appearance:none; background:#f0d9a6; }
+.admin-setup-note progress::-webkit-progress-bar { background:#f0d9a6; }
+.admin-setup-note progress::-webkit-progress-value { background:var(--color-primary); }
+.admin-setup-note progress::-moz-progress-bar { background:var(--color-primary); }
+.admin-setup-note .admin-button { flex:none; width:auto; }
+.admin-village-heading { margin-top:32px; scroll-margin-top:16px; }
+@media (max-width: 767px) { .admin-setup-note { flex-wrap:wrap; } .admin-setup-note .admin-button { width:100%; } .admin-village-heading { scroll-margin-top:84px; } }
 .admin-point-tip { display:flex; gap:8px; margin:0; font-size:15px; font-weight:600; line-height:1.6; color:#1f3b38; }
 .admin-point-tip svg { flex:none; width:22px; height:22px; margin-top:1px; color:var(--color-primary); }
 .admin-parking-location .pickup-map-frame { height:clamp(240px, 36vh, 340px); }
@@ -359,7 +370,6 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 /* Overview warning when LINE sending needs attention (NotificationAlert) */
 .admin-line-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .admin-line-alert p { margin: 0; font-weight: 600; }
-.admin-panel > .admin-line-alert { margin-top: 14px; }
 .admin-line-alert .admin-button { width: auto; }
 #line-delivery { margin-top: 24px; scroll-margin-top: 16px; }
 
