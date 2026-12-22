@@ -43,10 +43,11 @@ const YOUNG = ['สุภาพร', 'ณัฐพล', 'วรรณา', 'ธ�
 const LAST = ['ใจคำ', 'คำมูล', 'อินต๊ะ', 'ปัญญาวงค์', 'ศรีวิชัย', 'ไชยวงศ์', 'ธรรมสอน', 'บุญเรือง', 'แสนคำ', 'จันทร์แก้ว', 'อุ่นเรือน', 'กันทะวงค์', 'ปินตา', 'สุริยะ', 'ทาสม']
 const LANDMARKS = ['ใกล้วัดในหมู่บ้าน', 'ตรงข้ามร้านค้าชุมชน', 'ข้างศาลาอเนกประสงค์', 'หลังโรงเรียนประจำหมู่บ้าน', 'ซอยติดตลาดสด', 'บ้านรั้วสีเขียว ปากซอย', 'ใกล้ อสม. ประจำหมู่', '']
 const CLOCKS = ['07:30', '08:00', '08:30', '09:00', '09:00', '09:30', '10:00', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30', '14:00', '14:30', '15:00']
+// Types must be ones the admin form offers (ทั่วไป or EMS); only EMS carries wheelchairs.
 const VEHICLES = [
-  { name: 'รถตู้รับส่งผู้ป่วย 1', plate: 'นข 4521 ลำพูน', vehicleType: 'รถตู้', capabilities: ['standard', 'wheelchair'] },
-  { name: 'รถตู้รับส่งผู้ป่วย 2', plate: 'นข 7836 ลำพูน', vehicleType: 'รถตู้', capabilities: ['standard', 'wheelchair'] },
-  { name: 'รถพยาบาลเบื้องต้น', plate: '1กฉ 2290 ลำพูน', vehicleType: 'รถพยาบาล', capabilities: ['standard', 'stretcher', 'wheelchair'] },
+  { name: 'รถตู้รับส่งผู้ป่วย 1', plate: 'นข 4521 ลำพูน', vehicleType: 'EMS', capabilities: ['standard', 'stretcher', 'wheelchair'] },
+  { name: 'รถตู้รับส่งผู้ป่วย 2', plate: 'นข 7836 ลำพูน', vehicleType: 'EMS', capabilities: ['standard', 'stretcher', 'wheelchair'] },
+  { name: 'รถพยาบาลเบื้องต้น', plate: '1กฉ 2290 ลำพูน', vehicleType: 'EMS', capabilities: ['standard', 'stretcher', 'wheelchair'] },
 ]
 const DRIVERS = ['นายสมชาย ทาสม', 'นายบุญส่ง ปินตา', 'นายวิชัย แสนคำ', 'นายประพันธ์ อินต๊ะ']
 
@@ -235,6 +236,14 @@ async function addShowcase() {
     if (!depot) throw new Error('The database has no depot configured; set up the service in the admin screens first.')
     const hospitals = catalog.hospitals
     if (!hospitals.length || !catalog.villages.length) throw new Error('Hospitals and villages must exist before generating showcase data.')
+    // The current admin settings: opening hours, closed days and the villages' reference points.
+    const service = await call('/admin/service-data', 'admin')
+    const { opensAt, closesAt } = service.settings
+    const openClocks = CLOCKS.filter(clock => clock >= opensAt && clock <= closesAt)
+    if (!openClocks.length) throw new Error(`No showcase appointment time fits the service hours ${opensAt}-${closesAt}.`)
+    const within = clock => clock < opensAt ? openClocks[0] : clock > closesAt ? openClocks.at(-1) : clock
+    const closed = new Set(service.closures.filter(row => row.active).map(row => row.date))
+    const villagePoint = new Map(service.villages.filter(row => row.latitude !== null).map(row => [row.id, row]))
     const center = (await call('/config', 'admin')).municipality?.mapCenter ?? { latitude: 18.578321, longitude: 99.008456 }
 
     const vehicleList = SMALL || ONE ? VEHICLES.slice(0, 1) : VEHICLES, driverList = SMALL || ONE ? DRIVERS.slice(0, 1) : DRIVERS
@@ -258,7 +267,9 @@ async function addShowcase() {
     for (let n = 0; n < (SMALL ? 3 : ONE ? 8 : 50); n++) {
       const village = villages[n % villages.length]
       const angle = (village.number ?? n) * 2.4, radius = 0.006 + ((village.number ?? n) % 4) * 0.004
-      const home = { latitude: +(center.latitude + Math.sin(angle) * radius + between(-0.002, 0.002)).toFixed(6), longitude: +(center.longitude + Math.cos(angle) * radius + between(-0.002, 0.002)).toFixed(6) }
+      const point = villagePoint.get(village.id)
+      const home = point ? { latitude: +(point.latitude + between(-0.002, 0.002)).toFixed(6), longitude: +(point.longitude + between(-0.002, 0.002)).toFixed(6) }
+        : { latitude: +(center.latitude + Math.sin(angle) * radius + between(-0.002, 0.002)).toFixed(6), longitude: +(center.longitude + Math.cos(angle) * radius + between(-0.002, 0.002)).toFixed(6) }
       const last = pick(LAST), patient = `${rnd() < 0.5 ? 'นาย' : 'นาง'}${pick(FIRST)} ${last}`
       const forOther = rnd() < 0.7
       const requester = forOther ? `${pick(YOUNG)} ${last}` : patient
@@ -286,8 +297,11 @@ async function addShowcase() {
         add(day, '13:30', { [-5]: { outcome: 'cancel' }, [-4]: { missed: 'closed', stop: 'assigned' }, [-3]: { outcome: 'failed' }, [-2]: { missed: 'assigned', stop: 'assigned' }, [-1]: { missed: 'assigned', stop: 'assigned' } }[d])
       }
       for (const [clock, stop] of [['08:00', null], ['10:30', 'pickup'], ['13:30', 'assigned']]) add(today, clock, { stop })
-      add(addDays(today, 1), '09:00'); add(addDays(today, 1), '13:30'); add(addDays(today, 2), '10:00')
-      add(addDays(today, 3), '09:30', { pending: true }); add(addDays(today, 4), '13:00', { pending: true })
+      const nextOpen = []
+      for (let day = addDays(today, 1); nextOpen.length < 4; day = addDays(day, 1)) if (!closed.has(day)) nextOpen.push(day)
+      add(nextOpen[0], '09:00'); add(nextOpen[0], '13:30'); add(nextOpen[1], '10:00')
+      // One pinned on the map and one with a typed address only: both can be approved.
+      add(nextOpen[2], '09:30', { pending: true, mapPin: true }); add(nextOpen[3], '13:00', { pending: true, mapPin: false })
     }
     if (!SMALL && !ONE) for (let day = firstDay; day <= lastDay; day = addDays(day, 1)) {
       const dow = weekday(day), target = dow === 0 ? 2 : dow === 6 ? 3 : 9
@@ -295,14 +309,19 @@ async function addShowcase() {
       for (const family of families.filter(f => f.regular && ((f.n % 2 === 0 && [1, 3, 5].includes(dow)) || (f.n % 2 === 1 && [2, 4].includes(dow)))).slice(0, 4)) { used.add(family.n); plans.push({ day, family }) }
       while (plans.filter(p => p.day === day).length < target) { const family = families[12 + Math.floor(rnd() * 38)]; if (!used.has(family.n)) { used.add(family.n); plans.push({ day, family }) } }
     }
+    const closedPlans = plans.filter(plan => closed.has(plan.day))
+    if (closedPlans.length) {
+      log(`Left out ${closedPlans.length} booking(s) on closed days: ${[...new Set(closedPlans.map(plan => plan.day))].join(', ')}.`)
+      plans.splice(0, plans.length, ...plans.filter(plan => !closed.has(plan.day)))
+    }
     const busy = new Map()
     for (const plan of plans) {
-      let clock = pick(CLOCKS)
-      for (let tries = 0; tries < 6 && (busy.get(`${plan.day}${clock}`) ?? 0) >= 2; tries++) clock = pick(CLOCKS)
+      let clock = pick(openClocks)
+      for (let tries = 0; tries < 6 && (busy.get(`${plan.day}${clock}`) ?? 0) >= 2; tries++) clock = pick(openClocks)
       busy.set(`${plan.day}${clock}`, (busy.get(`${plan.day}${clock}`) ?? 0) + 1)
-      plan.appointment = at(plan.day, plan.clock ?? (plan.family.regular ? ['07:00', '08:00', '09:30', '10:30', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock))
+      plan.appointment = at(plan.day, within(plan.clock ?? (plan.family.regular ? ['07:00', '08:00', '09:30', '10:30', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock)))
       plan.submit = Math.max(setupAt + 2 * 3600000, plan.appointment - Math.round(between(ONE ? 3.5 : 2.3, ONE ? 4.5 : 9) * DAY))
-      if (plan.pending) { plan.submit = realNow - Math.round(between(60, 300)) * MIN; plan.outcome = 'normal'; plan.mapPin = true; continue }
+      if (plan.pending) { plan.submit = realNow - Math.round(between(60, 300)) * MIN; plan.outcome = 'normal'; continue }
       const hour = new Date(plan.submit + 7 * 3600000).getUTCHours()
       if (hour < 7 || hour > 21) plan.submit = at(bangkokDay(plan.submit), '19:30') - (hour < 7 ? DAY : 0) + Math.round(between(0, 90)) * MIN
       if (plan.appointment - plan.submit < 49 * 3600000) plan.submit = plan.appointment - 49 * 3600000 - Math.round(between(0, 600)) * MIN
@@ -325,7 +344,8 @@ async function addShowcase() {
       const consent = await call('/consents', f.role, { accepted: true, noticeVersion: NOTICE })
       const body = { requestId: idFor(`request:${index}`), consentId: consent.id, bookingFor: f.forOther ? 'other' : 'self', patientName: f.patient, requesterName: f.requester,
         contactPhone: f.phone, villageId: f.village.id, hospitalId: f.hospital.id, mobility: f.mobility, appointmentAt: iso(plan.appointment), assistance: f.assistance,
-        pickupAddress: f.address, landmark: f.landmark, ...(plan.mapPin ? { latitude: f.home.latitude, longitude: f.home.longitude } : { pickupMethod: 'address' }) }
+        // Same fields as the citizen form: a map pin or a typed address, never both.
+        ...(plan.mapPin ? { pickupMethod: 'map', latitude: f.home.latitude, longitude: f.home.longitude } : { pickupMethod: 'address', pickupAddress: f.address, landmark: f.landmark }) }
       let booking = await call('/bookings', f.role, body)
       state.set(index, booking); stats.submitted++
       if (plan.missed === 'requested') { stats.missed++; return }
@@ -523,14 +543,11 @@ async function live() {
             const booking = await call(`/bookings/${id}`, 'dispatcher')
             const s = booking.schedule, now = nowMs(), driver = driverRole.get(booking.driverId)
             if (!s || !driver) continue
-            // Past its day and never started: left for the dispatcher to close as เลยวันนัด (FR-056).
-            if (!booking.startedAt && bangkokDay(Date.parse(booking.appointmentAt)) < bangkokDay(now)) continue
+            // Missed (the live run was off when it was due, or its day has passed): left for the
+            // dispatcher to close as เลยวันนัด (FR-056).
+            if (!booking.startedAt && (now >= Date.parse(s.readyAt) || bangkokDay(Date.parse(booking.appointmentAt)) < bangkokDay(now))) continue
             const step = async type => { await call(`/bookings/${id}/commands`, driver, { eventId: randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type } }); log(`  ${clockText(new Date(nowMs()).toISOString())} ${booking.reference ?? id.slice(0, 8)} ${type}`); acted++ }
-            if (booking.status === 'ASSIGNED' && !booking.startedAt && now >= Date.parse(s.readyAt)) {
-              // The live run was not on when this trip was due; close it rather than leave it hanging.
-              await call(`/bookings/${id}/commands`, 'dispatcher', { eventId: randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type: 'CANCEL', reason: 'ข้อมูลสาธิต: ไม่ได้เดินรถตามเวลาที่วางแผน' } })
-              log(`  ${booking.reference ?? id.slice(0, 8)} missed while live mode was off — cancelled`); acted++
-            } else if (booking.status === 'ASSIGNED' && !booking.startedAt && now >= Date.parse(s.departureAt)) await step('START_TRIP')
+            if (booking.status === 'ASSIGNED' && !booking.startedAt && now >= Date.parse(s.departureAt)) await step('START_TRIP')
             else if (booking.status === 'ASSIGNED' && booking.startedAt) await step('DEPART_ORIGIN')
             else if (booking.status === 'PICKING_UP' && now >= Date.parse(s.pickupAt)) await step('CONFIRM_PICKUP')
             else if (booking.status === 'PICKED_UP' && now >= Date.parse(s.pickupAt) + s.pickupWaitingMinutes * MIN) await step('DEPART_FOR_HOSPITAL')
