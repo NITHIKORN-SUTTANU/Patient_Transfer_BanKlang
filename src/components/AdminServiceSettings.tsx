@@ -71,6 +71,28 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const {kind} = editor
+  // Closing with unsaved edits asks first; an untouched pop-up closes at once.
+  const values = JSON.stringify([name, latitude, longitude, draftLatitude, draftLongitude, active, number, date, opensAt, closesAt, phone, reason])
+  const [savedValues] = useState(values)
+  const dirty = values !== savedValues
+  const pointChanged = latitude !== (JSON.parse(savedValues) as string[])[1] || longitude !== (JSON.parse(savedValues) as string[])[2]
+  const [confirmClose, setConfirmClose] = useState(false)
+  // After a paste, show the chosen coordinates above the fixed save bar.
+  const pointStatus = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (pointChanged && document.activeElement?.closest('.admin-point-inputs')) pointStatus.current?.scrollIntoView({ block: 'nearest' })
+  }, [latitude, longitude, pointChanged])
+  function requestClose() {
+    if (pending.current) return
+    if (dirty) setConfirmClose(true)
+    else onClose()
+  }
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
   // Depot, hospital and village points: current location, map (search, tap or drag) or typed coordinates.
   // The village point is optional; it only estimates travel for typed addresses (FR-015).
   const hasPoint = kind === 'depot' || kind === 'hospital' || kind === 'village'
@@ -153,7 +175,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     finally {pending.current = false;setBusy(false)}
   }
   const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:'จัดการวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ',phone:'แก้ไขเบอร์โทรติดต่อเทศบาล'}[kind]
-  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว ผู้จองเลือกหมู่บ้านจากรายการนี้' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+  return <><BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={requestClose}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว ผู้จองเลือกหมู่บ้านจากรายการนี้' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     {kind === 'phone' ? <AdminField label="เบอร์โทรติดต่อเทศบาล"><input type="tel" inputMode="tel" autoComplete="off" required maxLength={16} placeholder={previous?.contactPhone ?? '053xxxxxx'} value={phone} onChange={event => setPhone(event.target.value)} /></AdminField> : kind === 'hours' ? <><p className="admin-muted">เวลานี้เป็นทั้งเวลาที่ประชาชนจองนัดได้และเวลาทำงานของคนขับทุกคน (ยกเว้นวันหยุดของแต่ละคน) คนขับออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง</p><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><TimeField label="เวลาเปิดให้บริการ" required value={opensAt} onChange={setOpensAt} /><TimeField label="เวลาปิดให้บริการ" required value={closesAt} onChange={setClosesAt} />{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : kind === 'village' ? <section className="admin-form-section" aria-labelledby="village-details-title">
       <h3 id="village-details-title">ข้อมูลหมู่บ้าน</h3>
       <div className="admin-village-fields">
@@ -180,7 +202,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
             <div className="admin-point-inputs" onPaste={pasteCoordinates}><AdminField label="ละติจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.latitude.toFixed(4)}`} value={draftLatitude} onChange={event => changeCoordinate(event.target.value, draftLatitude, setDraftLatitude)} /></AdminField><AdminField label="ลองจิจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.longitude.toFixed(4)}`} value={draftLongitude} onChange={event => changeCoordinate(event.target.value, draftLongitude, setDraftLongitude)} /></AdminField><AdminButton secondary onClick={() => checkManual()}>ตรวจสอบ</AdminButton></div></li>
         </ol>
         {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
-        <p className={`admin-point-status${point ? ' is-set' : ''}`} role="status">{point && <ServiceSymbol kind="check" />}<span>{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</span></p>
+        <p ref={pointStatus} className={`admin-point-status${point ? ' is-set' : ''}`} role="status">{point && <ServiceSymbol kind="check" />}<span>{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</span>{point && pointChanged && <span className="admin-point-unsaved">ยังไม่ได้บันทึก</span>}</p>
         {point && <a className="admin-point-view" href={`https://www.google.com/maps/search/?api=1&query=${point.latitude},${point.longitude}`} target="_blank" rel="noopener noreferrer">ดูจุดที่เลือก<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a>}
       </section>
       <section className="admin-point-card" aria-labelledby="map-point-title">
@@ -191,7 +213,16 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
       </section>
     </section>}
     {(kind === 'hospital' || kind === 'closure') && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}
-    <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
-    {error && <p role="alert" className="admin-error">{error}</p>}<div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+    <div className="admin-save-bar">
+      {error && <p role="alert" className="admin-error">{error}</p>}
+      {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
+      <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+      <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+    </div>
   </fieldset></form></BookingModal>
+    {confirmClose && <BookingModal title="ยังไม่ได้บันทึกข้อมูล" className="admin-modal admin-unsaved-modal" onClose={() => setConfirmClose(false)}>
+      <p>ข้อมูลที่แก้ไขจะหายไปถ้าออกตอนนี้</p>
+      <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ออกโดยไม่บันทึก</AdminButton><AdminButton data-initial-focus onClick={() => setConfirmClose(false)}>กลับไปบันทึก</AdminButton></div>
+    </BookingModal>}
+  </>
 }

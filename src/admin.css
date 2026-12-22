@@ -167,6 +167,23 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-form { display: flex; flex-direction: column; gap: 18px; margin-top: 14px; }
 .admin-form .admin-field input, .admin-form .admin-field select, .admin-form .admin-field textarea { min-height: 48px; border-radius: 12px; }
 .admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+.admin-save-bar { position:sticky; bottom:0; z-index:5; display:grid; gap:10px; margin:0 -24px calc(-1 * max(28px, env(safe-area-inset-bottom))); padding:14px 24px max(16px, env(safe-area-inset-bottom)); border-top:1px solid #d4e0de; background:#fff; box-shadow:0 -6px 16px rgba(19,45,44,.08); }
+.admin-save-bar .admin-form-actions, .admin-editor-modal .admin-save-bar .admin-form-actions { margin-top:0; }
+.admin-save-bar .admin-error { margin:0; }
+@media (max-width: 639px) { .admin-save-bar .admin-form-actions { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+.admin-editor-modal:has(.admin-save-bar) { scroll-padding-bottom:240px; }
+.admin-unsaved { display:flex; align-items:center; gap:8px; margin:0; font-size:15px; font-weight:700; color:#7a4300; }
+.admin-unsaved svg { flex:none; width:20px; height:20px; }
+.admin-point-unsaved { padding:2px 10px; border-radius:999px; background:#fff1cc; color:#7a4300; font-size:14px; white-space:nowrap; }
+.admin-point-status { flex-wrap:wrap; }
+.admin-unsaved-modal { width:min(420px, calc(100% - 24px)); inset:0; margin:auto; height:fit-content; }
+@media (min-width: 640px) {
+  .admin-save-bar { grid-template-columns:minmax(0, 1fr) auto; align-items:end; }
+  .admin-save-bar > :is(.admin-error, .admin-unsaved) { grid-column:1 / -1; }
+  .admin-save-bar .admin-form-actions { grid-template-columns:110px 130px; }
+}
+@media (max-width: 767px) { .admin-save-bar { margin-inline:-16px; padding-inline:16px; } }
+@media (max-height: 560px) { .admin-save-bar { position:static; } .admin-editor-modal:has(.admin-save-bar) { scroll-padding-bottom:0; } }
 .admin-form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
 .admin-form-actions .admin-button { width: 100%; min-height: 48px; background: var(--color-primary); color: white; border-radius: 12px; }
 .admin-form-actions .admin-button:hover:not(:disabled) { background: var(--color-primary-hover); }

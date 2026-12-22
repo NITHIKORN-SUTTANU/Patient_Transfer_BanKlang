@@ -498,6 +498,49 @@ test('a village point is optional and saved from the map or typed coordinates', 
   expect(fixture.writes.at(-1)).toEqual({ ...base, latitude: 18.59, longitude: 99.02 })
 })
 
+test('บันทึก stays in view and closing with unsaved changes asks first', async ({ page }) => {
+  const fixture = await setup(page)
+  await page.route('https://tile.openstreetmap.org/**', route => route.abort())
+  await page.setViewportSize({ width: 390, height: 844 })
+  await enterAdmin(page, '/admin/settings')
+  const open = () => page.getByRole('button', { name: 'จัดการศูนย์รถ', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'จัดการศูนย์รถ', exact: true })
+  const warning = page.getByRole('dialog', { name: 'ยังไม่ได้บันทึกข้อมูล', exact: true })
+  await open()
+  const save = editor.getByRole('button', { name: 'บันทึก', exact: true })
+  await expect(save).toBeInViewport({ ratio: 1 })
+  await expect(editor.getByText(/ยังไม่ได้บันทึก/)).toHaveCount(0)
+  // Nothing changed: closes at once.
+  await editor.getByRole('button', { name: 'ปิด', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  await open()
+  await editor.getByLabel('ละติจูด', { exact: true }).fill('18.59, 99.02')
+  await expect(editor.getByText('ยังไม่ได้บันทึก ใส่เหตุผล แล้วกดบันทึก', { exact: true })).toBeInViewport()
+  await expect(save).toBeInViewport({ ratio: 1 })
+  // The chosen coordinates are scrolled clear of the fixed bar.
+  await expect.poll(async () => {
+    const status = await editor.getByText('พิกัดที่เลือก 18.590000, 99.020000', { exact: true }).boundingBox(), bar = await editor.locator('.admin-save-bar').boundingBox()
+    return !!status && !!bar && status.y + status.height <= bar.y
+  }).toBe(true)
+  for (const close of [() => editor.getByRole('button', { name: 'ปิด', exact: true }).click(), () => editor.getByRole('button', { name: 'ยกเลิก', exact: true }).click(), () => page.keyboard.press('Escape')]) {
+    await close()
+    await expect(warning).toBeVisible()
+    await warning.getByRole('button', { name: 'กลับไปบันทึก', exact: true }).click()
+    await expect(warning).toHaveCount(0)
+    await expect(editor.getByLabel('ลองจิจูด', { exact: true })).toHaveValue('99.02')
+  }
+  await editor.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await warning.getByRole('button', { name: 'ออกโดยไม่บันทึก', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(fixture.writes).toHaveLength(0)
+  await open()
+  await editor.getByLabel('ละติจูด', { exact: true }).fill('18.59, 99.02')
+  await editor.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ย้ายศูนย์รถ')
+  await save.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(fixture.writes.at(-1)).toMatchObject({ latitude: 18.59, longitude: 99.02, reason: 'ย้ายศูนย์รถ' })
+})
+
 test('a pop-up closes only on a click outside it, not on a drag that crosses its edge', async ({ page }) => {
   await setup(page)
   await enterAdmin(page, '/admin/settings')
