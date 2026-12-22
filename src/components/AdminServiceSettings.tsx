@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { ClipboardEvent, FormEvent } from 'react'
 import { staffRequest } from '../services/staffSession'
 import { adminError } from '../services/adminApi'
 import { AdminButton, AdminField, AdminToggle } from './AdminForms'
@@ -7,7 +7,9 @@ import { Toast } from './Toast'
 import { BookingModal } from './BookingUI'
 import { TimeField } from './TimeField'
 import { PickupMap } from './LocationMap'
+import { ServiceSymbol } from './ServiceSymbol'
 import { ServiceTable } from './ServiceTable'
+import { getMunicipality } from '../services/municipality'
 import { dispatchDate } from '../services/dispatch'
 import { formatMunicipalPhone } from '../utils/municipalPhone'
 import { clockMinutes, DEFAULT_SERVICE_HOURS, MIN_SERVICE_WINDOW_MINUTES, validServiceHours } from '../domain/appointmentHours'
@@ -86,6 +88,15 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     const nextLat = nextLatitude.toFixed(6), nextLng = nextLongitude.toFixed(6)
     setLatitude(nextLat); setLongitude(nextLng); setDraftLatitude(nextLat); setDraftLongitude(nextLng); setManualError('')
   }
+  // Google Maps copies a point as one "latitude, longitude" text; pasting it fills both fields.
+  function pasteCoordinates(event: ClipboardEvent) {
+    const pair = /^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$/.exec(event.clipboardData.getData('text'))
+    if (!pair) return
+    event.preventDefault()
+    setDraftLatitude(pair[1]); setDraftLongitude(pair[2]); setManualError('')
+  }
+  const googleMapsUrl = `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1',
+    query: point ? `${point.latitude},${point.longitude}` : [name.trim(), getMunicipality().areaName].filter(Boolean).join(' ') })}`
   const manualPending = draftLatitude.trim() !== latitude.trim() || draftLongitude.trim() !== longitude.trim()
   function checkManual() {
     const typedLat = Number(draftLatitude), typedLng = Number(draftLongitude)
@@ -128,19 +139,35 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     finally {pending.current = false;setBusy(false)}
   }
   const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:'จัดการวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ',phone:'แก้ไขเบอร์โทรติดต่อเทศบาล'}[kind]
-  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว จุดอ้างอิงหมู่บ้านมีผลกับการคำนวณครั้งถัดไป ไม่เปลี่ยนตารางที่จัดไว้แล้ว' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
-    {kind === 'phone' ? <AdminField label="เบอร์โทรติดต่อเทศบาล"><input type="tel" inputMode="tel" autoComplete="off" required maxLength={16} placeholder={previous?.contactPhone ?? '053xxxxxx'} value={phone} onChange={event => setPhone(event.target.value)} /></AdminField> : kind === 'hours' ? <><p className="admin-muted">เวลานี้เป็นทั้งเวลาที่ประชาชนจองนัดได้และเวลาทำงานของคนขับทุกคน (ยกเว้นวันหยุดของแต่ละคน) คนขับออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง</p><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><TimeField label="เวลาเปิดให้บริการ" required value={opensAt} onChange={setOpensAt} /><TimeField label="เวลาปิดให้บริการ" required value={closesAt} onChange={setClosesAt} />{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
-    {kind === 'village' && <><AdminField label="หมู่ที่ (1–99)"><input type="number" min="1" max="99" step="1" required value={number} onChange={event => setNumber(event.target.value)} /></AdminField><p className="admin-muted">ผู้จองเลือกหมู่บ้านจากรายการนี้ จุดอ้างอิงหมู่บ้านใช้ประมาณเวลาเดินทางเมื่อผู้จองกรอกที่อยู่โดยไม่ปักหมุด เลือกสถานที่ใดก็ได้ในหมู่บ้าน เช่น วัด ศาลา หรือโรงเรียน</p></>}
-    {hasPoint && <section className="admin-parking-location" aria-label={kind === 'village' ? pointName : `ตำแหน่ง${pointName}`}>
-      <AdminButton secondary disabled={locating} onClick={locate}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
+  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}${kind === 'village' ? ' admin-village-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+    {kind === 'phone' ? <AdminField label="เบอร์โทรติดต่อเทศบาล"><input type="tel" inputMode="tel" autoComplete="off" required maxLength={16} placeholder={previous?.contactPhone ?? '053xxxxxx'} value={phone} onChange={event => setPhone(event.target.value)} /></AdminField> : kind === 'hours' ? <><p className="admin-muted">เวลานี้เป็นทั้งเวลาที่ประชาชนจองนัดได้และเวลาทำงานของคนขับทุกคน (ยกเว้นวันหยุดของแต่ละคน) คนขับออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง</p><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><TimeField label="เวลาเปิดให้บริการ" required value={opensAt} onChange={setOpensAt} /><TimeField label="เวลาปิดให้บริการ" required value={closesAt} onChange={setClosesAt} />{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : kind === 'village' ? <section className="admin-form-section" aria-labelledby="village-details-title">
+      <h3 id="village-details-title">ข้อมูลหมู่บ้าน</h3>
+      <div className="admin-village-fields">
+        <AdminField label="หมู่ที่ (1–99)"><input type="number" min="1" max="99" step="1" required value={number} onChange={event => setNumber(event.target.value)} /></AdminField>
+        <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>
+      </div>
+      <AdminToggle label="สถานะ" checked={active} onChange={setActive} />
+    </section> : <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
+    {hasPoint && <section className={`admin-parking-location${kind === 'village' ? ' admin-form-section' : ''}`} aria-label={kind === 'village' ? pointName : `ตำแหน่ง${pointName}`}>
+      {kind === 'village' && <>
+        <h3>{pointName} <small>(ไม่บังคับ)</small></h3>
+        <div className="admin-callout"><ServiceSymbol kind="pin" /><div>
+          <strong>เลือกสถานที่ใดก็ได้ในหมู่บ้าน เช่น วัด ศาลา หรือโรงเรียน</strong>
+          <p>ผู้จองเลือกหมู่บ้านจากรายการนี้ ระบบใช้จุดนี้ประมาณเวลาเดินทางเมื่อผู้จองกรอกที่อยู่โดยไม่ปักหมุด การเปลี่ยนจุดไม่กระทบตารางที่จัดไว้แล้ว</p>
+        </div></div>
+      </>}
+      <div className={kind === 'village' ? 'admin-point-actions' : 'admin-point-action'}>
+        <AdminButton secondary disabled={locating} onClick={locate}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
+        {kind === 'village' && <a className="booking-button booking-secondary admin-button" href={googleMapsUrl} target="_blank" rel="noopener noreferrer">{point ? 'ดูจุดนี้ใน Google Maps' : 'ค้นหาใน Google Maps'}<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a>}
+      </div>
       {locationError && <p className="admin-error" role="alert">{locationError}</p>}
       <PickupMap locationName={pointName} value={point} onChange={selectPoint} />
       <p className="admin-muted">{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</p>
-      <details className="admin-related"><summary>กรอกพิกัดเอง</summary><p className="admin-muted">เช่น คัดลอกจาก Google Maps (กดค้างที่ตำแหน่ง แล้วคัดลอกตัวเลขสองค่า)</p><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" value={draftLatitude} onChange={event => {setDraftLatitude(event.target.value);setManualError('')}} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" value={draftLongitude} onChange={event => {setDraftLongitude(event.target.value);setManualError('')}} /></AdminField>
+      <details className="admin-related"><summary>กรอกพิกัดเอง</summary><p className="admin-muted">ใน Google Maps ให้คลิกขวา (หรือกดค้างบนมือถือ) ที่ตำแหน่ง แล้วคัดลอกพิกัดมาวางในช่องละติจูด ระบบจะเติมให้ทั้งสองช่อง</p><div className="admin-form-grid" onPaste={pasteCoordinates}><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" value={draftLatitude} onChange={event => {setDraftLatitude(event.target.value);setManualError('')}} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" value={draftLongitude} onChange={event => {setDraftLongitude(event.target.value);setManualError('')}} /></AdminField></div>
         {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
         <AdminButton secondary onClick={checkManual}>ตรวจสอบ</AdminButton></details>
     </section>}
-    {kind !== 'depot' && kind !== 'hours' && kind !== 'phone' && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}
+    {(kind === 'hospital' || kind === 'closure') && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}
     <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
     {error && <p role="alert" className="admin-error">{error}</p>}<div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
   </fieldset></form></BookingModal>
