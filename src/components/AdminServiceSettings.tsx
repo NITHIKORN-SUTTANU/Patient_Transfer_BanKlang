@@ -128,6 +128,8 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   // The village point is required while the village is active; it only estimates travel for typed addresses (FR-015).
   const hasPoint = kind === 'depot' || kind === 'hospital' || kind === 'village'
   const pointName = kind === 'depot' ? 'ศูนย์รถ' : kind === 'village' ? 'จุดอ้างอิงหมู่บ้าน' : 'โรงพยาบาล'
+  // FR-046: service hours and closing a day ask why; the contact phone and reopening a day do not.
+  const reasonNeeded = kind === 'hours' || kind === 'closure' && (active || !previous)
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
   const locationRequest = useRef(0)
@@ -215,7 +217,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     pending.current = true;setBusy(true);setError('')
     try {
       const path = kind === 'phone' ? '/admin/contact-phone' : kind === 'hours' ? '/admin/service-hours' : kind === 'depot' ? '/admin/depot' : kind === 'closure' ? '/admin/closures' : `/admin/${kind === 'hospital' ? 'hospitals' : 'villages'}${previous?.id ? `/${previous.id}` : ''}`
-      const body = kind === 'phone' ? {contactPhone:phone,reason,expectedRevision:previous?.revision ?? 0} : kind === 'hours' ? {opensAt,closesAt,reason,expectedRevision:previous?.revision ?? 0} : kind === 'closure' ? {date,active,reason,expectedRevision:previous?.revision ?? 0}
+      const body = kind === 'phone' ? {contactPhone:phone,expectedRevision:previous?.revision ?? 0} : kind === 'hours' ? {opensAt,closesAt,reason,expectedRevision:previous?.revision ?? 0} : kind === 'closure' ? {date,active,...(reasonNeeded ? {reason} : {}),expectedRevision:previous?.revision ?? 0}
         : {name,...(previous || kind === 'depot' ? {expectedRevision:previous?.revision ?? 0} : {}),...(kind !== 'depot' ? {active} : {}),
           ...(kind === 'village' ? {number:Number(number)} : {}),...(point ? {latitude:lat,longitude:lng} : {})}
       const result = await staffRequest<{affectedCount: number}>(path,body)
@@ -271,10 +273,10 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
       </section>
     </section>}
     {(kind === 'hospital' || kind === 'closure') && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}
-    <div className={`admin-save-bar${hasPoint ? ' admin-save-bar-plain' : ''}`}>
+    <div className={`admin-save-bar${reasonNeeded ? '' : ' admin-save-bar-plain'}`}>
       {error && <p role="alert" className="admin-error">{error}</p>}
-      {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{hasPoint || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
-      {!hasPoint && <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
+      {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{!reasonNeeded || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
+      {reasonNeeded && <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
       <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
     </div>
   </fieldset></form></BookingModal>

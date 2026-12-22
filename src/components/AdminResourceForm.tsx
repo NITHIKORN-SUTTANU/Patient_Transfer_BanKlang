@@ -32,6 +32,8 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const { dirty, leave, unsavedDialog } = useUnsavedGuard(JSON.stringify([name, plate, vehicleType, userId, phone, active, capabilities, reason]))
+  // FR-046: only a change that stops something or alters access asks why.
+  const reasonNeeded = !!previous && ((previous.rosterActive ?? previous.active) && !active || kind === 'drivers' && userId !== previous.accountId)
   const requestClose = () => { if (!pending.current) leave(onClose) }
   const noun = kind === 'vehicles' ? 'รถ' : 'คนขับ'
   const driverAccounts = accounts.filter(account => account.role === 'Driver')
@@ -44,7 +46,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
     pending.current = true; setBusy(true); setError('')
     try {
       await staffRequest(previous ? `/admin/resources/${kind}/${previous.id}` : `/admin/resources/${kind}`, {
-        name, active, reason,
+        name, active, ...(reasonNeeded ? { reason } : {}),
         ...(kind === 'vehicles' ? { plate, vehicleType, capabilities } : { userId, phone }),
         ...(previous ? { expectedRevision: previous.revision } : {}),
         ...(previous && kind === 'drivers' && userId !== previous.accountId ? { sameDriverConfirmed } : {}),
@@ -90,12 +92,12 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
         {kind === 'drivers' && <div className="admin-hours-summary"><p className="admin-muted">เวลาทำงาน: ตามเวลาให้บริการ{serviceHours && ` ${serviceHours}`} ทุกวัน (ยกเว้นวันหยุด) ออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง{!previous && ' กำหนดวันหยุดได้หลังบันทึก ในจัดการคนขับ'}</p>{previous && onOpenDaysOff && <AdminButton secondary onClick={() => leave(onOpenDaysOff)}>วันหยุด / วันลา</AdminButton>}</div>}
         {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={previous.busy !== false} aria-describedby={previous.busy ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบ{noun}</button>
           {previous.busy && <p id="delete-blocked-note" className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน</p>}</div>}
-        <div className="admin-save-bar">
+        <div className={`admin-save-bar${reasonNeeded ? '' : ' admin-save-bar-plain'}`}>
           {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
           {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
           {error && <p role="alert" className="admin-error">{error}</p>}
-          {dirty && !confirmation && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
-          <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+          {dirty && !confirmation && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{!reasonNeeded || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
+          {reasonNeeded && <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
           <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
         </div>
       </fieldset>

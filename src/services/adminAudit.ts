@@ -41,7 +41,7 @@ export function auditSubject(event: AuditSource, names: ReadonlyMap<string, stri
 const fields: [string, string][] = [
   ['name', 'ชื่อ'], ['username', 'ชื่อผู้ใช้งาน'], ['role', 'บทบาท'], ['number', 'หมู่'], ['plate', 'ทะเบียนรถ'], ['vehicleType', 'ประเภทรถ'], ['phone', 'เบอร์ติดต่อ'],
   ['capabilities', 'การรองรับผู้ป่วย'], ['date', 'วันที่'], ['dailyOn', 'วันที่'], ['startsAt', 'เริ่ม'], ['endsAt', 'สิ้นสุด'], ['opensAt', 'เวลาเปิด'], ['closesAt', 'เวลาปิด'],
-  ['contactPhone', 'เบอร์โทรติดต่อเทศบาล'], ['latitude', 'ละติจูด'], ['longitude', 'ลองจิจูด'], ['active', 'สถานะ'],
+  ['contactPhone', 'เบอร์โทรติดต่อเทศบาล'], ['latitude', 'ละติจูด'], ['longitude', 'ลองจิจูด'], ['active', 'สถานะ'], ['passwordReset', 'รหัสผ่าน'],
 ]
 const words: Record<string, string> = { admin: 'ผู้ดูแลระบบ', dispatcher: 'เจ้าหน้าที่จัดรถ', driver: 'พนักงานขับรถ', standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' }
 function shown(key: string, value: unknown): string {
@@ -64,4 +64,4 @@ export function auditChanges(event: AuditSource): NonNullable<AuditEvent['change
       ...(key in before ? { from: value(event, key, before[key]) } : {}), ...(key in after ? { to: value(event, key, after[key]) } : {}),
     }))
 }
-const value = (event: AuditSource, key: string, raw: unknown) => key === 'active' && event.entityType === 'closure' ? (raw ? 'ใช่' : 'ไม่ใช่') : shown(key, raw)
+const value = (event: AuditSource, key: string, raw: unknown) => key === 'passwordReset' ? 'ตั้งรหัสผ่านใหม่' : key === 'active' && event.entityType === 'closure' ? (raw ? 'ใช่' : 'ไม่ใช่') : shown(key, raw)

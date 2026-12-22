@@ -1,4 +1,4 @@
-import { check, fields, text, uuid } from './errors.mjs'
+import { changeReason, check, fields, text, uuid } from './errors.mjs'
 import { addDays, bangkokDay, DAILY_HORIZON_DAYS, ensureDailyWindows } from './daily-hours.mjs'
 
 const kinds=['vehicles','drivers']
@@ -27,10 +27,10 @@ function timestamp(value,label) {
 export async function saveResource(client,user,kind,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
   const key=kindKey(kind)
-  const common=['name','active','reason',...(kind==='vehicles'?['plate','vehicleType','capabilities']:['userId','phone'])]
+  const common=['name','active',...(kind==='vehicles'?['plate','vehicleType','capabilities']:['userId','phone'])]
   const required=[...common,...(id?['expectedRevision']:[])]
-  fields(body,[...required,...(kind==='drivers'?['capabilities',...(id?['sameDriverConfirmed']:[])]:[])],required)
-  const name=text(body.name,'resource name',120),reason=text(body.reason,'reason',1000)
+  fields(body,[...required,'reason',...(kind==='drivers'?['capabilities',...(id?['sameDriverConfirmed']:[])]:[])],required)
+  const name=text(body.name,'resource name',120)
   const plate=kind==='vehicles'?text(body.plate,'plate',120):undefined
   const vehicleType=kind==='vehicles'?text(body.vehicleType,'vehicle type',120):undefined
   check(typeof body.active==='boolean',400,'Resource status required')
@@ -39,6 +39,7 @@ export async function saveResource(client,user,kind,body,now,id) {
   const typeCapabilities={'ทั่วไป':['standard'],EMS:['standard','stretcher','wheelchair']}[vehicleType]
   check(!typeCapabilities||JSON.stringify(typeCapabilities)===JSON.stringify(capabilities),400,'Capabilities do not match vehicle type')
   const previous=id?await resourceRow(client,kind,id,true):null
+  const reason=changeReason(body.reason,!!previous&&(previous.active&&!body.active||kind==='drivers'&&body.userId!==previous.user_id))
   // FR-020: every vehicle and driver starts each day at the depot; the scheduler reads the current
   // depot from the service settings, so the stored base is only filled in here (and kept on edit).
   let locationId,availableAt,hours

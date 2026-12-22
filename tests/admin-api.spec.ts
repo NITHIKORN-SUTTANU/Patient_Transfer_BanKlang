@@ -47,7 +47,7 @@ test('admin creates a staff account only after server commitment; pending dialog
   await dialog.getByLabel('ชื่อ–นามสกุล', { exact: true }).fill('เจ้าหน้าที่ใหม่')
   await dialog.getByLabel('ชื่อผู้ใช้งาน', { exact: true }).fill('new-staff')
   await dialog.getByLabel('รหัสผ่านเริ่มต้น', { exact: true }).fill('Synthetic-New-Password-123')
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เพิ่มเจ้าหน้าที่ทดสอบ')
+  await expect(dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true })).toHaveCount(0)
   fixture.controls.pending = true
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog.getByRole('button', { name: 'กำลังบันทึก…', exact: true })).toBeDisabled()
@@ -58,7 +58,8 @@ test('admin creates a staff account only after server commitment; pending dialog
   fixture.controls.pending = false; fixture.controls.release!()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('เจ้าหน้าที่ใหม่', { exact: false })).toBeVisible()
-  expect(fixture.writes[0]).toMatchObject({ role: 'dispatcher', active: true, reason: 'เพิ่มเจ้าหน้าที่ทดสอบ' })
+  expect(fixture.writes[0]).toMatchObject({ role: 'dispatcher', active: true })
+  expect(fixture.writes[0]).not.toHaveProperty('reason')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
 })
@@ -69,6 +70,8 @@ test('stale account change preserves input and confirms session revocation befor
   await page.getByRole('button', { name: 'จัดการบัญชี', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('ชื่อ–นามสกุล', { exact: true }).fill('ชื่อที่ยังไม่บันทึก')
+  // Turning the account off is what asks for a reason.
+  await expect(dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true })).toHaveCount(0)
   await dialog.getByRole('switch', { name: 'สถานะบัญชี', exact: true }).uncheck()
   await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เหตุผลที่ต้องคงไว้')
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
@@ -143,7 +146,6 @@ test('resource edit preserves positions and holds and keeps failed changes for r
   await page.getByRole('button', { name: 'จัดการรถ', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('ชื่อรถ', { exact: true }).fill('ชื่อรถที่แก้ไข')
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ตรวจสอบทะเบียนแล้ว')
   fixture.controls.failWrite = true
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('งานที่ยังไม่เสร็จ')
@@ -184,7 +186,6 @@ test('new vehicle starts at the depot, ready once saved, and does not invent wor
   // FR-020: a new vehicle starts at the depot and is ready once saved; nothing to pick.
   await expect(dialog.getByText('รถใหม่พร้อมใช้งานทันทีที่บันทึก ระบบถือว่ารถเริ่มงานที่ศูนย์รถทุกเช้า')).toBeVisible()
   await expect(dialog.getByRole('combobox', { name: 'ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว' })).toHaveCount(0)
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('เพิ่มรถทดสอบที่ตรวจสอบแล้ว')
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   expect(fixture.writes[0]).toMatchObject({ capabilities: ['standard'] })
@@ -377,7 +378,7 @@ test('FR-053 administrator sets service hours with a reason and the current revi
   expect(fixture.writes[0]).toEqual({ opensAt: '07:00', closesAt: '18:00', reason: 'มติเทศบาล', expectedRevision: 3 })
 })
 
-test('FR-054 administrator sets the municipal contact phone with a reason and the current revision', async ({ page }) => {
+test('FR-054 administrator sets the municipal contact phone with the current revision and no reason', async ({ page }) => {
   const fixture = await setup(page)
   await enterAdmin(page, '/admin/settings')
   const row = page.getByRole('row', { name: /เบอร์โทรติดต่อเทศบาล/ })
@@ -386,7 +387,7 @@ test('FR-054 administrator sets the municipal contact phone with a reason and th
   await row.getByRole('button', { name: 'แก้ไขเบอร์โทร', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'แก้ไขเบอร์โทรติดต่อเทศบาล' })
   await dialog.getByLabel('เบอร์โทรติดต่อเทศบาล', { exact: true }).fill('12345')
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('มติเทศบาล')
+  await expect(dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('9–10 หลัก')
   expect(fixture.writes).toHaveLength(0)
@@ -395,7 +396,7 @@ test('FR-054 administrator sets the municipal contact phone with a reason and th
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('status').filter({ hasText: 'บันทึกเบอร์โทรติดต่อเทศบาลแล้ว' })).toBeVisible()
   expect(fixture.calls.some(url => url.endsWith('/api/admin/contact-phone'))).toBe(true)
-  expect(fixture.writes[0]).toEqual({ contactPhone: '053-000-111', reason: 'มติเทศบาล', expectedRevision: 3 })
+  expect(fixture.writes[0]).toEqual({ contactPhone: '053-000-111', expectedRevision: 3 })
 })
 
 test('first depot is chosen by current location, map or typed coordinates', async ({ page }) => {
@@ -746,7 +747,6 @@ test('edit form has no position or ready time; driver forms show the service hou
   let dialog = page.getByRole('dialog')
   await expect(dialog.getByText('ตำแหน่งเริ่มต้นที่ตรวจสอบแล้ว')).toHaveCount(0)
   await expect(dialog.getByText(/พร้อมตั้งแต่/)).toHaveCount(0)
-  await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('แก้ชื่อ')
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   for (const field of ['locationId', 'availableAt', 'initialPositionConfirmed']) expect(saves[0]).not.toHaveProperty(field)

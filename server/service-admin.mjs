@@ -1,6 +1,6 @@
 import { syncDriverHours } from './daily-hours.mjs'
 import { DEFAULT_SERVICE_HOURS } from '../src/domain/appointmentHours.ts'
-import { check, fields, text, uuid } from './errors.mjs'
+import { changeReason, check, fields, text, uuid } from './errors.mjs'
 import { validServiceHours } from '../src/domain/appointmentHours.ts'
 import { normalizeMunicipalPhone } from './service-hours.mjs'
 
@@ -26,8 +26,8 @@ export async function serviceData(client,user,fallbackPhone='') {
     WHERE r.accepted_at IS NULL AND b.started_at IS NULL AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')`)
   return {hospitals:hospitals.map(version),villages:villages.map(version),settings:settings?version(settings):null,closures:closures.map(version),pendingReviewCount:pending.count}
 }
-// Hospital, village and depot changes need no typed reason: the audit keeps the actor, time and before/after values.
-const optionalReason=body=>body.reason===undefined?null:text(body.reason,'reason',1000)
+// Hospital, village, depot and contact phone changes need no typed reason (FR-046).
+const optionalReason=body=>changeReason(body.reason,false)
 async function audit(client,user,action,kind,id,before,after,reason,now) {
   await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at,before_data,after_data)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[user.id,action,kind,id,reason,now,before,after])
@@ -153,10 +153,10 @@ export async function saveServiceHours(client,user,body,now) {
 // screens). No booking is affected, so no configuration review is created.
 export async function saveContactPhone(client,user,body,now) {
   check(user.role==='admin',403,'Administrator authority required')
-  fields(body,['contactPhone','reason','expectedRevision'],['contactPhone','reason','expectedRevision'])
+  fields(body,['contactPhone','reason','expectedRevision'],['contactPhone','expectedRevision'])
   const contactPhone=normalizeMunicipalPhone(body.contactPhone)
   check(contactPhone,400,'Contact phone must be a Thai mobile (10 digits) or landline (9 digits) number',{code:'INVALID_CONTACT_PHONE',field:'contactPhone'})
-  const reason=text(body.reason,'reason',1000)
+  const reason=optionalReason(body)
   const {rows:[row]}=await client.query('SELECT revision,contact_phone AS "contactPhone" FROM patient_transfer.service_settings FOR UPDATE')
   check(row,503,'Service settings missing; set the depot first');revision(body,row)
   if(row.contactPhone===contactPhone) return {contactPhone,affectedCount:0}
@@ -166,16 +166,18 @@ export async function saveContactPhone(client,user,body,now) {
 }
 export async function saveClosure(client,user,body,now) {
   check(user.role==='admin',403,'Administrator authority required')
-  fields(body,['date','reason','active','expectedRevision'],['date','reason'])
+  fields(body,['date','reason','active','expectedRevision'],['date'])
   check(typeof body.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(body.date)&&Number.isFinite(Date.parse(`${body.date}T00:00:00Z`))&&new Date(`${body.date}T00:00:00Z`).toISOString().slice(0,10)===body.date,400,'Invalid closure date')
-  const reason=text(body.reason,'closure reason',1000),active=body.active??true
+  const active=body.active??true
   check(typeof active==='boolean',400,'Closure status required')
   const {rows:[row]}=await client.query("SELECT to_char(closed_on,'YYYY-MM-DD') AS date,active,revision,reason FROM patient_transfer.service_closures WHERE closed_on=$1 FOR UPDATE",[body.date])
   if(row) revision(body,row);else check((body.expectedRevision??0)===0,409,'Closure changed; reload revision')
+  // Reopening a closed day needs no reason and keeps the one it was closed with.
+  const typed=changeReason(body.reason,active||!row),reason=typed??row.reason
   const {rows:[saved]}=await client.query(`INSERT INTO patient_transfer.service_closures(closed_on,reason,active,created_by,created_at) VALUES($1,$2,$3,$4,$5)
     ON CONFLICT(closed_on) DO UPDATE SET reason=EXCLUDED.reason,active=EXCLUDED.active RETURNING revision`,[body.date,reason,active,user.id,now])
   const after={date:body.date,reason,active,revision:Number(saved.revision)}
   const affected=await configurationChange(client,user,'closure',body.date,after,now)
-  await audit(client,user,'SET_CLOSURE','closure',null,row?version(row):null,after,reason,now)
+  await audit(client,user,'SET_CLOSURE','closure',null,row?version(row):null,after,typed,now)
   return {...after,affectedCount:affected,reviewRequired:affected>0}
 }

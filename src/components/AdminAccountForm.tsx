@@ -22,6 +22,8 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const { dirty, leave, unsavedDialog } = useUnsavedGuard(JSON.stringify([name, username, role, active, password, reason]))
+  // FR-046: only a change that stops something or alters access asks why.
+  const reasonNeeded = !!previous && (previous.role !== role || previous.active && !active)
   const requestClose = () => { if (!pending.current) leave(onClose) }
   const [error, setError] = useState('')
   const activeAdminsCount = accounts.filter(account => account.role === 'Admin' && account.active).length
@@ -40,7 +42,7 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
     pending.current = true; setBusy(true); setError('')
     try {
       const result = await staffRequest<StaffAccount>(previous ? `/admin/accounts/${previous.id}` : '/admin/accounts', {
-        name, username, role: role.toLowerCase(), active, reason,
+        name, username, role: role.toLowerCase(), active, ...(reasonNeeded ? { reason } : {}),
         ...(previous ? { expectedRevision: previous.revision } : {}), ...(!previous || password ? { password } : {}) })
       setPassword('')
       if (result.id === session.user?.id) await staffSession.refresh()
@@ -71,12 +73,12 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
         <AdminToggle label="สถานะบัญชี" checked={active} onChange={value => { setActive(value); setConfirmed(false) }} on="ใช้งานอยู่" off="ระงับการใช้งาน" />
         {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={!!deleteBlocked} aria-describedby={deleteBlocked ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบบัญชี</button>
           {deleteBlocked && <p id="delete-blocked-note" className="admin-muted">{deleteBlocked}</p>}</div>}
-        <div className="admin-save-bar">
+        <div className={`admin-save-bar${reasonNeeded ? '' : ' admin-save-bar-plain'}`}>
           {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
           {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}
           {error && <p role="alert" className="admin-error">{error}</p>}
-          {dirty && !confirmed && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
-          <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+          {dirty && !confirmed && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{!reasonNeeded || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
+          {reasonNeeded && <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
           <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit" disabled={busy || lastActiveAdminBlocked}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
         </div>
       </fieldset>

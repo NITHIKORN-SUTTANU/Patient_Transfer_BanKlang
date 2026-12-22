@@ -1,4 +1,4 @@
-import { check, fields, text, uuid } from './errors.mjs'
+import { changeReason, check, fields, text, uuid } from './errors.mjs'
 import { hashPassword } from './auth.mjs'
 
 const staffRoles=['admin','dispatcher','driver']
@@ -14,9 +14,9 @@ export async function adminAccounts(client,user) {
 }
 export async function saveAccount(client,user,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
-  const required=['name','username','role','active','reason',...(id?['expectedRevision']:['password'])]
-  fields(body,[...required,'password'],required)
-  const name=text(body.name,'name',120),username=text(body.username,'username',120),reason=text(body.reason,'reason',1000)
+  const required=['name','username','role','active',...(id?['expectedRevision']:['password'])]
+  fields(body,[...required,'password','reason'],required)
+  const name=text(body.name,'name',120),username=text(body.username,'username',120)
   check(staffRoles.includes(body.role)&&typeof body.active==='boolean',400,'Valid staff role and account status required')
   let previous
   if(id) {
@@ -37,6 +37,7 @@ export async function saveAccount(client,user,body,now,id) {
       check(!rowCount,409,'Driver has unfinished operational work',{code:'UNFINISHED_DRIVER_WORK'})
     }
   }
+  const reason=changeReason(body.reason,!!previous&&(previous.role!==body.role||previous.active&&!body.active))
   const {rowCount:duplicate}=await client.query('SELECT 1 FROM patient_transfer.users WHERE lower(username)=lower($1) AND deleted_at IS NULL AND ($2::uuid IS NULL OR id<>$2)',[username,id??null])
   check(!duplicate,409,'Username already in use',{code:'USERNAME_IN_USE'})
   let passwordHash=previous?.password_hash
@@ -48,10 +49,11 @@ export async function saveAccount(client,user,body,now,id) {
   const {rows:[saved]}=id
     ?await client.query(`UPDATE patient_transfer.users SET display_name=$1,username=$2,role=$3,active=$4,password_hash=$5 WHERE id=$6 RETURNING *`,[...values,id])
     :await client.query(`INSERT INTO patient_transfer.users(display_name,username,role,active,password_hash,created_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[...values,now])
-  // Only the explicit staff metadata allowlist is retained; no password/hash/token/LINE data.
+  // Only the explicit staff metadata allowlist is retained; no password/hash/token/LINE data,
+  // only the fact that an administrator set a new password.
   await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at,before_data,after_data)
     VALUES($1,$2,'staff_account',$3,$4,$5,$6,$7)`,[user.id,id?'UPDATE_STAFF_ACCOUNT':'CREATE_STAFF_ACCOUNT',saved.id,reason,now,
-      previous?snapshot(previous):null,snapshot(saved)])
+      previous?snapshot(previous):null,{...snapshot(saved),...(previous&&passwordHash!==previous.password_hash?{passwordReset:true}:{})}])
   return snapshot(saved)
 }
 

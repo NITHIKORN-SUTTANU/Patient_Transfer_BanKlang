@@ -214,12 +214,18 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal((await request('/auth/me','managed')).role,'admin')
       const edit={name:managed.name,username:managed.username,role:'dispatcher',active:true,reason:'Synthetic role reduction',expectedRevision:managed.revision}
       await request(`/admin/accounts/${managed.id}`,'admin',{...edit,expectedRevision:0},409)
+      const unexplained={...edit,reason:undefined}
+      await request(`/admin/accounts/${managed.id}`,'admin',unexplained,400)
       managed=await request(`/admin/accounts/${managed.id}`,'admin',edit)
       await request('/auth/me','managed',undefined,401)
       login=await request('/auth/login',null,{username:input.username,password});tokens.managed=login.token
       assert.equal((await request('/auth/me','managed')).role,'dispatcher')
       const newPassword='Synthetic-New-Password-Only-123'
-      managed=await request(`/admin/accounts/${managed.id}`,'admin',{...edit,expectedRevision:managed.revision,password:newPassword})
+      managed=await request(`/admin/accounts/${managed.id}`,'admin',{...unexplained,expectedRevision:managed.revision,password:newPassword})
+      const reset=(await pool.query('SELECT reason,after_data FROM patient_transfer.audit_logs WHERE entity_id=$1 ORDER BY recorded_at DESC,(after_data->>\'revision\')::int DESC LIMIT 1',[managed.id])).rows[0]
+      assert.equal(reset.reason,null);assert.equal(reset.after_data.passwordReset,true)
+      assert.equal(JSON.stringify(reset).includes(newPassword),false)
+      await request(`/admin/accounts/${managed.id}`,'admin',{...unexplained,expectedRevision:managed.revision,active:false},400)
       await request('/auth/me','managed',undefined,401)
       await request('/auth/login',null,{username:input.username,password},401)
       login=await request('/auth/login',null,{username:input.username,password:newPassword});tokens.managed=login.token
@@ -272,13 +278,16 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const login=await request('/auth/login',null,{username:'new-roster-driver',password});tokens.roster=login.token
       assert.equal((await request('/auth/me','roster')).driverId,roster.id)
       const rosterEdit={name:roster.name,userId:account.id,phone:roster.phone,capabilities:roster.capabilities,active:false,reason:'Synthetic roster deactivation',expectedRevision:roster.revision}
+      const rosterPlain={...rosterEdit,reason:undefined}
+      await request(`/admin/resources/drivers/${roster.id}`,'admin',rosterPlain,400)
       roster=await request(`/admin/resources/drivers/${roster.id}`,'admin',rosterEdit)
       await request('/auth/me','roster',undefined,401)
-      roster=await request(`/admin/resources/drivers/${roster.id}`,'admin',{...rosterEdit,active:true,expectedRevision:roster.revision})
+      roster=await request(`/admin/resources/drivers/${roster.id}`,'admin',{...rosterPlain,active:true,expectedRevision:roster.revision})
       await request('/auth/me','roster',undefined,401)
       tokens.roster=(await request('/auth/login',null,{username:'new-roster-driver',password})).token
       const replacement=await request('/admin/accounts','admin',{name:'Synthetic relinked driver',username:'relinked-roster-driver',role:'driver',active:true,password,reason:'Synthetic replacement credential account'},201)
       await request(`/admin/resources/drivers/${roster.id}`,'admin',{...rosterEdit,name:replacement.name,userId:replacement.id,active:true,expectedRevision:roster.revision},400)
+      await request(`/admin/resources/drivers/${roster.id}`,'admin',{...rosterPlain,name:replacement.name,userId:replacement.id,active:true,expectedRevision:roster.revision,sameDriverConfirmed:true},400)
       roster=await request(`/admin/resources/drivers/${roster.id}`,'admin',{...rosterEdit,name:replacement.name,userId:replacement.id,active:true,expectedRevision:roster.revision,sameDriverConfirmed:true})
       await request('/auth/me','roster',undefined,401)
       assert.equal(roster.locationId,ids.depot)
@@ -680,14 +689,14 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal((await request('/bookings/'+trip.id,'officer')).scheduleReviewRequired,true)
     })
     await t.test('FR-054 administrators set the municipal contact phone; the deployment value applies until then',async()=>{
-      const body=(contactPhone,revision)=>({contactPhone,reason:'Approved municipal contact number',expectedRevision:revision})
+      const body=(contactPhone,revision)=>({contactPhone,expectedRevision:revision})
       const config=async()=>(await (await globalThis.fetch(`${base}/api/config`)).json()).contactPhone
       let settings=(await request('/admin/service-data','admin')).settings
       assert.deepEqual([settings.contactPhone,settings.contactPhoneSource],['0800000001','deployment'])
       assert.equal(await config(),'0800000001')
       await request('/admin/contact-phone','officer',body('053000000',settings.revision),403)
       for(const phone of ['12345','080000000a','1800000000','+6612','']) await request('/admin/contact-phone','admin',body(phone,settings.revision),400)
-      await request('/admin/contact-phone','admin',{contactPhone:'053000000',expectedRevision:settings.revision},400)
+      await request('/admin/contact-phone','admin',{...body('053000000',settings.revision),reason:' '},400)
       await request('/admin/contact-phone','admin',body('053000000',settings.revision-1),409)
       try {
         assert.equal((await request('/admin/contact-phone','admin',body('053-000-000',settings.revision))).contactPhone,'053000000')
@@ -752,7 +761,11 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const added=await request('/admin/villages','admin',{name:'หมู่บ้านใหม่',number:98,active:true,reason:'Approved new village'})
       assert.deepEqual(Object.keys(added).sort(),['active','affectedCount','id','latitude','longitude','name','number','revision'])
       const closed=await request('/admin/closures','admin',{date:'2030-01-26',reason:'Approved closure',expectedRevision:0})
-      await request('/admin/closures','admin',{date:closed.date,reason:'Approved reopening',active:false,expectedRevision:closed.revision})
+      await request('/admin/closures','admin',{date:closed.date,active:false,expectedRevision:closed.revision})
+      const reopened=(await request('/admin/service-data','admin')).closures.find(row=>row.date===closed.date)
+      assert.deepEqual([reopened.active,reopened.reason],[false,'Approved closure'])
+      await request('/admin/closures','admin',{date:closed.date,expectedRevision:reopened.revision},400)
+      await request('/admin/closures','admin',{date:'2030-01-27',active:false},400)
       assert.equal((await request('/catalog','officer')).closures?.includes?.('2030-01-26')??false,false)
     })
     await t.test('LINE outbox retries safely and excludes patient details',async()=>{
