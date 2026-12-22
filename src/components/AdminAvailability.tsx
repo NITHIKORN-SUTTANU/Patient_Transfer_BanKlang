@@ -1,3 +1,4 @@
+import { ServiceSymbol } from './ServiceSymbol'
 import { useRef, useState } from 'react'
 import type { AdminResource, DayOff } from '../services/adminApi'
 import { adminError } from '../services/adminApi'
@@ -60,10 +61,10 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onBack, on
     if (saved.added.length) onChanged(`เพิ่มวันหยุด ${saved.added.length} วันแล้ว`)
   }
   async function removeDayOff(group: DayOffGroup) {
-    const saved = await send<{ removed: string[]; blocked: string[] }>('off', `/admin/resources/${kind}/${resource.id}/days-off/remove`, { dates: group.dates, reason: 'ยกเลิกวันหยุด' })
+    const saved = await send<{ removed: string[]; blocked: string[] }>('off', `/admin/resources/${kind}/${resource.id}/days-off/remove`, { dates: group.dates, reason: 'ลบวันหยุด' })
     setRemoving('')
-    if (saved?.removed.length) { setResult(saved.blocked.length ? `${days(saved.blocked)} ยกเลิกวันหยุดไม่ได้` : ''); onChanged(`ยกเลิกวันหยุด ${saved.removed.length} วันแล้ว คนขับทำงานตามเวลาประจำวัน`) }
-    else if (saved) setResult(`${group.label} ยกเลิกวันหยุดไม่ได้ กรุณาโหลดข้อมูลล่าสุด`)
+    if (saved?.removed.length) { setResult(saved.blocked.length ? `${days(saved.blocked)} ลบวันหยุดไม่ได้` : ''); onChanged(`ลบวันหยุด ${saved.removed.length} วันแล้ว คนขับทำงานตามเวลาประจำวัน`) }
+    else if (saved) setResult(`${group.label} ลบวันหยุดไม่ได้ กรุณาโหลดข้อมูลล่าสุด`)
   }
   const when = (day: string) => { const n = daysBetween(today, day); return n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน` }
   const groups = groupDaysOff(own)
@@ -79,7 +80,7 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onBack, on
       </div>
       {result && <p role="status" className="admin-warning">{result}</p>}
       {groups.length ? <div className="admin-day-off-table-wrap"><table className="admin-day-off-table" aria-label="วันหยุดที่กำหนดไว้">
-        <thead><tr><th scope="col">วันที่</th><th scope="col" className="col-count">จำนวน</th><th scope="col">เหตุผล</th><th scope="col"><span className="visually-hidden">ยกเลิกวันหยุด</span></th></tr></thead>
+        <thead><tr><th scope="col">วันที่</th><th scope="col" className="col-count">จำนวน</th><th scope="col">เหตุผล</th><th scope="col"><span className="visually-hidden">ลบวันหยุด</span></th></tr></thead>
         <tbody>{groups.map(group => {
           const confirming = removing === group.key
           return <tr key={group.key} className={confirming ? 'is-confirming' : ''}>
@@ -87,9 +88,9 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onBack, on
             <td className="col-count">{group.dates.length} วัน</td>
             <td>{group.reason || '—'}</td>
             <td className="col-action">{confirming ? <span className="admin-day-off-confirm">
-              <button type="button" className="admin-day-off-remove-confirm" disabled={busy} aria-label={`ยืนยันยกเลิกวันหยุด ${group.label}`} onClick={() => void removeDayOff(group)}>{busy ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิก'}</button>
-              <button type="button" className="admin-day-off-keep" disabled={busy} onClick={() => setRemoving('')}>ไม่ยกเลิก</button>
-            </span> : <button type="button" className="admin-danger-outline admin-day-off-remove" disabled={busy} aria-label={`ยกเลิกวันหยุด ${group.label}`} onClick={() => setRemoving(group.key)}>ยกเลิก</button>}</td>
+              <button type="button" className="admin-day-off-remove-confirm" disabled={busy} aria-label={`ยืนยันลบวันหยุด ${group.label}`} onClick={() => void removeDayOff(group)}>{busy ? 'กำลังลบ…' : 'ยืนยันลบ'}</button>
+              <button type="button" className="admin-day-off-keep" disabled={busy} onClick={() => setRemoving('')}>เก็บไว้</button>
+            </span> : <button type="button" className="admin-danger-outline admin-day-off-remove" disabled={busy} aria-label={`ลบวันหยุด ${group.label}`} onClick={() => setRemoving(group.key)}><ServiceSymbol kind="trash" />ลบ</button>}</td>
           </tr>
         })}</tbody>
       </table></div> : <div className="admin-day-off-empty"><CalendarIcon /><span><strong>ยังไม่มีวันหยุดที่กำหนดไว้</strong><span className="admin-muted">กด “เพิ่มวันหยุด” แล้วแตะวันที่บนปฏิทิน เลือกได้หลายวัน</span></span></div>}

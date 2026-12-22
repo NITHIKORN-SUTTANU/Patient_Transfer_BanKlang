@@ -11,7 +11,7 @@ const resourceNoun: Record<string, string> = { vehicles: 'รถ', drivers: 'ค
 const actionText: Record<string, string> = {
   CREATE_STAFF_ACCOUNT: 'เพิ่มบัญชี', UPDATE_STAFF_ACCOUNT: 'แก้ไขบัญชี', DELETE_STAFF_ACCOUNT: 'ลบบัญชี',
   CREATE_AVAILABILITY: 'เพิ่มช่วงเวลาปฏิบัติงาน', CREATE_DAILY_AVAILABILITY: 'เพิ่มเวลาทำงานประจำวัน', SET_DAILY_HOURS: 'ตั้งเวลาทำงานประจำวัน',
-  UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน', SET_DAY_OFF: 'เพิ่มวันหยุดคนขับ', REMOVE_DAY_OFF: 'ยกเลิกวันหยุดคนขับ',
+  UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน', SET_DAY_OFF: 'เพิ่มวันหยุดคนขับ', REMOVE_DAY_OFF: 'ลบวันหยุดคนขับ',
   CREATE_HOSPITAL: 'เพิ่มโรงพยาบาล', UPDATE_HOSPITAL: 'แก้ไขโรงพยาบาล', CREATE_VILLAGE: 'เพิ่มหมู่บ้าน', UPDATE_VILLAGE: 'แก้ไขหมู่บ้าน',
   UPDATE_DEPOT: 'แก้ไขศูนย์รถ', UPDATE_SERVICE_HOURS: 'แก้ไขเวลาให้บริการ', UPDATE_CONTACT_PHONE: 'แก้ไขเบอร์โทรติดต่อเทศบาล', SET_CLOSURE: 'บันทึกวันปิดบริการ',
   CONFIRM_RESOURCE_READY: 'ยืนยันความพร้อม', CONFIRM_TERMINAL_READY: 'ยืนยันความพร้อมหลังจบงาน', CHECK_CAPACITY: 'ตรวจสอบกำลังรถ', RECORD_VERIFICATION: 'บันทึกผลการโทรตรวจสอบ',
