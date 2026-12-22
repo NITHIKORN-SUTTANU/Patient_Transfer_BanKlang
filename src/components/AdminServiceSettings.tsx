@@ -33,17 +33,19 @@ export function AdminServiceSettings({ onChanged }: {onChanged: () => void}) {
     return () => {active = false}
   }, [version])
   function reload() {setLoading(true);setError('');setVersion(current => current + 1)}
+  const missing = data ? missingPoints(data) : []
   return <section className="admin-panel">
     <div className="admin-panel-heading"><div><h2>ข้อมูลการตั้งค่า</h2><p className="admin-muted">ข้อมูลพื้นที่และวันให้บริการ การเปลี่ยนแปลงตารางต้องได้รับการยืนยันจากเจ้าหน้าที่จัดรถ</p></div><AdminButton secondary disabled={loading} onClick={reload}>โหลดการตั้งค่าล่าสุด</AdminButton></div>
     <div className="admin-tabs"><button aria-pressed={tab === 'settings'} onClick={() => setTab('settings')}>การตั้งค่า</button><button aria-pressed={tab === 'fixed'} onClick={() => setTab('fixed')}>เงื่อนไขคงที่</button></div>
     {loading && <p role="status">กำลังโหลดการตั้งค่า…</p>}{error && <p role="alert" className="admin-error">{error}</p>}<Toast message={notice} onClose={() => setNotice('')} />
     {tab === 'fixed' ? <div className="admin-details"><p>เวลาให้บริการตั้งค่าได้ในแท็บการตั้งค่า (ค่าเริ่มต้น 08:00–16:00 น. ตามเวลาไทย) เวลานัดต้องอยู่ในช่วงนี้ รถอาจออกก่อนเวลาเปิดหรือกลับหลังเวลาปิดได้ภายในวันเดียวกัน</p><p>จองล่วงหน้าอย่างน้อย 48 ชั่วโมง โดยไม่จำกัดระยะจองสูงสุด</p><p>ออกจากศูนย์รถและถึงโรงพยาบาลก่อนนัด 20 นาที</p><p>ข้อกำหนดอื่นในหน้านี้แก้ไขไม่ได้</p></div> : data && !loading && <>
+      {missing.length > 0 && <div className="admin-warning admin-line-alert" role="status"><p>ต้องตั้งจุดอ้างอิงอีก {missing.length} หมู่บ้าน ระหว่างนี้ระบบใช้จุดกลางเทศบาล ซึ่งแม่นยำน้อยกว่า</p><AdminButton secondary onClick={() => setEditor({kind:'village',previous:missing[0]})}>ตั้งค่า หมู่ {missing[0].number} {missing[0].name} <span aria-hidden="true">→</span></AdminButton></div>}
       {data.pendingReviewCount > 0 && <p className="admin-warning">ข้อเสนอที่รอเจ้าหน้าที่จัดรถตรวจสอบ {data.pendingReviewCount} รายการ ตารางเดิมยังมีผล</p>}
       <ServiceTable headings={['รายการ','ค่าปัจจุบัน','ดำเนินการ']}><tr><th scope="row">ศูนย์รถ</th><td>{data.settings?.name ?? 'ยังไม่ได้ตั้งค่า'}<small>{data.settings?.latitude}, {data.settings?.longitude}</small></td><td><AdminButton secondary onClick={() => setEditor({kind:'depot',previous:data.settings ?? undefined})}>จัดการศูนย์รถ</AdminButton></td></tr><tr><th scope="row">เวลาให้บริการ</th><td>{data.settings ? `${data.settings.opensAt}–${data.settings.closesAt} น.` : 'ยังไม่ได้ตั้งค่า'}<small>เวลานัดต้องอยู่ในช่วงนี้ และเป็นเวลาทำงานของคนขับทุกคน</small></td><td><AdminButton secondary disabled={!data.settings} onClick={() => data.settings && setEditor({kind:'hours',previous:data.settings})}>แก้ไขเวลาให้บริการ</AdminButton></td></tr><tr><th scope="row">เบอร์โทรติดต่อเทศบาล</th><td>{data.settings?.contactPhone ? formatMunicipalPhone(data.settings.contactPhone) : 'ยังไม่ได้ตั้งค่า'}<small>{data.settings?.contactPhoneSource === 'deployment' ? 'ค่าจากการติดตั้งระบบ · ' : ''}ผู้จองเห็นเบอร์นี้ในหน้าจองและเมื่อไม่ยินยอม</small></td><td><AdminButton secondary disabled={!data.settings} onClick={() => data.settings && setEditor({kind:'phone',previous:data.settings})}>แก้ไขเบอร์โทร</AdminButton></td></tr></ServiceTable>
       <div className="admin-panel-heading"><h2>โรงพยาบาล</h2><AdminButton onClick={() => setEditor({kind:'hospital'})}>+ เพิ่มโรงพยาบาล</AdminButton></div>
       <ServiceTable headings={['ชื่อ','พิกัด','สถานะ','ดำเนินการ']}>{data.hospitals.map(row => <tr key={row.id}><th scope="row">{row.name}</th><td>{row.latitude}, {row.longitude}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'hospital',previous:row})}>จัดการโรงพยาบาล</AdminButton></td></tr>)}</ServiceTable>
       <div className="admin-panel-heading"><h2>หมู่บ้านในเขตบริการ</h2><div className="admin-heading-action-stack"><AdminButton disabled={data.villages.length >= 99} aria-describedby={data.villages.length >= 99 ? 'village-limit-hint' : undefined} onClick={() => setEditor({kind:'village'})}>+ เพิ่มหมู่บ้าน</AdminButton>{data.villages.length >= 99 && <small id="village-limit-hint" className="admin-muted">ครบ 99 หมู่บ้านแล้ว แก้ไขหมู่บ้านเดิมแทน</small>}</div></div>
-      <ServiceTable headings={['หมู่','ชื่อ','จุดอ้างอิงหมู่บ้าน','สถานะ','ดำเนินการ']}>{data.villages.map(row => <tr key={row.id}><th scope="row">{row.number}</th><td>{row.name}</td><td>{row.latitude != null ? 'ตั้งค่าแล้ว' : <>ยังไม่ได้ตั้งค่า<small>ใช้จุดกลางเทศบาลแทน</small></>}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'village',previous:row})}>จัดการหมู่บ้าน</AdminButton></td></tr>)}</ServiceTable>
+      <ServiceTable headings={['หมู่','ชื่อ','จุดอ้างอิงหมู่บ้าน','สถานะ','ดำเนินการ']}>{data.villages.map(row => <tr key={row.id}><th scope="row">{row.number}</th><td>{row.name}</td><td>{row.latitude != null ? 'ตั้งค่าแล้ว' : row.active ? <span className="admin-point-unsaved">ต้องตั้งค่า</span> : 'ยังไม่ได้ตั้งค่า'}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'village',previous:row})}>จัดการหมู่บ้าน</AdminButton></td></tr>)}</ServiceTable>
       <div className="admin-panel-heading"><h2>วันปิดบริการ</h2><AdminButton onClick={() => setEditor({kind:'closure'})}>+ เพิ่มวันปิดบริการ</AdminButton></div>
       <ServiceTable headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => <tr key={row.date}><th scope="row">{row.date ? dispatchDate(`${row.date}T00:00:00+07:00`) : ''}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td><AdminButton secondary onClick={() => setEditor({kind:'closure',previous:row})}>จัดการวันปิดบริการ</AdminButton></td></tr>)}</ServiceTable>
     </>}
@@ -51,6 +53,18 @@ export function AdminServiceSettings({ onChanged }: {onChanged: () => void}) {
   </section>
 }
 
+const missingPoints = (data: ServiceData) => data.villages.filter(village => village.active && village.latitude == null)
+/** Admin overview: setup reminder until every active village has its point (FR-015); nothing when complete. */
+export function VillagePointAlert({ onOpen }: { onOpen: () => void }) {
+  const [missing, setMissing] = useState(0)
+  useEffect(() => {
+    let active = true
+    staffRequest<ServiceData>('/admin/service-data').then(data => {if (active) setMissing(missingPoints(data).length)}).catch(() => {if (active) setMissing(0)})
+    return () => {active = false}
+  }, [])
+  if (!missing) return null
+  return <div className="admin-warning admin-line-alert" role="status"><p>ตั้งค่าเริ่มต้นยังไม่ครบ: ยังไม่ได้ตั้งจุดอ้างอิง {missing} หมู่บ้าน</p><AdminButton secondary onClick={onOpen}>ไปตั้งค่าหมู่บ้าน <span aria-hidden="true">→</span></AdminButton></div>
+}
 function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () => void; onSaved: (affected: number) => void}) {
   const previous = editor.previous
   const [name, setName] = useState(previous?.name ?? '')
@@ -94,7 +108,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
   // Depot, hospital and village points: current location, map (search, tap or drag) or typed coordinates.
-  // The village point is optional; it only estimates travel for typed addresses (FR-015).
+  // The village point is required while the village is active; it only estimates travel for typed addresses (FR-015).
   const hasPoint = kind === 'depot' || kind === 'hospital' || kind === 'village'
   const pointName = kind === 'depot' ? 'ศูนย์รถ' : kind === 'village' ? 'จุดอ้างอิงหมู่บ้าน' : 'โรงพยาบาล'
   const [locating, setLocating] = useState(false)
@@ -160,6 +174,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     event.preventDefault()
     if (pending.current || locating) return
     if (hasPoint && manualPending) {setError('กรุณากด ตรวจสอบ เพื่อแสดงพิกัดที่กรอกบนแผนที่ก่อนบันทึก');return}
+    if (kind === 'village' && active && !point) {setError('กรุณาตั้งจุดอ้างอิงหมู่บ้านก่อนบันทึก');return}
     if (hasPoint && kind !== 'village' && !point) {setError(kind === 'depot' ? 'กรุณาเลือกตำแหน่งศูนย์รถบนแผนที่ หรือกรอกพิกัดเอง' : 'กรุณาเลือกตำแหน่งโรงพยาบาลบนแผนที่ หรือกรอกพิกัดเอง');return}
     if (kind === 'hours' && !validServiceHours({opensAt, closesAt})) {setError(`เวลาปิดต้องหลังเวลาเปิดอย่างน้อย ${MIN_SERVICE_WINDOW_MINUTES / 60} ชั่วโมง`);return}
     if (kind === 'phone' && !/^0[0-9]{8,9}$/.test(phone.replace(/[\s-]/g, '').replace(/^\+66/, '0'))) {setError('กรุณากรอกหมายเลขโทรศัพท์ 9–10 หลักที่ขึ้นต้นด้วย 0 เช่น 053xxxxxx หรือ 08xxxxxxxx');return}
@@ -186,7 +201,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     </section> : <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
     {hasPoint && <section className={`admin-parking-location${kind === 'village' ? ' admin-form-section' : ''}`} aria-label={kind === 'village' ? pointName : `ตำแหน่ง${pointName}`}>
       {kind === 'village' && <>
-        <h3>{pointName} <small>(ไม่บังคับ)</small></h3>
+        <h3>{pointName} <small>{active ? '(ต้องระบุ)' : '(ไม่บังคับเมื่อปิดใช้งาน)'}</small></h3>
         <div className="admin-case-note" role="note"><ServiceSymbol kind="alert" /><div>
           <strong>ใช้ในกรณีที่ผู้จองกรอกที่อยู่โดยไม่ปักหมุด</strong>
           <p>ระบบจะประมาณเวลาเดินทางจากจุดนี้แทน ถ้าผู้จองปักหมุด ระบบใช้หมุดของผู้จอง การเปลี่ยนจุดไม่กระทบตารางที่จัดไว้แล้ว</p>

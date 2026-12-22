@@ -10,7 +10,7 @@ import { AdminButton, AdminField } from '../components/AdminForms'
 import { AdminAccountForm } from '../components/AdminAccountForm'
 import { AdminResourceForm } from '../components/AdminResourceForm'
 import { Toast } from '../components/Toast'
-import { AdminServiceSettings } from '../components/AdminServiceSettings'
+import { AdminServiceSettings, VillagePointAlert } from '../components/AdminServiceSettings'
 import { NotificationAlert, NotificationFailures } from '../components/NotificationFailures'
 import { MonthlyReportExport } from '../components/MonthlyReportExport'
 import { AdminAvailability } from '../components/AdminAvailability'
@@ -112,6 +112,7 @@ export function AdminPage() {
       
       <div hidden={!remote.data || remote.loading}>
       {screen === 'dashboard' && <>
+        <VillagePointAlert onOpen={() => go('settings')} />
         <NotificationAlert onOpen={() => navigate('/admin/settings#line-delivery')} />
         <section className="admin-shortcuts" aria-label="งานดูแลระบบ">{([
           ['accounts', 'people', 'ผู้ใช้งานและสิทธิ์', accounts.length, 'บัญชี', accounts.some(a => !a.active) ? `ระงับ ${accounts.filter(a => !a.active).length} บัญชี` : 'ทุกบัญชีใช้งานได้', accounts.some(a => !a.active), 'จัดการผู้ใช้งาน'],

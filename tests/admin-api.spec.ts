@@ -447,13 +447,19 @@ test('first depot is chosen by current location, map or typed coordinates', asyn
   expect(fixture.writes.at(-1)).toEqual({ name: 'ศูนย์รถเทศบาลตำบลบ้านกลาง', latitude: 18.5835, longitude: 99.0422, expectedRevision: 0 })
 })
 
-test('a village point is optional and saved from the map or typed coordinates', async ({ page }) => {
+test('an active village needs a point, reminded until set and saved from the map or typed coordinates', async ({ page }) => {
   const fixture = await setup(page)
   await page.route('**/api/admin/service-data', route => route.request().method() === 'GET'
     ? route.fulfill({ json: { hospitals: [], villages: [{ id: 'village', name: 'บ้านทดสอบ', number: 5, active: true, revision: 2, latitude: null, longitude: null }], closures: [], pendingReviewCount: 0, settings: null } }) : route.fallback())
   await page.route('https://tile.openstreetmap.org/**', route => route.abort())
-  await enterAdmin(page, '/admin/settings')
-  await expect(page.getByRole('row', { name: /บ้านทดสอบ/ })).toContainText('ใช้จุดกลางเทศบาลแทน')
+  await enterAdmin(page, '/admin')
+  await expect(page.getByText('ตั้งค่าเริ่มต้นยังไม่ครบ: ยังไม่ได้ตั้งจุดอ้างอิง 1 หมู่บ้าน', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /ไปตั้งค่าหมู่บ้าน/ }).click()
+  await page.getByRole('button', { name: /ตั้งค่า หมู่ 5 บ้านทดสอบ/ }).click()
+  await expect(page.getByRole('dialog', { name: 'จัดการหมู่บ้าน', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('row', { name: /บ้านทดสอบ/ })).toContainText('ต้องตั้งค่า')
+  await expect(page.getByText(/ต้องตั้งจุดอ้างอิงอีก 1 หมู่บ้าน/)).toBeVisible()
   const dialog = page.getByRole('dialog')
   const save = async () => {
     await page.getByRole('button', { name: 'จัดการหมู่บ้าน', exact: true }).click()
@@ -461,8 +467,13 @@ test('a village point is optional and saved from the map or typed coordinates', 
   const base = { name: 'บ้านทดสอบ', number: 5, active: true, expectedRevision: 2 }
   await save()
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('กรุณาตั้งจุดอ้างอิงหมู่บ้านก่อนบันทึก')
+  expect(fixture.writes).toHaveLength(0)
+  // A village that is switched off can be saved without a point.
+  await dialog.getByRole('switch', { name: 'สถานะ', exact: true }).click()
+  await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(fixture.writes.at(-1)).toEqual(base)
+  expect(fixture.writes.at(-1)).toEqual({ ...base, active: false })
   await save()
   await expect(dialog.getByRole('region', { name: 'จุดอ้างอิงหมู่บ้าน', exact: true })).toBeVisible()
   await expect(dialog.getByText(/เลือกสถานที่ใดก็ได้ในหมู่บ้าน/)).toBeVisible()
