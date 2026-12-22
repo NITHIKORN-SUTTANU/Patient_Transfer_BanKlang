@@ -6,7 +6,8 @@ import { normalizeMunicipalPhone } from './service-hours.mjs'
 
 const hospitalSql=`SELECT h.id,h.name,h.active,h.location_id AS "locationId",h.revision,
   ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude FROM patient_transfer.hospitals h JOIN patient_transfer.locations l ON l.id=h.location_id`
-const villageSql=`SELECT id,name,active,village_number AS number,revision FROM patient_transfer.service_villages`
+const villageSql=`SELECT id,name,active,village_number AS number,revision,
+  ST_Y(travel_point::geometry) AS latitude,ST_X(travel_point::geometry) AS longitude FROM patient_transfer.service_villages`
 const version=row=>({...row,revision:Number(row.revision)})
 function coordinates(body) {
   check(Number.isFinite(body.latitude)&&Math.abs(body.latitude)<=90&&Number.isFinite(body.longitude)&&Math.abs(body.longitude)<=180,400,'Valid numeric coordinates required')
@@ -76,17 +77,23 @@ export async function saveHospital(client,user,body,now,id) {
 }
 // FR-010: a village is a named, numbered entry the requester chooses. No area
 // geometry is entered or checked; existing stored geometry is left untouched.
+// FR-015: the optional point only estimates travel for typed addresses. Omitting both
+// coordinates keeps the saved point; null clears it. Changing it never reopens planned work.
 export async function saveVillage(client,user,body,now,id) {
   check(user.role==='admin',403,'Administrator authority required')
   const keys=['name','number','active','reason',...(id?['expectedRevision']:[])]
-  fields(body,keys,keys)
+  fields(body,[...keys,'latitude','longitude'],keys)
+  const pointGiven=Object.hasOwn(body,'latitude')||Object.hasOwn(body,'longitude')
+  if(pointGiven&&!(body.latitude===null&&body.longitude===null)) coordinates(body)
   const name=text(body.name,'village name',120),reason=text(body.reason,'reason',1000)
   check(Number.isInteger(body.number)&&body.number>=1&&body.number<=99&&typeof body.active==='boolean',400,'Approved village number and status required')
   let before
   if(id) {const {rows:[row]}=await client.query(`${villageSql} WHERE id=$1 FOR UPDATE`,[uuid(id)]);check(row,404,'Village not found');revision(body,row);before=version(row)}
-  const values=[name,body.number,body.active]
-  const {rows:[saved]}=before?await client.query('UPDATE patient_transfer.service_villages SET name=$1,village_number=$2,active=$3 WHERE id=$4 RETURNING id',[...values,id])
-    :await client.query('INSERT INTO patient_transfer.service_villages(name,village_number,active) VALUES($1,$2,$3) RETURNING id',values)
+  const latitude=pointGiven?body.latitude:before?.latitude??null,longitude=pointGiven?body.longitude:before?.longitude??null
+  const values=[name,body.number,body.active,longitude,latitude]
+  // ST_MakePoint of NULL is NULL, which clears the point.
+  const {rows:[saved]}=before?await client.query('UPDATE patient_transfer.service_villages SET name=$1,village_number=$2,active=$3,travel_point=ST_SetSRID(ST_MakePoint($4,$5),4326)::geography WHERE id=$6 RETURNING id',[...values,id])
+    :await client.query('INSERT INTO patient_transfer.service_villages(name,village_number,active,travel_point) VALUES($1,$2,$3,ST_SetSRID(ST_MakePoint($4,$5),4326)::geography) RETURNING id',values)
   const {rows:[row]}=await client.query(`${villageSql} WHERE id=$1`,[saved.id]);const after=version(row)
   const changed=before&&before.active!==after.active
   const affected=changed?await configurationChange(client,user,'village',saved.id,after,now):0

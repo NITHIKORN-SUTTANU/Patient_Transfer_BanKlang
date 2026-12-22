@@ -748,7 +748,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,reason:'Approved village name',expectedRevision:village.revision})
       await request('/admin/villages/'+village.id,'admin',{name:village.name,number:village.number,active:true,reason:'Stale village',expectedRevision:village.revision},409)
       const added=await request('/admin/villages','admin',{name:'หมู่บ้านใหม่',number:98,active:true,reason:'Approved new village'})
-      assert.deepEqual(Object.keys(added).sort(),['active','affectedCount','id','name','number','revision'])
+      assert.deepEqual(Object.keys(added).sort(),['active','affectedCount','id','latitude','longitude','name','number','revision'])
       const closed=await request('/admin/closures','admin',{date:'2030-01-26',reason:'Approved closure',expectedRevision:0})
       await request('/admin/closures','admin',{date:closed.date,reason:'Approved reopening',active:false,expectedRevision:closed.revision})
       assert.equal((await request('/catalog','officer')).closures?.includes?.('2030-01-26')??false,false)

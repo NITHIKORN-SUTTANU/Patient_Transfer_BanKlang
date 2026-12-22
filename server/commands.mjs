@@ -83,14 +83,14 @@ export async function applyCommand(client,row,user,body,now) {
   if(body.command.type==='APPROVE') {
     const unresolved=row.latitude===null
     const pickup=body.command.pickup
-    check(unresolved?!!pickup:!pickup,422,unresolved?'Verify pickup coordinates before approval':'Pickup coordinates were already supplied')
-    if(pickup) {
+    check(unresolved||!pickup,422,'Pickup coordinates were already supplied')
+    if(unresolved) {
       // FR-010: the approving dispatcher judges eligibility; the village must still be active.
-      const {rowCount}=await client.query(`UPDATE patient_transfer.bookings b SET pickup_point=ST_SetSRID(ST_MakePoint($2,$3),4326)::geography
-        FROM patient_transfer.service_villages v
-        WHERE b.id=$1 AND v.id=b.village_id AND v.active`,
-      [row.id,pickup.longitude,pickup.latitude])
+      // Coordinates are optional: without them travel time is estimated from the village (FR-015).
+      const {rowCount}=await client.query('SELECT 1 FROM patient_transfer.service_villages WHERE id=$1 AND active',[row.village_id])
       check(rowCount,422,'Pickup village is no longer active')
+      if(pickup) await client.query('UPDATE patient_transfer.bookings SET pickup_point=ST_SetSRID(ST_MakePoint($2,$3),4326)::geography WHERE id=$1',
+        [row.id,pickup.longitude,pickup.latitude])
     }
   }
   if(['FAILED_PICKUP','ABORT','CANCEL'].includes(body.command.type)) await client.query('UPDATE patient_transfer.schedules SET released_at=$2 WHERE booking_id=$1 AND committed AND released_at IS NULL',[row.id,now])

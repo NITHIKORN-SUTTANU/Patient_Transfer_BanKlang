@@ -79,7 +79,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
    pt --profile routing-setup run --rm routing-prepare
    ```
 4. Start: `pt up -d`.
-5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–030 on a new database); the first file appears in `BACKUP_DIR` within a minute.
+5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–033 on a new database); the first file appears in `BACKUP_DIR` within a minute.
 6. Create the first administrator without putting the password in the command or shell history:
    ```sh
    read -rs STAFF_PASSWORD && export STAFF_PASSWORD

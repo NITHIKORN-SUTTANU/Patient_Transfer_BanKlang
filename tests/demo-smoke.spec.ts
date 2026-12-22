@@ -77,7 +77,7 @@ test('citizen submits, finds the booking among active ones and cancels it from a
   expect(errors).toEqual([])
 })
 
-test('an address-only request has no map until the dispatcher verifies a point at approval', async ({ page }) => {
+test('an address-only request is approved without coordinates and keeps no map', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await submitAddressBooking(page, 'ทดสอบ อนุมัติ')
   const statusUrl = page.url().replace('/submitted/', '/status/')
@@ -85,16 +85,14 @@ test('an address-only request has no map until the dispatcher verifies a point a
   await page.goto('/dispatcher')
   await page.locator('li, article, tr').filter({ hasText: 'ทดสอบ อนุมัติ' }).last().getByRole('button').first().click()
   const review = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
-  await expect(review.getByText('รอตรวจสอบพิกัด', { exact: true })).toBeVisible()
-  await review.getByLabel('ละติจูด').fill('18.5795')
-  await review.getByLabel('ลองจิจูด').fill('99.0435')
+  await expect(review.getByText('ไม่มีหมุดแผนที่ · เวลาเดินทางโดยประมาณจากหมู่บ้านที่เลือก', { exact: true })).toBeVisible()
   await review.getByRole('button', { name: /อนุมัติ/ }).first().click()
   await page.getByRole('dialog', { name: 'ยืนยันอนุมัติคำขอ' }).getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
   await expect(page.getByText(/อนุมัติคำขอ .* แล้ว/)).toBeVisible()
 
   await page.goto(statusUrl)
   await expect(page.locator('section.booking-summary-card .booking-summary-stage-text')).toContainText('อนุมัติแล้ว')
-  await expect(page.getByRole('button', { name: 'ดูแผนที่จุดรับ' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ดูแผนที่จุดรับ' })).toHaveCount(0)
 })
 
 test('dispatcher quick approval can be undone from the toast', async ({ page }) => {

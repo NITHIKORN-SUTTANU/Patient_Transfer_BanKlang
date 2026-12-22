@@ -37,7 +37,9 @@ export function DriverTripDetails({ booking, onMap }: { booking: Booking; onMap:
             <span className="driver-stop-kind">รับผู้ป่วย</span>
             <strong>{details?.pickup?.label || 'ไม่มีข้อมูลจุดรับ'}</strong>
             {booking.villageName && <p>{booking.villageName}</p>}
-            <BookingButton secondary className="driver-button driver-stop-map" onClick={onMap}><ServiceSymbol kind="pin" />เปิดแผนที่ไปจุดรับ</BookingButton>
+            {details?.pickup?.latitude !== undefined && details.pickup.longitude !== undefined
+              ? <BookingButton secondary className="driver-button driver-stop-map" onClick={onMap}><ServiceSymbol kind="pin" />เปิดแผนที่ไปจุดรับ</BookingButton>
+              : <p className="driver-stop-note">ไม่มีหมุดแผนที่ เวลารับเป็นค่าประมาณ กรุณาโทรถามทางก่อนออกรถ</p>}
           </div>
         </li>
         <li className="driver-stop is-hospital">

@@ -11,8 +11,10 @@ export async function startOperationalTestApi(providers: { liffId?: string; veri
   const adminUrl=process.env.DATABASE_TEST_ADMIN_URL
   if (!adminUrl) throw new Error('Local DATABASE_TEST_ADMIN_URL required')
   const control={ now:'2030-01-12T00:00:00Z', unavailable:false, minutes:35, remainingMinutes:35,
-    failedLeg:null as 'origin' | 'hospital' | null, routeCalls:[] as {leg: 'origin' | 'hospital' | 'continuation'; failed: boolean}[] }
-  const api=await startAdminTestApi(adminUrl, {...providers, clock:()=>control.now, route:async (from: {kind?: string})=>{
+    failedLeg:null as 'origin' | 'hospital' | null, routeCalls:[] as {leg: 'origin' | 'hospital' | 'continuation'; failed: boolean}[],
+    routePoints:[] as {from: number[]; to: number[]}[] }
+  const api=await startAdminTestApi(adminUrl, {...providers, clock:()=>control.now, route:async (from: {kind?: string; latitude: number; longitude: number},to: {latitude: number; longitude: number})=>{
+    control.routePoints.push({from:[from.latitude,from.longitude],to:[to.latitude,to.longitude]})
     const leg=from.kind==='continuation'?'continuation':from.kind?'origin':'hospital'
     const failed=control.unavailable||control.failedLeg===leg
     control.routeCalls.push({leg,failed})

@@ -181,6 +181,7 @@ export function DispatcherPage() {
   const [reason, setReason] = useState('')
   const [verifiedLatitude, setVerifiedLatitude] = useState('')
   const [verifiedLongitude, setVerifiedLongitude] = useState('')
+  const [coordinatesOpen, setCoordinatesOpen] = useState(false)
   const [rejectionKind, setRejectionKind] = useState<'' | 'capacity' | 'other'>('')
   const [search, setSearch] = useState('')
   const [date, setDate] = useState('')
@@ -263,7 +264,8 @@ export function DispatcherPage() {
   const modalBooking = state.bookings.find(b => b.id === selectedId)
   const modalRow = remote.data?.rows.find(row => row.id === selectedId)
   const modalVillage = remote.data?.catalog.villages?.find(village => village.id === modalRow?.villageId)?.name
-  const needsPickupVerification = modalRow?.latitude == null || modalRow.longitude == null
+  // A typed address has no point; the server estimates travel from the village (FR-015).
+  const withoutPickupPoint = modalRow?.latitude == null || modalRow.longitude == null
   const dialog = params.get('dialog')
   const bookingDialogOpen = dialog === 'details' || dialog === 'tracking'
   const modalIsTrip = Boolean(bookingDialogOpen && modalBooking && isTripBooking(modalBooking))
@@ -300,6 +302,7 @@ export function DispatcherPage() {
     setError('')
     setVerifiedLatitude('')
     setVerifiedLongitude('')
+    setCoordinatesOpen(false)
     setParams(screen === 'assignment' && selectedId ? { booking: selectedId } : {}, { replace: true })
   }
   function openDetails(b: Booking) {
@@ -308,6 +311,7 @@ export function DispatcherPage() {
     setRejectionKind('')
     setVerifiedLatitude('')
     setVerifiedLongitude('')
+    setCoordinatesOpen(false)
     setParams({ booking: b.id, dialog: isTripBooking(b) ? 'tracking' : 'details' })
   }
   function openRejection() {
@@ -316,15 +320,17 @@ export function DispatcherPage() {
     if (!dialog) { setReason(''); setRejectionKind('') }
     setVerifiedLatitude('')
     setVerifiedLongitude('')
+    setCoordinatesOpen(false)
     setParams({ booking: selectedId, dialog: 'reject' }, { replace: true })
   }
   function checkApprovalPickup() {
-    if (!needsPickupVerification || verifiedPickup) return true
-    setError('กรุณาระบุพิกัดจุดรับที่ตรวจสอบแล้ว')
+    if (!withoutPickupPoint || verifiedPickup || (!verifiedLatitude.trim() && !verifiedLongitude.trim())) return true
+    setError('กรุณาระบุละติจูดและลองจิจูดให้ถูกต้องทั้งสองค่า หรือเว้นว่างทั้งสองช่อง')
+    setCoordinatesOpen(true)
     if (dialog === 'approve' && modalBooking) {
       setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true })
     } else {
-      document.getElementById('verified-latitude')?.focus()
+      requestAnimationFrame(() => document.getElementById('verified-latitude')?.focus())
     }
     return false
   }
@@ -345,7 +351,7 @@ export function DispatcherPage() {
     if (decision === 'rejected' && !reason.trim()) { setError('กรุณาระบุเหตุผลการปฏิเสธ'); document.getElementById('rejection-reason')?.focus(); return }
     const confirming = inDialog && decision === 'approved' && dialog === 'approve'
     if (confirming && !checkApprovalPickup()) return
-    const pickup = confirming && needsPickupVerification ? verifiedPickup : undefined
+    const pickup = confirming && withoutPickupPoint ? verifiedPickup : undefined
     submitting.current = true; setBusy(true); setError('')
     if (!inDialog) setQuickApprovalError(null)
     try {
@@ -722,14 +728,12 @@ export function DispatcherPage() {
           <div><dt>จุดรับ</dt><dd>{b.details?.pickup?.label || 'ไม่มีจุดรับ'}</dd>{modalVillage && <dd className="dispatch-detail-note">หมู่บ้านในเขตบริการ · {modalVillage}</dd>}</div>
           <div><dt>ความช่วยเหลือ</dt><dd>{b.details?.assistance ? <AssistanceBadges booking={b} /> : 'ไม่มีข้อมูล'}</dd></div>
         </dl>
-        {needsPickupVerification
-          ? <p className="dispatch-dashboard-blocker">รอตรวจสอบพิกัด</p>
-          : <DispatcherPickupMap key={b.id} pickup={b.details?.pickup} />}
-        {needsPickupVerification && b.status === 'pending' && <fieldset className="dispatch-review-coordinates">
-          <legend>พิกัดจุดรับที่ตรวจสอบแล้ว</legend>
-          <label className="booking-field">ละติจูด<input id="verified-latitude" data-initial-focus type="number" step="any" required disabled={busy} value={verifiedLatitude} onChange={event => setVerifiedLatitude(event.target.value)} /></label>
-          <label className="booking-field">ลองจิจูด<input type="number" step="any" required disabled={busy} value={verifiedLongitude} onChange={event => setVerifiedLongitude(event.target.value)} /></label>
-        </fieldset>}
+        <DispatcherPickupMap key={b.id} pickup={b.details?.pickup} />
+        {withoutPickupPoint && b.status === 'pending' && <details className="dispatch-pickup-map" open={coordinatesOpen} onToggle={event => setCoordinatesOpen(event.currentTarget.open)}><summary>ระบุพิกัดเอง (ไม่บังคับ)</summary><fieldset className="dispatch-review-coordinates">
+          <legend>พิกัดจุดรับ หากทราบตำแหน่งแน่นอน</legend>
+          <label className="booking-field">ละติจูด<input id="verified-latitude" type="number" step="any" disabled={busy} value={verifiedLatitude} onChange={event => setVerifiedLatitude(event.target.value)} /></label>
+          <label className="booking-field">ลองจิจูด<input type="number" step="any" disabled={busy} value={verifiedLongitude} onChange={event => setVerifiedLongitude(event.target.value)} /></label>
+        </fieldset></details>}
       </section>
       <section className="dispatch-detail-section">
         <h3><ServiceSymbol kind="person" />ผู้ติดต่อ</h3>
@@ -827,17 +831,16 @@ export function DispatcherPage() {
                 const primaryClass = rowIndex > 0 || panel.page > 1 ? 'dispatch-button-tonal' : undefined
                 const row = queueRowsById.get(b.id)
                 const village = row?.villageId ? queueVillagesById.get(row.villageId) : undefined
-                const pickupNeedsVerification = row?.latitude == null || row.longitude == null
+                const noPickupPoint = row?.latitude == null || row.longitude == null
                 const reviewing = panel.status === 'pending'
                 const proposal = row?.scheduleReviewRequired ? null : row?.proposedSchedule
-                const decision = pickupNeedsVerification ? 'ต้องยืนยันจุดรับ'
-                  : reviewing ? null
-                  : row?.scheduleReviewRequired ? 'ต้องตรวจตารางอีกครั้ง'
-                  : proposal ? 'มีตารางเสนอ' : null
+                const decision = !reviewing && row?.scheduleReviewRequired ? 'ต้องตรวจตารางอีกครั้ง'
+                  : !reviewing && proposal ? 'มีตารางเสนอ'
+                  : noPickupPoint ? 'เวลาเดินทางโดยประมาณ' : null
                 return <tr key={b.id} data-booking-id={b.id}>
                   <th scope="row">
                     <strong className="dispatch-dashboard-patient">{b.patientName}</strong>
-                    <span className="dispatch-dashboard-secondary">{village ?? (pickupNeedsVerification ? 'ไม่ระบุหมู่บ้าน' : 'มีพิกัดจุดรับ')}</span>
+                    <span className="dispatch-dashboard-secondary">{village ?? (noPickupPoint ? 'ไม่ระบุหมู่บ้าน' : 'มีพิกัดจุดรับ')}</span>
                   </th>
                   <td>
                     <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>นัด {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span></time>
@@ -850,16 +853,13 @@ export function DispatcherPage() {
                   <td className="dispatch-dashboard-action-cell">
                     <div className="dispatch-dashboard-action">
                       {(decision || (proposal && !reviewing)) && <div className="dispatch-dashboard-readiness">
-                        {decision && <span className={pickupNeedsVerification || row?.scheduleReviewRequired ? 'dispatch-dashboard-blocker' : 'dispatch-dashboard-secondary'}>{decision}</span>}
+                        {decision && <span className={!reviewing && row?.scheduleReviewRequired ? 'dispatch-dashboard-blocker' : 'dispatch-dashboard-secondary'}>{decision}</span>}
                         {proposal && !reviewing && <time className="dispatch-dashboard-secondary" dateTime={proposal.pickupAt}>เวลารับตามแผน {dispatchDate(proposal.pickupAt)} · {dispatchTime(proposal.pickupAt)} น.</time>}
                       </div>}
                       <div className="dispatch-dashboard-action-buttons">
                         <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ตรวจสอบ →</DispatchButton>
                         {isPastAppointment(b, now) ? <ExpireButton disabled={busy} onClick={() => openExpire(b)} /> : reviewing
-                          ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || undoing} onClick={() => {
-                            if (pickupNeedsVerification) openDetails(b)
-                            else void decide('approved', b, true)
-                          }}>{pickupNeedsVerification ? 'ยืนยันจุดรับ →' : 'อนุมัติทันที'}</DispatchButton>
+                          ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || undoing} onClick={() => void decide('approved', b, true)}>อนุมัติทันที</DispatchButton>
                           : <DispatchButton className={primaryClass} onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
                       </div>
                       {reviewing && quickApprovalError?.bookingId === b.id && <p className="dispatch-dashboard-blocker" role="alert">{quickApprovalError.message}</p>}

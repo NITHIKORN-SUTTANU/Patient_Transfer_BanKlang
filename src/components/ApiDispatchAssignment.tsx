@@ -124,6 +124,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
       <strong>รอคำนวณเวลาเดินทาง</strong>
       <p>ระบบจะแสดงเวลาออก เวลารับ และเวลาพร้อมเมื่อกด “คำนวณเวลาเดินทาง”</p>
     </div>}
+    {booking.latitude == null && <p className="dispatch-small">ผู้จองกรอกที่อยู่โดยไม่ปักหมุด เวลาเดินทางเป็นค่าประมาณจากหมู่บ้านที่เลือก</p>}
     <div className="dispatch-assignment-actions">
       {acceptConfiguration && <><DispatchButton secondary disabled={busy || !vehicleId || !driverId || !scheduleOriginId} onClick={() => void preview()}>คำนวณข้อเสนอใหม่โดยยังไม่เปลี่ยนตาราง</DispatchButton>{currentPreview && <p className="dispatch-small">ข้อเสนอคำนวณจากเส้นทางที่ตรวจสอบแล้ว กรุณาตรวจเวลาข้างต้นก่อนยืนยัน</p>}</>}
       {error && !confirm && <p role="alert" className="dispatch-alert">{error}</p>}

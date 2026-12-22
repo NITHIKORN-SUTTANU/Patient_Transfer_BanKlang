@@ -339,7 +339,7 @@ async function addShowcase() {
       schedule(office(plan.submit + between(0.3, 6) * 3600000), 2, async () => {
         if (rnd() < 0.75) await call(`/bookings/${booking.id}/verification`, 'dispatcher', { eventId: randomUUID(), expectedLatestId: null, outcome: 'confirmed', notes: 'โทรยืนยันวันเวลานัดและจุดรับกับผู้ขอแล้ว' })
         if (plan.outcome === 'reject') { booking = await command(booking, 'dispatcher', 'REJECT', { reason: 'ผู้ป่วยอาการไม่คงที่ ควรใช้บริการรถฉุกเฉิน 1669', rejectionKind: 'other' }); stats.rejected++; return }
-        booking = await command(booking, 'dispatcher', 'APPROVE', plan.mapPin ? {} : { pickup: f.home })
+        booking = await command(booking, 'dispatcher', 'APPROVE')
         state.set(index, booking)
         if (plan.missed === 'approved') { stats.missed++; return }
         const day = bangkokDay(plan.appointment)

@@ -155,15 +155,16 @@ test('dashboard keeps the review and assignment queues independently scannable w
   }
   const firstReview = review.locator('tbody tr').first()
   const firstAssignment = assignment.locator('tbody tr').first()
-  // Without pickup coordinates the quick button says what it does: confirm the pickup first.
-  await expect(firstReview.getByRole('button')).toHaveText(['ตรวจสอบ →', 'ยืนยันจุดรับ →'])
+  // A typed address needs no coordinates; it is approved like any other request, with an estimate note.
+  await expect(firstReview.getByRole('button')).toHaveText(['ตรวจสอบ →', 'อนุมัติทันที'])
   await expect(firstAssignment.getByRole('button')).toHaveText(['ตรวจสอบ →', 'จัดรถ →'])
-  const approve = firstReview.getByRole('button', { name: 'ยืนยันจุดรับ →', exact: true })
-  await approve.click()
-  await expect(page.getByRole('dialog').getByLabel('ละติจูด')).toBeFocused()
+  const inspectReview = firstReview.getByRole('button', { name: 'ตรวจสอบ →', exact: true })
+  await inspectReview.click()
+  await expect(page.getByRole('dialog')).toContainText('ไม่มีหมุดแผนที่ · เวลาเดินทางโดยประมาณจากหมู่บ้านที่เลือก')
+  await expect(page.getByRole('dialog').getByLabel('ละติจูด')).toBeHidden()
   await page.keyboard.press('Escape')
-  await expect(approve).toBeFocused()
-  await expect(review.locator('tbody tr').first()).toContainText('ต้องยืนยันจุดรับ')
+  await expect(inspectReview).toBeFocused()
+  await expect(review.locator('tbody tr').first()).toContainText('เวลาเดินทางโดยประมาณ')
   await expect(review.locator('tbody tr').first()).not.toContainText('เวลารับตามแผน')
   await expect(firstAssignment).toContainText('เวลารับตามแผน')
   const inspectAssignment = firstAssignment.getByRole('button', { name: 'ตรวจสอบ →', exact: true })
@@ -464,7 +465,26 @@ test('quick approval can be undone from the toast with the approved revision', a
   expect(commands).toEqual([{ type: 'APPROVE', expectedRevision: row.revision }, { type: 'UNDO_APPROVE', expectedRevision: row.revision + 1 }])
 })
 
-test('approval pop-up collects missing pickup coordinates before submitting once', async ({ page }) => {
+test('a typed address is approved in one press without coordinates', async ({ page }) => {
+  const row = { ...requestRow(), latitude: null, longitude: null }
+  const commands: unknown[] = []
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    const approved = { ...row, status: 'APPROVED', revision: row.revision + 1 }
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [commands.length ? approved : row] } })
+    commands.push(route.request().postDataJSON().command)
+    return route.fulfill({ json: approved })
+  })
+  await enterDispatcher(page)
+  await page.getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  await expect(page.locator('.dispatch-notice')).toContainText('อนุมัติคำขอ')
+  expect(commands).toEqual([{ type: 'APPROVE' }])
+  await page.getByRole('button', { name: 'จัดรถ →', exact: true }).click()
+  await expect(page.getByText('ผู้จองกรอกที่อยู่โดยไม่ปักหมุด เวลาเดินทางเป็นค่าประมาณจากหมู่บ้านที่เลือก')).toBeVisible()
+})
+
+test('approval pop-up accepts optional pickup coordinates and submits once', async ({ page }) => {
   const row = { ...requestRow(), longitude: null }
   const pickup = { latitude: 18.6, longitude: 99.0 }
   const commands: unknown[] = []
@@ -479,16 +499,17 @@ test('approval pop-up collects missing pickup coordinates before submitting once
     return route.fulfill({ json: approved })
   })
   await enterDispatcher(page)
-  await page.getByRole('button', { name: 'ยืนยันจุดรับ →', exact: true }).click()
+  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   const popup = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
   const approve = popup.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })
   const latitude = popup.getByRole('spinbutton', { name: 'ละติจูด' })
   const longitude = popup.getByRole('spinbutton', { name: 'ลองจิจูด' })
+  await popup.getByText('ระบุพิกัดเอง (ไม่บังคับ)', { exact: true }).click()
   await expect(latitude).toBeVisible()
-  await expect(longitude).toBeVisible()
-  expect(commands).toEqual([])
+  await longitude.fill('99')
+  // One value alone is refused; leaving both empty is allowed.
   await approve.click()
-  await expect(popup.getByRole('alert')).toContainText('กรุณาระบุพิกัดจุดรับที่ตรวจสอบแล้ว')
+  await expect(popup.getByRole('alert')).toContainText('กรุณาระบุละติจูดและลองจิจูดให้ถูกต้องทั้งสองค่า')
   await expect(latitude).toBeFocused()
   expect(commands).toEqual([])
   await latitude.fill(String(pickup.latitude))

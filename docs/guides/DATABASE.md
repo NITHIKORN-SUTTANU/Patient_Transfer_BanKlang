@@ -6,6 +6,8 @@ Migration `013_dispatch_review` preserves existing verification IDs, outcomes (i
 
 Migration `029_hidden_records` adds `deleted_at` to vehicles, drivers and users (a hidden record must be inactive) and limits plate, driver-account and username uniqueness to records that are not hidden, so a record with only finished work can be hidden (FR-044) and its plate, account link or username used again. Additive: code from before it keeps working, so apply it before deploying code that reads `deleted_at`.
 
+Migration `033_estimated_pickup_travel` adds the optional `service_villages.travel_point` and drops `booking_pickup_required_for_service`, so a typed address can be approved and assigned without coordinates (FR-010/FR-015, 22 December 2026). `bookings.pickup_point` stays NULL for these bookings; the village point is only used for routing. Apply it before deploying the matching code: without it village settings and typed-address scheduling fail.
+
 Migration `032_expired_closure` lets a trip event's `command_data` carry `expired` (only `true`, only on `CANCEL`) so a dispatcher can close a booking whose appointment day passed (FR-056, 21 December 2026). Without it the database refuses the closure. Its down migration fails while any expired closure is in history.
 
 Migration `031_assign_during_readiness_hold` removes the readiness-hold refusal from `guard_schedule_commit`: the dispatcher may assign a vehicle and driver whose readiness is still unconfirmed (FR-019, 19 December 2026). Overlap, closures, capability and driver hours are still refused, and the API still stops the driver starting a trip while a hold is open. Apply it (`npm run db:migrate`) before deploying the matching code.

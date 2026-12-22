@@ -7,6 +7,7 @@ import { serviceHours } from './service-hours.mjs'
 import { ensureDailyWindows } from './daily-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { citizenFields, citizenText } from './citizen-fields.mjs'
+import { municipalityProfile } from './municipality.mjs'
 import { requireCurrentConsent } from './consents.mjs'
 import {messageSnapshot} from './notification-messages.mjs'
 
@@ -141,8 +142,15 @@ export async function loadScheduling(client, now) {
   return context
 }
 
+// FR-015: a typed address has no coordinates, so travel is estimated from the chosen village's
+// administrator-set point, or the municipality centre until one is set. Used for routing only.
+async function travelPoint(client,row) {
+  if(Number.isFinite(row.latitude)&&Number.isFinite(row.longitude)) return {point:row,note:''}
+  const {rows:[village]}=await client.query(`SELECT ST_Y(travel_point::geometry) AS latitude,ST_X(travel_point::geometry) AS longitude
+    FROM patient_transfer.service_villages WHERE id=$1 AND travel_point IS NOT NULL`,[row.village_id])
+  return village?{point:village,note:' (village estimate)'}:{point:municipalityProfile().mapCenter,note:' (municipality estimate)'}
+}
 export async function buildScheduleInput(client, row, body, route, now) {
-  check(Number.isFinite(row.latitude)&&Number.isFinite(row.longitude),422,'Verify pickup coordinates before routing')
   const originId=uuid(body.originLocationId)
   const { rows:[origin] }=await client.query('SELECT *,ST_X(point::geometry) AS longitude,ST_Y(point::geometry) AS latitude FROM patient_transfer.locations WHERE id=$1 AND active',[originId])
   const { rows:[destination] }=await client.query(`SELECT l.*,ST_X(l.point::geometry) AS longitude,ST_Y(l.point::geometry) AS latitude
@@ -156,13 +164,14 @@ export async function buildScheduleInput(client, row, body, route, now) {
   check(['depot','previous_hospital','handoff'].includes(originKind),422,'Invalid origin kind')
   if(originKind==='previous_hospital') check(origin.kind==='hospital',422,'Chained origin must be a hospital')
   if(originKind==='handoff') check(body.arrangement?.locationId===originId && Date.parse(body.arrangement?.confirmedAt)<=Date.parse(now) && Date.parse(body.arrangement?.confirmedAt)>=Date.parse(now)-5*60000,422,'Current verified handoff required')
-  const [first,second]=await Promise.all([route(origin,row),route(row,destination)])
+  const {point:pickup,note}=await travelPoint(client,row)
+  const [first,second]=await Promise.all([route(origin,pickup),route(pickup,destination)])
   check([first.minutes,second.minutes].every(value=>Number.isFinite(value)&&value>=0),503,'Routing unavailable')
   const input={request:{tripId:row.id,submittedAt:iso(row.submitted_at),appointmentAt:iso(row.appointment_at),pickupId:`pickup:${row.id}`,hospitalId:destination.id,mobility:row.mobility},
     vehicleId:uuid(body.vehicleId),driverId:uuid(body.driverId),origin:{kind:originKind,locationId:originId,...(body.previousBookingId?{previousTripId:uuid(body.previousBookingId)}:{})},
     originToPickup:{fromId:originId,toId:`pickup:${row.id}`,minutes:first.minutes},
     pickupToHospital:{fromId:`pickup:${row.id}`,toId:destination.id,minutes:second.minutes},pickupWaitingMinutes:body.pickupWaitingMinutes??0}
-  return {input,source:text(`${first.source}/${second.source}`,'routing source',100)}
+  return {input,source:text(`${first.source}/${second.source}${note}`,'routing source',100)}
 }
 
 export async function saveSchedule(client,row,input,schedule,source,now,committed,reason) {
@@ -236,8 +245,8 @@ async function currentConfiguration(client,row) {
   const {rows:[settings]}=await client.query('SELECT revision,depot_location_id FROM patient_transfer.service_settings')
   const {rows:[hospital]}=await client.query('SELECT location_id,name FROM patient_transfer.hospitals WHERE id=$1 AND active',[row.hospital_id])
   // FR-010: pickup eligibility is the dispatcher's judgement; only an inactive village blocks.
-  const eligible=Number.isFinite(row.latitude)&&Number.isFinite(row.longitude)&&(row.village_id===null
-    || (await client.query('SELECT 1 FROM patient_transfer.service_villages WHERE id=$1 AND active',[row.village_id])).rowCount)
+  const eligible=row.village_id===null
+    || (await client.query('SELECT 1 FROM patient_transfer.service_villages WHERE id=$1 AND active',[row.village_id])).rowCount
   check(settings&&hospital&&eligible,422,'Current hospital or service area requires dispatcher intervention')
   return {revision:Number(settings.revision),row:{...row,hospital_location_snapshot:hospital.location_id,hospital_location_id:hospital.location_id,
     hospital_name_snapshot:hospital.name,depot_location_snapshot:settings.depot_location_id}}
@@ -283,7 +292,8 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
     for(const key of ['latitude','longitude']) if(Object.hasOwn(changes,key)) check(typeof changes[key]==='number',400,'Numeric pickup coordinates required')
     if(Object.hasOwn(changes,'pickupAddress')) text(changes.pickupAddress,'pickup address',1000)
     const latitude=changes.latitude??row.latitude,longitude=changes.longitude??row.longitude
-    check(Number.isFinite(latitude)&&Math.abs(latitude)<=90&&Number.isFinite(longitude)&&Math.abs(longitude)<=180,400,'Invalid pickup coordinates')
+    // A typed-address booking may stay without coordinates; giving only one of the two is refused.
+    check(latitude===null&&longitude===null||Number.isFinite(latitude)&&Math.abs(latitude)<=90&&Number.isFinite(longitude)&&Math.abs(longitude)<=180,400,'Invalid pickup coordinates')
     const hospitalId=changes.hospitalId?uuid(changes.hospitalId):row.hospital_id
     const villageId=changes.villageId?uuid(changes.villageId):row.village_id
     const {rows:eligible}=await client.query(`SELECT 1 FROM patient_transfer.hospitals h

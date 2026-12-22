@@ -4,7 +4,7 @@ import { emptyCatalog, enterDriver, mockDispatcherLogin } from './helpers/dispat
 
 function fixture() {
   return { id: 'trip', reference: 'BK-driver', status: 'ASSIGNED', revision: 1, executionVersion: 2, patientName: 'ผู้ป่วยเฉพาะงาน', hospitalId: 'hospital', appointmentAt: '2026-11-11T10:00:00+07:00',
-    startedAt: null as string | null, driverId: 'driver-id', vehicleId: 'vehicle', contactPhone: '0800000000', pickupAddress: 'จุดรับเฉพาะงาน', latitude: 18.6, longitude: 99.0, mobility: 'wheelchair', originName: 'โรงพยาบาลต้นทางที่ยืนยัน', vehicleName: 'รถทดสอบ',
+    startedAt: null as string | null, driverId: 'driver-id', vehicleId: 'vehicle', contactPhone: '0800000000', pickupAddress: 'จุดรับเฉพาะงาน', latitude: 18.6 as number | null, longitude: 99.0 as number | null, mobility: 'wheelchair', originName: 'โรงพยาบาลต้นทางที่ยืนยัน', vehicleName: 'รถทดสอบ',
     assistance: ['boarding_support', 'caregiver_accompanies'], landmark: 'ประตูหน้าจุดรับ',
     incidentOpen: false, resourceHold: false, scheduleReviewRequired: false, proposedSchedule: null,
     schedule: { departureAt: '2026-11-11T08:30:00+07:00', pickupAt: '2026-11-11T09:00:00+07:00', arrivalAt: '2026-11-11T09:40:00+07:00', readyAt: '2026-11-11T10:10:00+07:00', pickupWaitingMinutes: 0, originLocationId: 'origin', originKind: 'previous_hospital' } }
@@ -111,6 +111,14 @@ test('งานวันอื่น uses the same card as today, opens details,
   await page.getByRole('button', { name: /เปิดแผนที่ไปจุดรับ/ }).click()
   await expect(page.getByRole('dialog', { name: 'จุดรับผู้ป่วย' })).toContainText('จุดรับวันอื่น')
   expect(writes).toEqual([])
+})
+
+test('a typed-address trip tells the driver to call for directions instead of opening a map', async ({ page }) => {
+  const row = { ...fixture(), latitude: null, longitude: null }
+  await setup(page, row, route => route.fulfill({ json: {} }))
+  await expect(page.locator('.driver-route .is-pickup')).toContainText('กรุณาโทรถามทางก่อนออกรถ')
+  await expect(page.getByRole('button', { name: /เปิดแผนที่ไปจุดรับ/ })).toHaveCount(0)
+  await expect(page.locator('.driver-contact-call')).toBeVisible()
 })
 
 test('stale execution fails without advancing or losing the confirmation; incident blocks progress', async ({ page }) => {

@@ -41,7 +41,7 @@ export function AdminServiceSettings({ onChanged }: {onChanged: () => void}) {
       <div className="admin-panel-heading"><h2>โรงพยาบาล</h2><AdminButton onClick={() => setEditor({kind:'hospital'})}>+ เพิ่มโรงพยาบาล</AdminButton></div>
       <ServiceTable headings={['ชื่อ','พิกัด','สถานะ','ดำเนินการ']}>{data.hospitals.map(row => <tr key={row.id}><th scope="row">{row.name}</th><td>{row.latitude}, {row.longitude}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'hospital',previous:row})}>จัดการโรงพยาบาล</AdminButton></td></tr>)}</ServiceTable>
       <div className="admin-panel-heading"><h2>หมู่บ้านในเขตบริการ</h2><div className="admin-heading-action-stack"><AdminButton disabled={data.villages.length >= 99} aria-describedby={data.villages.length >= 99 ? 'village-limit-hint' : undefined} onClick={() => setEditor({kind:'village'})}>+ เพิ่มหมู่บ้าน</AdminButton>{data.villages.length >= 99 && <small id="village-limit-hint" className="admin-muted">ครบ 99 หมู่บ้านแล้ว แก้ไขหมู่บ้านเดิมแทน</small>}</div></div>
-      <ServiceTable headings={['หมู่','ชื่อ','สถานะ','ดำเนินการ']}>{data.villages.map(row => <tr key={row.id}><th scope="row">{row.number}</th><td>{row.name}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'village',previous:row})}>จัดการหมู่บ้าน</AdminButton></td></tr>)}</ServiceTable>
+      <ServiceTable headings={['หมู่','ชื่อ','จุดกลางหมู่บ้าน','สถานะ','ดำเนินการ']}>{data.villages.map(row => <tr key={row.id}><th scope="row">{row.number}</th><td>{row.name}</td><td>{row.latitude != null ? 'ตั้งค่าแล้ว' : <>ยังไม่ได้ตั้งค่า<small>ใช้จุดกลางเทศบาลแทน</small></>}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'village',previous:row})}>จัดการหมู่บ้าน</AdminButton></td></tr>)}</ServiceTable>
       <div className="admin-panel-heading"><h2>วันปิดบริการ</h2><AdminButton onClick={() => setEditor({kind:'closure'})}>+ เพิ่มวันปิดบริการ</AdminButton></div>
       <ServiceTable headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => <tr key={row.date}><th scope="row">{row.date ? dispatchDate(`${row.date}T00:00:00+07:00`) : ''}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td><AdminButton secondary onClick={() => setEditor({kind:'closure',previous:row})}>จัดการวันปิดบริการ</AdminButton></td></tr>)}</ServiceTable>
     </>}
@@ -69,8 +69,10 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const {kind} = editor
-  // Depot and hospital points: current location, map (search, tap or drag) or typed coordinates.
-  const hasPoint = kind === 'depot' || kind === 'hospital'
+  // Depot, hospital and village points: current location, map (search, tap or drag) or typed coordinates.
+  // The village point is optional; it only estimates travel for typed addresses (FR-015).
+  const hasPoint = kind === 'depot' || kind === 'hospital' || kind === 'village'
+  const pointName = kind === 'depot' ? 'ศูนย์รถ' : kind === 'village' ? 'จุดกลางหมู่บ้าน' : 'โรงพยาบาล'
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
   const locationRequest = useRef(0)
@@ -111,7 +113,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     event.preventDefault()
     if (pending.current || locating) return
     if (hasPoint && manualPending) {setError('กรุณากด ตรวจสอบ เพื่อแสดงพิกัดที่กรอกบนแผนที่ก่อนบันทึก');return}
-    if (hasPoint && !point) {setError(kind === 'depot' ? 'กรุณาเลือกตำแหน่งศูนย์รถบนแผนที่ หรือกรอกพิกัดเอง' : 'กรุณาเลือกตำแหน่งโรงพยาบาลบนแผนที่ หรือกรอกพิกัดเอง');return}
+    if (hasPoint && kind !== 'village' && !point) {setError(kind === 'depot' ? 'กรุณาเลือกตำแหน่งศูนย์รถบนแผนที่ หรือกรอกพิกัดเอง' : 'กรุณาเลือกตำแหน่งโรงพยาบาลบนแผนที่ หรือกรอกพิกัดเอง');return}
     if (kind === 'hours' && !validServiceHours({opensAt, closesAt})) {setError(`เวลาปิดต้องหลังเวลาเปิดอย่างน้อย ${MIN_SERVICE_WINDOW_MINUTES / 60} ชั่วโมง`);return}
     if (kind === 'phone' && !/^0[0-9]{8,9}$/.test(phone.replace(/[\s-]/g, '').replace(/^\+66/, '0'))) {setError('กรุณากรอกหมายเลขโทรศัพท์ 9–10 หลักที่ขึ้นต้นด้วย 0 เช่น 053xxxxxx หรือ 08xxxxxxxx');return}
     pending.current = true;setBusy(true);setError('')
@@ -119,20 +121,20 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
       const path = kind === 'phone' ? '/admin/contact-phone' : kind === 'hours' ? '/admin/service-hours' : kind === 'depot' ? '/admin/depot' : kind === 'closure' ? '/admin/closures' : `/admin/${kind === 'hospital' ? 'hospitals' : 'villages'}${previous?.id ? `/${previous.id}` : ''}`
       const body = kind === 'phone' ? {contactPhone:phone,reason,expectedRevision:previous?.revision ?? 0} : kind === 'hours' ? {opensAt,closesAt,reason,expectedRevision:previous?.revision ?? 0} : kind === 'closure' ? {date,active,reason,expectedRevision:previous?.revision ?? 0}
         : {name,reason,...(previous || kind === 'depot' ? {expectedRevision:previous?.revision ?? 0} : {}),...(kind !== 'depot' ? {active} : {}),
-          ...(kind === 'village' ? {number:Number(number)} : {latitude:Number(latitude),longitude:Number(longitude)})}
+          ...(kind === 'village' ? {number:Number(number)} : {}),...(point ? {latitude:lat,longitude:lng} : {})}
       const result = await staffRequest<{affectedCount: number}>(path,body)
       onSaved(result.affectedCount)
     } catch (error) {setError(adminError(error))}
     finally {pending.current = false;setBusy(false)}
   }
   const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:'จัดการวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ',phone:'แก้ไขเบอร์โทรติดต่อเทศบาล'}[kind]
-  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+  return <BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={() => {if (!pending.current) onClose()}}><p className="admin-muted">{kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว จุดกลางหมู่บ้านมีผลกับการคำนวณครั้งถัดไป ไม่เปลี่ยนตารางที่จัดไว้แล้ว' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     {kind === 'phone' ? <AdminField label="เบอร์โทรติดต่อเทศบาล"><input type="tel" inputMode="tel" autoComplete="off" required maxLength={16} placeholder={previous?.contactPhone ?? '053xxxxxx'} value={phone} onChange={event => setPhone(event.target.value)} /></AdminField> : kind === 'hours' ? <><p className="admin-muted">เวลานี้เป็นทั้งเวลาที่ประชาชนจองนัดได้และเวลาทำงานของคนขับทุกคน (ยกเว้นวันหยุดของแต่ละคน) คนขับออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง</p><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><TimeField label="เวลาเปิดให้บริการ" required value={opensAt} onChange={setOpensAt} /><TimeField label="เวลาปิดให้บริการ" required value={closesAt} onChange={setClosesAt} />{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : <AdminField label="ชื่อ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
-    {kind === 'village' && <><AdminField label="หมู่ที่ (1–99)"><input type="number" min="1" max="99" step="1" required value={number} onChange={event => setNumber(event.target.value)} /></AdminField><p className="admin-muted">ผู้จองเลือกหมู่บ้านจากรายการนี้ เจ้าหน้าที่จัดรถตรวจสอบจุดรับบนแผนที่ก่อนอนุมัติ</p></>}
-    {hasPoint && <section className="admin-parking-location" aria-label={kind === 'depot' ? 'ตำแหน่งศูนย์รถ' : 'ตำแหน่งโรงพยาบาล'}>
+    {kind === 'village' && <><AdminField label="หมู่ที่ (1–99)"><input type="number" min="1" max="99" step="1" required value={number} onChange={event => setNumber(event.target.value)} /></AdminField><p className="admin-muted">ผู้จองเลือกหมู่บ้านจากรายการนี้ จุดกลางหมู่บ้าน (เช่น วัดหรือศาลาหมู่บ้าน) ใช้ประมาณเวลาเดินทางเมื่อผู้จองกรอกที่อยู่โดยไม่ปักหมุด</p></>}
+    {hasPoint && <section className="admin-parking-location" aria-label={kind === 'village' ? pointName : `ตำแหน่ง${pointName}`}>
       <AdminButton secondary disabled={locating} onClick={locate}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
       {locationError && <p className="admin-error" role="alert">{locationError}</p>}
-      <PickupMap locationName={kind === 'depot' ? 'ศูนย์รถ' : 'โรงพยาบาล'} value={point} onChange={selectPoint} />
+      <PickupMap locationName={pointName} value={point} onChange={selectPoint} />
       <p className="admin-muted">{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</p>
       <details className="admin-related"><summary>กรอกพิกัดเอง</summary><p className="admin-muted">เช่น คัดลอกจาก Google Maps (กดค้างที่ตำแหน่ง แล้วคัดลอกตัวเลขสองค่า)</p><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" value={draftLatitude} onChange={event => {setDraftLatitude(event.target.value);setManualError('')}} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" value={draftLongitude} onChange={event => {setDraftLongitude(event.target.value);setManualError('')}} /></AdminField>
         {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}

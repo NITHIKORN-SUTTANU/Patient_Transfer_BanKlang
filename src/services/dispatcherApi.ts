@@ -64,7 +64,7 @@ export function readyError(error: unknown) {
 const reasonText = new Map([
   ['Origin or hospital unavailable', 'โรงพยาบาลหรือศูนย์รถของงานนี้ถูกปิดหรือย้ายตำแหน่งแล้ว กรุณาตรวจสอบการเปลี่ยนแปลงในการตั้งค่าระบบ'],
   ['Origin is not the booking depot snapshot', 'ศูนย์รถเปลี่ยนตำแหน่งหลังจากรับคำขอนี้ กรุณาตรวจสอบและยอมรับการเปลี่ยนแปลงการตั้งค่าก่อนจัดตาราง'],
-  ['Verify pickup coordinates before routing', 'งานนี้ยังไม่มีพิกัดจุดรับที่ตรวจสอบแล้ว จึงคำนวณเส้นทางไม่ได้'],
+  ['Pickup village is no longer active', 'หมู่บ้านของจุดรับถูกปิดใช้งานแล้ว กรุณาติดต่อผู้จองหรือผู้ดูแลระบบ'],
   ['Chained origin must be a hospital', 'ต้นทางต่องานต้องเป็นโรงพยาบาลของงานก่อนหน้า'],
   ['Current verified handoff required', 'ต้องยืนยันจุดรับช่วงต่อภายใน 5 นาทีล่าสุด'],
   ['Changed destination or pickup is outside service scope', 'จุดรับหรือโรงพยาบาลที่เปลี่ยนอยู่นอกเขตบริการ'],

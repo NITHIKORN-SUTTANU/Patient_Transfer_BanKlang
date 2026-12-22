@@ -7,7 +7,7 @@ export function DispatcherPickupMap({ pickup }: { pickup: BookingDetails['pickup
   const latitude = pickup?.latitude
   const longitude = pickup?.longitude
   if (latitude === undefined || longitude === undefined || !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-    return <p className="dispatch-small">ไม่มีพิกัดแผนที่ กรุณาติดต่อผู้จองเพื่อยืนยันจุดรับ</p>
+    return <p className="dispatch-small">ไม่มีหมุดแผนที่ · เวลาเดินทางโดยประมาณจากหมู่บ้านที่เลือก</p>
   }
   const params = new URLSearchParams({ api: '1', query: `${latitude},${longitude}` })
   return <details className="dispatch-pickup-map" onToggle={event => setOpen(event.currentTarget.open)}>

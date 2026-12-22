@@ -76,15 +76,41 @@ for (const mode of ['denied', 'timeout', 'late', 'outside', 'inactive', 'address
       expect(booking).toMatchObject({ status: 'REQUESTED', latitude: null, longitude: null })
       expect((await f.pool.query('SELECT pickup_location_id,pickup_address FROM patient_transfer.patient_profiles')).rows)
         .toContainEqual({ pickup_location_id: null, pickup_address: 'บ้านทดสอบพิกัดด้วยตนเอง' })
-      await f.command(booking, 'APPROVE', {}, 'dispatcher', 422)
-      expect(await f.get(booking.id)).toMatchObject({ status: 'REQUESTED', latitude: null, longitude: null, revision: booking.revision })
       expect(f.control.routeCalls).toHaveLength(0)
-      // FR-010: no village area check; the dispatcher's verified pin is accepted as entered.
-      const approved = await f.command(booking, 'APPROVE', { pickup: { latitude: 19, longitude: 100 } })
-      expect(approved).toMatchObject({ status: 'APPROVED', villageId: ids.village, latitude: 19, longitude: 100 })
+      const setActive = (active: boolean) => f.pool.query('UPDATE patient_transfer.service_villages SET active=$2 WHERE id=$1', [ids.village, active])
+      await setActive(false)
+      await f.command(booking, 'APPROVE', {}, 'dispatcher', 422)
+      await setActive(true)
+      // FR-010/FR-015: approval needs no coordinates; travel uses the municipality centre until the village has a point.
+      const approved = await f.command(booking, 'APPROVE')
+      expect(approved).toMatchObject({ status: 'APPROVED', villageId: ids.village, latitude: null, longitude: null })
       const scheduled = await f.request(`/bookings/${booking.id}/schedule`, 'dispatcher', f.selection(approved))
-      expect(scheduled.status).toBe('SCHEDULED')
-      expect(f.control.routeCalls).toHaveLength(2)
+      expect(scheduled).toMatchObject({ status: 'SCHEDULED', latitude: null, longitude: null })
+      const pickupLegs = () => f.control.routePoints.splice(0).map(({ from, to }) => [from, to])
+      let [first, second] = pickupLegs()
+      expect(first[1]).toEqual([18.578321, 99.008456])
+      expect(second[0]).toEqual([18.578321, 99.008456])
+      const source = async () => (await f.pool.query('SELECT routing_source FROM patient_transfer.schedules WHERE booking_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1', [booking.id])).rows[0].routing_source
+      expect(await source()).toMatch(/\(municipality estimate\)$/)
+      // The administrator's village point is used next, without reopening the planned work.
+      const village = (await f.request('/admin/service-data', 'admin')).villages.find((row: { id: string }) => row.id === ids.village)
+      expect(village).toMatchObject({ latitude: null, longitude: null })
+      const form = { name: village.name, number: village.number, active: true, reason: 'Approved village point' }
+      await f.request(`/admin/villages/${ids.village}`, 'admin', { ...form, latitude: 18.6, expectedRevision: village.revision }, 400)
+      const saved = await f.request(`/admin/villages/${ids.village}`, 'admin', { ...form, latitude: 18.6, longitude: 99.02, expectedRevision: village.revision })
+      expect(saved).toMatchObject({ latitude: 18.6, longitude: 99.02, affectedCount: 0 })
+      const kept = await f.request(`/admin/villages/${ids.village}`, 'admin', { ...form, expectedRevision: saved.revision })
+      expect(kept).toMatchObject({ latitude: 18.6, longitude: 99.02 })
+      const planned = await f.get(booking.id)
+      expect(planned).toMatchObject({ status: 'SCHEDULED', scheduleReviewRequired: false })
+      const assigned = await f.request(`/bookings/${booking.id}/assignment`, 'dispatcher', f.selection(planned))
+      expect(assigned).toMatchObject({ status: 'ASSIGNED', latitude: null, longitude: null });
+      [first, second] = pickupLegs()
+      expect(first[1]).toEqual([18.6, 99.02])
+      expect(second[0]).toEqual([18.6, 99.02])
+      expect(await source()).toMatch(/\(village estimate\)$/)
+      const cleared = await f.request(`/admin/villages/${ids.village}`, 'admin', { ...form, latitude: null, longitude: null, expectedRevision: kept.revision })
+      expect(cleared).toMatchObject({ latitude: null, longitude: null })
       return
     }
     const before = await recoveryFingerprint(f.pool)

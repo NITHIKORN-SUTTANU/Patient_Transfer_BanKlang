@@ -1118,8 +1118,8 @@ export async function handleDemoApiRequest<T>(
       booking.revision += 1
       switch (cmd.type) {
         case 'APPROVE':
-          if (booking.latitude == null || booking.longitude == null) {
-            if (!cmd.pickup) throw new ApiError(422, undefined, 'validation', 'Verify pickup coordinates before approval')
+          // Coordinates stay optional for a typed address (FR-010).
+          if (cmd.pickup && (booking.latitude == null || booking.longitude == null)) {
             booking.latitude = cmd.pickup.latitude
             booking.longitude = cmd.pickup.longitude
           }

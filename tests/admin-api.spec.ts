@@ -449,6 +449,33 @@ test('first depot is chosen by current location, map or typed coordinates', asyn
   expect(fixture.writes.at(-1)).toEqual({ name: 'ศูนย์รถเทศบาลตำบลบ้านกลาง', latitude: 18.5835, longitude: 99.0422, reason: 'ตั้งค่าศูนย์รถครั้งแรก', expectedRevision: 0 })
 })
 
+test('a village point is optional and saved from the map or typed coordinates', async ({ page }) => {
+  const fixture = await setup(page)
+  await page.route('**/api/admin/service-data', route => route.request().method() === 'GET'
+    ? route.fulfill({ json: { hospitals: [], villages: [{ id: 'village', name: 'บ้านทดสอบ', number: 5, active: true, revision: 2, latitude: null, longitude: null }], closures: [], pendingReviewCount: 0, settings: null } }) : route.fallback())
+  await page.route('https://tile.openstreetmap.org/**', route => route.abort())
+  await enterAdmin(page, '/admin/settings')
+  await expect(page.getByRole('row', { name: /บ้านทดสอบ/ })).toContainText('ใช้จุดกลางเทศบาลแทน')
+  const dialog = page.getByRole('dialog')
+  const save = async () => {
+    await page.getByRole('button', { name: 'จัดการหมู่บ้าน', exact: true }).click()
+    await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ตั้งจุดกลางหมู่บ้าน')
+  }
+  const base = { name: 'บ้านทดสอบ', number: 5, active: true, reason: 'ตั้งจุดกลางหมู่บ้าน', expectedRevision: 2 }
+  await save()
+  await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(fixture.writes.at(-1)).toEqual(base)
+  await save()
+  await dialog.getByText('กรอกพิกัดเอง', { exact: true }).click()
+  await dialog.getByLabel('ละติจูด', { exact: true }).fill('18.59')
+  await dialog.getByLabel('ลองจิจูด', { exact: true }).fill('99.02')
+  await dialog.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+  await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(fixture.writes.at(-1)).toEqual({ ...base, latitude: 18.59, longitude: 99.02 })
+})
+
 test('a pop-up closes only on a click outside it, not on a drag that crosses its edge', async ({ page }) => {
   await setup(page)
   await enterAdmin(page, '/admin/settings')
