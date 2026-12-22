@@ -310,7 +310,6 @@ test('service master failure preserves coordinates, reason and revision for revi
   await enterAdmin(page,'/admin/settings')
   await page.getByRole('button',{name:'จัดการศูนย์รถ',exact:true}).click()
   const dialog=page.getByRole('dialog')
-  await dialog.getByText('กรอกพิกัดเอง',{exact:true}).click()
   await dialog.getByLabel('ละติจูด',{exact:true}).fill('18.62')
   await dialog.getByRole('button',{name:'ตรวจสอบ',exact:true}).click()
   await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง',{exact:true}).fill('พิกัดที่เทศบาลอนุมัติ')
@@ -413,7 +412,10 @@ test('first depot is chosen by current location, map or typed coordinates', asyn
   const dialog = page.getByRole('dialog')
   const latitude = dialog.getByLabel('ละติจูด', { exact: true }), longitude = dialog.getByLabel('ลองจิจูด', { exact: true })
   await expect(latitude).toHaveValue('')
-  await expect(latitude).toBeHidden()
+  // Google Maps and the coordinate boxes are together and visible without opening anything.
+  const googleCard = dialog.getByRole('region', { name: /คัดลอกพิกัดจาก Google Maps/ })
+  await expect(googleCard.getByRole('link', { name: /เปิด Google Maps/ })).toBeVisible()
+  await expect(googleCard.getByLabel('ละติจูด', { exact: true })).toBeVisible()
   await expect(dialog.getByText('ยังไม่ได้เลือกตำแหน่ง', { exact: true })).toBeVisible()
   await dialog.getByLabel('ชื่อ', { exact: true }).fill('ศูนย์รถเทศบาลตำบลบ้านกลาง')
   await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง', { exact: true }).fill('ตั้งค่าศูนย์รถครั้งแรก')
@@ -429,8 +431,6 @@ test('first depot is chosen by current location, map or typed coordinates', asyn
   await map.focus()
   await map.press('ArrowUp')
   await expect(latitude).toHaveValue('18.583712')
-  // Typed coordinates remain the manual alternative, folded away by default.
-  await dialog.getByText('กรอกพิกัดเอง', { exact: true }).click()
   await latitude.fill('18.5835')
   await longitude.fill('99.0422')
   // Typed values do not move the map until ตรวจสอบ, and cannot be saved unchecked.
@@ -469,18 +469,17 @@ test('a village point is optional and saved from the map or typed coordinates', 
   await save()
   await expect(dialog.getByRole('region', { name: 'จุดอ้างอิงหมู่บ้าน', exact: true })).toBeVisible()
   await expect(dialog.getByText(/เลือกสถานที่ใดก็ได้ในหมู่บ้าน/)).toBeVisible()
-  await dialog.getByText('กรอกพิกัดเอง', { exact: true }).click()
   const mapsLink = dialog.getByRole('link', { name: /Google Maps/ })
   await expect(mapsLink).toHaveAttribute('href', /query=%E0.*/)
   await expect(mapsLink).toHaveAttribute('target', '_blank')
-  // Google Maps copies both values as one text; pasting it fills both fields.
+  // Google Maps copies both values as one text; pasting it fills both fields and moves the pin.
   await dialog.getByLabel('ละติจูด', { exact: true }).evaluate(input => {
     const clipboardData = new DataTransfer()
     clipboardData.setData('text', '18.59, 99.02')
     input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
   })
   await expect(dialog.getByLabel('ลองจิจูด', { exact: true })).toHaveValue('99.02')
-  await dialog.getByRole('button', { name: 'ตรวจสอบ', exact: true }).click()
+  await expect(dialog.getByText('พิกัดที่เลือก 18.590000, 99.020000', { exact: true })).toBeVisible()
   await expect(mapsLink).toHaveAttribute('href', /query=18\.59%2C99\.02$/)
   await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
   await expect(dialog).toHaveCount(0)

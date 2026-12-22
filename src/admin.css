@@ -127,22 +127,39 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-parking-modal .admin-form { gap:18px; margin-top:8px; }
 .admin-parking-location { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .admin-parking-location .pickup-map-panel { margin:0; }
-.admin-point-action { display:grid; }
-.admin-point-actions { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; }
-.admin-point-actions .admin-button { display:inline-flex; align-items:center; justify-content:center; min-height:48px; text-align:center; text-decoration:none; }
+.admin-point-card { display:flex; flex-direction:column; gap:12px; min-width:0; padding:16px; border:1px solid #c5ded6; border-radius:14px; background:#fff; }
+.admin-point-card > :is(h3, h4) { margin:0; font-size:16px; font-weight:700; color:#1f3b38; }
+.admin-point-card p { margin:0; }
+.admin-point-steps { display:grid; gap:14px; margin:0; padding:0; list-style:none; counter-reset:point-step; }
+.admin-point-steps > li { position:relative; display:grid; gap:8px; min-width:0; padding-left:38px; counter-increment:point-step; }
+.admin-point-steps > li::before { content:counter(point-step); position:absolute; left:0; top:0; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--color-primary); color:#fff; font-size:14px; font-weight:700; }
+.admin-point-steps > li > p { font-size:15px; line-height:1.6; color:#2b4c46; }
+.admin-point-steps .admin-button { display:inline-flex; align-items:center; justify-content:center; min-height:48px; text-align:center; text-decoration:none; }
+.admin-point-inputs { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)) auto; align-items:end; gap:10px; }
+.admin-point-inputs input::placeholder { color:#5c716c; opacity:1; }
+.admin-point-status { display:flex; align-items:center; gap:8px; font-size:15px; color:#46605c; }
+.admin-point-status svg { flex:none; width:20px; height:20px; }
+.admin-point-status.is-set { color:var(--color-primary); font-weight:700; }
 .admin-form-section { display:flex; flex-direction:column; gap:14px; min-width:0; }
 .admin-form-section h3 { margin:0; font-size:18px; font-weight:700; color:var(--color-primary); }
 .admin-form-section h3 small { font-size:15px; font-weight:400; color:#46605c; }
 .admin-form-section + .admin-form-section, .admin-form-section + .admin-field { padding-top:18px; border-top:1px solid #d4e0de; }
-.admin-village-fields { display:grid; grid-template-columns:140px minmax(0, 1fr); gap:14px; }
+.admin-village-fields { display:grid; grid-template-columns:116px minmax(0, 1fr) auto; gap:14px; }
 .admin-callout { display:flex; gap:12px; padding:14px 16px; border:1px solid #9fcfc0; border-left:4px solid var(--color-primary); border-radius:12px; background:#eaf6f1; color:#1f3b38; line-height:1.6; }
 .admin-callout svg { flex:none; width:24px; height:24px; margin-top:1px; color:var(--color-primary); }
 .admin-callout strong { font-size:16px; }
 .admin-callout p { margin:4px 0 0; font-size:15px; }
-.admin-village-modal .pickup-map-frame { height:clamp(240px, 36vh, 340px); }
-.admin-parking-location .admin-related .admin-form-grid { margin:12px 0; }
+.admin-callout mark { padding:1px 4px; border-radius:4px; background:#ffe9a8; color:#1f3b38; font-weight:700; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+.admin-parking-location .pickup-map-frame { height:clamp(240px, 36vh, 340px); }
 .admin-parking-location .pickup-map-panel .booking-small { margin-top:8px; }
-@media (max-width: 480px) { .admin-village-fields { grid-template-columns:104px minmax(0, 1fr); gap:10px; } }
+@media (max-width: 480px) {
+  .admin-village-fields { grid-template-columns:104px minmax(0, 1fr); gap:10px; }
+  .admin-village-fields > .admin-field:last-child { grid-column:1 / -1; }
+  .admin-point-card { padding:14px 12px; }
+  .admin-point-inputs { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .admin-point-inputs .admin-button { grid-column:1 / -1; }
+  .admin-point-inputs .admin-field input { padding-inline:10px; }
+}
 .admin-parking-modal .admin-form-actions { margin-top:8px; gap:12px; }
 .admin-modal h2 { font-size: 24px; font-weight: 700; }
 .admin-form { display: flex; flex-direction: column; gap: 18px; margin-top: 14px; }
