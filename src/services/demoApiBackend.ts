@@ -1007,29 +1007,6 @@ export async function handleDemoApiRequest<T>(
       return entry as T
     }
 
-    if (action === 'capacity-checks' && isPost) {
-      const cap = checkCitizenSlotCapacity({
-        appointmentAt: booking.appointmentAt,
-        hospitalId: booking.hospitalId,
-        hospitalName: booking.hospitalName,
-        mobility: booking.mobility,
-        vehicles: db.vehicles,
-        existingBookings: toCapacityInputs(allBookings),
-        excludeBookingId: booking.id,
-      })
-      const alts = Array.isArray(body?.alternatives) ? body.alternatives : []
-      return {
-        id: `CAP-DEMO-${db.seq++}`,
-        rejectable: !cap.available,
-        recordedAt: new Date().toISOString(),
-        alternatives: alts.map(selection => ({
-          selection,
-          result: cap.available ? 'available' : 'unavailable',
-          issues: cap.available ? [] : [{ code: 'CONFLICT', message: cap.message }],
-        })),
-      } as T
-    }
-
     if ((action === 'schedule' || action === 'assignment' || action === 'modification' || action === 'configuration-preview') && isPost) {
       const vehicleId = String(body?.vehicleId || booking.vehicleId || db.vehicles.find(v => v.active)?.id || '')
       const driverId = String(body?.driverId || booking.driverId || db.drivers.find(d => d.active)?.id || '')

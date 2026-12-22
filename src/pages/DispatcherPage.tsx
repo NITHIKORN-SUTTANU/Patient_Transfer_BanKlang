@@ -8,7 +8,6 @@ import { bangkokDate } from '../services/booking'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { ScheduleSummary } from '../components/DispatchAssignment'
 import { ApiDispatchAssignment } from '../components/ApiDispatchAssignment'
-import {CapacityEvidence} from '../components/CapacityEvidence'
 import { MonthlyReportExport } from '../components/MonthlyReportExport'
 import {DailyManifestExport} from '../components/DailyManifestExport'
 import { DispatcherOperations } from '../components/DispatcherOperations'
@@ -182,7 +181,7 @@ export function DispatcherPage() {
   const [reason, setReason] = useState('')
   const [verifiedLatitude, setVerifiedLatitude] = useState('')
   const [verifiedLongitude, setVerifiedLongitude] = useState('')
-  const [capacityCheckId,setCapacityCheckId]=useState<string|null>(null)
+  const [rejectionKind, setRejectionKind] = useState<'' | 'capacity' | 'other'>('')
   const [search, setSearch] = useState('')
   const [date, setDate] = useState('')
   const [trackingScope, setTrackingScope] = useState<'today' | 'all' | 'active' | 'incidents'>('all')
@@ -306,18 +305,18 @@ export function DispatcherPage() {
   function openDetails(b: Booking) {
     setError('')
     setReason('')
+    setRejectionKind('')
     setVerifiedLatitude('')
     setVerifiedLongitude('')
     setParams({ booking: b.id, dialog: isTripBooking(b) ? 'tracking' : 'details' })
   }
-  function openDecision(decision: 'reject' | 'capacity') {
+  function openRejection() {
     if (!selectedId || submitting.current) return
     setError('')
-    if (!dialog) setReason('')
-    setCapacityCheckId(null)
+    if (!dialog) { setReason(''); setRejectionKind('') }
     setVerifiedLatitude('')
     setVerifiedLongitude('')
-    setParams({ booking: selectedId, dialog: decision }, { replace: true })
+    setParams({ booking: selectedId, dialog: 'reject' }, { replace: true })
   }
   function checkApprovalPickup() {
     if (!needsPickupVerification || verifiedPickup) return true
@@ -341,17 +340,16 @@ export function DispatcherPage() {
   }
   async function decide(decision: 'approved' | 'rejected', booking = modalBooking, quick = false) {
     const inDialog = !quick && Boolean(dialog)
-    const rejectionKind = dialog === 'reject-capacity' ? 'capacity' : 'other'
     if (booking?.status !== 'pending' || submitting.current || remote.loading) return
-    if (decision === 'rejected' && !reason.trim()) { setError('กรุณาระบุเหตุผลการปฏิเสธ'); return }
-    if(decision==='rejected'&&rejectionKind==='capacity'&&!capacityCheckId){setError('กรุณาบันทึกหลักฐานกำลังรถที่เป็นปัจจุบันก่อนปฏิเสธ');return}
+    if (decision === 'rejected' && !rejectionKind) { setError('กรุณาเลือกสาเหตุที่ปฏิเสธ'); document.getElementById('rejection-capacity')?.focus(); return }
+    if (decision === 'rejected' && !reason.trim()) { setError('กรุณาระบุเหตุผลการปฏิเสธ'); document.getElementById('rejection-reason')?.focus(); return }
     const confirming = inDialog && decision === 'approved' && dialog === 'approve'
     if (confirming && !checkApprovalPickup()) return
     const pickup = confirming && needsPickupVerification ? verifiedPickup : undefined
     submitting.current = true; setBusy(true); setError('')
     if (!inDialog) setQuickApprovalError(null)
     try {
-      const result = await bookingCommand(booking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(),rejectionKind,...(rejectionKind==='capacity'?{capacityCheckId}:{}) }) as { revision?: number } | undefined
+      const result = await bookingCommand(booking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(), rejectionKind }) as { revision?: number } | undefined
       submitting.current = false
       if (inDialog) closeModal()
       remote.reload()
@@ -1041,7 +1039,7 @@ export function DispatcherPage() {
       footer={isPastAppointment(modalBooking, now) ? <div className="dispatch-dialog-actions">{<ExpireButton disabled={busy} onClick={() => openExpire(modalBooking)} />}</div> : modalBooking.status === 'pending' && <>
         {error && <p className="dispatch-alert dispatch-review-error" role="alert">{error}</p>}
         <div className="dispatch-dialog-actions">
-          <DispatchButton secondary danger disabled={busy} onClick={() => openDecision('reject')}>ปฏิเสธคำขอ</DispatchButton>
+          <DispatchButton secondary danger disabled={busy} onClick={() => openRejection()}>ปฏิเสธคำขอ</DispatchButton>
           <DispatchButton disabled={busy || remote.loading} onClick={openApprovalConfirmation}>อนุมัติคำขอ</DispatchButton>
         </div>
       </>}
@@ -1062,7 +1060,6 @@ export function DispatcherPage() {
         <h3><ServiceSymbol kind="calendar" />นัดหมาย</h3>
         <strong>{modalBooking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</strong>
         <time dateTime={modalBooking.appointmentAt}>{dispatchDate(modalBooking.appointmentAt)} · <span>{dispatchTime(modalBooking.appointmentAt)} น.</span></time>
-        {modalBooking.status === 'pending' && <button type="button" className="dispatch-details-link dispatch-capacity-link" disabled={busy} onClick={() => openDecision('capacity')}><ServiceSymbol kind="vehicle" />ตรวจสอบกำลังรถ</button>}
       </section>
       {pickupAndContactSections(modalBooking)}
       {modalBooking.schedule && <section className="dispatch-detail-section">
@@ -1088,20 +1085,19 @@ export function DispatcherPage() {
       {modalBooking.status !== 'pending' && <p className="dispatch-alert" role="alert">คำขอนี้ได้รับการพิจารณาแล้ว</p>}
       {error && <p className="dispatch-alert" role="alert">{error}</p>}
     </DispatchModal>}
-    {dialog === 'capacity' && modalBooking && remote.data && <DispatchModal title="ตรวจสอบกำลังรถ" onClose={closeModal}>
-      <CapacityEvidence key={modalBooking.id} bookingId={modalBooking.id} revision={modalBooking.revision??0} catalog={remote.data.catalog} bookings={remote.data.rows} onEvidence={setCapacityCheckId} onBusyChange={value=>{submitting.current=value;setBusy(value)}} />
-      <div className="dispatch-dialog-actions">
-        <DispatchButton secondary disabled={busy} onClick={() => setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true })}>กลับไปตรวจสอบ</DispatchButton>
-        <DispatchButton danger disabled={busy || !capacityCheckId || modalBooking.status !== 'pending'} onClick={() => setParams({ booking: modalBooking.id, dialog: 'reject-capacity' }, { replace: true })}>ปฏิเสธคำขอ</DispatchButton>
-      </div>
-    </DispatchModal>}
-    {(dialog === 'reject' || dialog === 'reject-capacity') && modalBooking && <DispatchModal title="ปฏิเสธคำขอ" kind="dispatch-reject-modal" onClose={closeModal}>
+    {dialog === 'reject' && modalBooking && <DispatchModal title="ปฏิเสธคำขอ" kind="dispatch-reject-modal" onClose={closeModal}>
       <form id="dispatcher-reject-form" noValidate onSubmit={e => { e.preventDefault(); decide('rejected') }}>
+        <fieldset className="dispatch-rejection-kinds" disabled={busy} aria-describedby={error && !rejectionKind ? 'rejection-error' : undefined}>
+          <legend className="dispatch-rejection-label">สาเหตุที่ปฏิเสธ</legend>
+          {([['capacity', 'ไม่มีรถหรือคนขับว่าง'], ['other', 'เหตุผลอื่น']] as const).map(([kind, label], index) => <label key={kind}>
+            <input id={`rejection-${kind}`} type="radio" name="rejection-kind" required data-initial-focus={index === 0 ? true : undefined} checked={rejectionKind === kind} onChange={() => { setRejectionKind(kind); setError('') }} />{label}
+          </label>)}
+        </fieldset>
         <label className="dispatch-rejection-label" htmlFor="rejection-reason">เหตุผลการปฏิเสธ</label>
-        <div className="booking-field"><textarea id="rejection-reason" data-initial-focus required rows={4} disabled={busy} value={reason} maxLength={500} placeholder="ระบุเหตุผลให้ผู้จองทราบ" aria-invalid={!!error} aria-describedby={error ? 'rejection-error' : undefined} onChange={e => { setReason(e.target.value); setError('') }} /></div>
+        <div className="booking-field"><textarea id="rejection-reason" required rows={4} disabled={busy} value={reason} maxLength={500} placeholder="ระบุเหตุผลให้ผู้จองทราบ" aria-invalid={!!error && !!rejectionKind} aria-describedby={error && rejectionKind ? 'rejection-error' : undefined} onChange={e => { setReason(e.target.value); setError('') }} /></div>
         {error && <p id="rejection-error" role="alert" className="dispatch-alert">{error}</p>}
       </form>
-      <div className="dispatch-dialog-actions"><DispatchButton secondary disabled={busy} onClick={() => { setError(''); if (dialog === 'reject-capacity') openDecision('capacity'); else setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true }) }}>กลับไปตรวจสอบ</DispatchButton><DispatchButton danger disabled={busy || remote.loading || modalBooking.status !== 'pending'} type="submit" form="dispatcher-reject-form">ยืนยันปฏิเสธคำขอ</DispatchButton></div>
+      <div className="dispatch-dialog-actions"><DispatchButton secondary disabled={busy} onClick={() => { setError(''); setParams({ booking: modalBooking.id, dialog: 'details' }, { replace: true }) }}>กลับไปตรวจสอบ</DispatchButton><DispatchButton danger disabled={busy || remote.loading || modalBooking.status !== 'pending'} type="submit" form="dispatcher-reject-form">ยืนยันปฏิเสธคำขอ</DispatchButton></div>
     </DispatchModal>}
     {modalIsTrip && modalBooking && <DispatchModal
       title="ติดตามสถานะงานรับส่ง" kind="dispatch-details-modal dispatch-booking-review dispatch-tracking-modal dispatch-trip-modal" onClose={closeModal}

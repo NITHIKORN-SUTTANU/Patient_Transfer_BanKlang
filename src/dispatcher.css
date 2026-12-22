@@ -294,6 +294,10 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-reject-modal { min-height: 312px; }
 .dispatch-reject-modal input { width: 100%; min-height: 52px; padding: 14px 16px; background: #eaf7f3; border: 1px solid transparent; border-radius: 12px; font-size: 16px; }
 .dispatch-reject-modal input[aria-invalid=true] { border-color: var(--color-error); }
+.dispatch-rejection-kinds { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
+.dispatch-rejection-kinds label { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 8px; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: 12px; cursor: pointer; }
+.dispatch-rejection-kinds label:has(input:checked) { border-color: var(--color-primary); background: #eaf7f3; }
+.dispatch-reject-modal .dispatch-rejection-kinds input { flex: none; width: 20px; min-height: 0; height: 20px; margin: 0; padding: 0; accent-color: var(--color-primary); }
 .dispatch-reject-modal form > .dispatch-button { margin-top: 12px; }
 .dispatch-reject-modal form > .dispatch-alert { margin-top: 8px; }
 .dispatch-ready-modal, .dispatch-conflict-modal, .dispatch-tracking-modal { border: 1px solid #d9e8e3; border-radius: 18px; }
@@ -759,7 +763,7 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
   .dispatch-tracking-table .dispatch-trip-steps li span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 13px; }
   .dispatch-tracking-table .dispatch-button { width: 100%; }
 }
-/* Booking details: shared status colours, progress strip, compact back link and capacity link. */
+/* Booking details: shared status colours, progress strip, and compact back link. */
 .dispatch-status-badge.tone-pending { background: #fff7ed; color: #9a3412; }
 .dispatch-status-badge.tone-approved { background: #eff6ff; color: #1d4ed8; }
 .dispatch-status-badge.tone-active { background: #ecfdf5; color: #166534; }
@@ -771,9 +775,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-trip-steps.is-labelled li { font-size: 13px; }
 .dispatch-trip-steps.is-labelled li span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 .dispatch-booking-review .dispatch-details-back { min-height: 36px; margin: -6px 0 -4px; font-size: 14px; }
-.dispatch-capacity-link { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 40px; margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.dispatch-capacity-link svg { width: 18px; height: 18px; flex: none; }
-.dispatch-capacity-link:disabled { opacity: 0.55; cursor: not-allowed; }
 .dispatch-assignment-timeline li.is-ready strong { color: #476258; }
 .dispatch-assignment-timeline:has(> li.is-ready) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 520px) { .dispatch-assignment-timeline:has(> li.is-ready) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -863,7 +864,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-mini-link { min-height: 44px; }
 .dispatch-date-clear { width: 44px; height: 44px; right: 2px; }
 .dispatch-modal .booking-modal-inner > header button { min-width: 44px; min-height: 44px; }
-.dispatch-capacity-link { min-height: 44px; }
 /* The copy pill stays compact visually; an invisible extension gives it a 44 px tall touch area. */
 .dispatch-copy-btn { position: relative; }
 .dispatch-copy-btn::after { content: ""; position: absolute; inset: -7px -2px; }

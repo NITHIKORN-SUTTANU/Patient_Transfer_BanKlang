@@ -8,7 +8,7 @@ The user requires the UI to match the last commit, `bf95b2e` (`feat: adjust admi
 
 - Original dispatcher and driver views add only small load-more controls for scoped operational lists/history and a partial-range notice. Existing counts and filters describe loaded records; refresh rebuilds the loaded range. Page layouts and operational dialogs are retained.
 
-- Capacity investigation adds only an explicit rejection category and small alternatives/explanation controls inside the original rejection dialog. Staff can add vehicle/driver/origin options, check current routes/constraints and inspect results before capacity rejection. The server rechecks at confirmation; failures retain entered reasons/choices. Existing dispatcher review details show linked historical decision evidence. Other screens/layouts remain in place.
+- The rejection dialog adds only one required choice above the reason: ไม่มีรถหรือคนขับว่าง or เหตุผลอื่น (FR-028, 22 December 2026). The earlier ตรวจสอบกำลังรถ step is removed; review details still show evidence recorded before then. Other screens/layouts remain in place.
 
 - Existing dispatcher detail dialogs now include a small review section with explicit duplicate/history loading, optional call outcome/operational notes, append-only correction and earlier-history controls. It reuses existing form/button styling. Warnings link to authorized details and never change booking state; no citizen/admin lookup or replacement review screen is added. Pending saves block dismissal and decision changes.
 

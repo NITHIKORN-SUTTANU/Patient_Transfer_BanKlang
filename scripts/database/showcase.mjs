@@ -379,7 +379,7 @@ async function addShowcase() {
             state.set(index, booking); stats.assigned++
             return planTrip(index, plan, booking, crew, trip)
           }
-          booking = await command(booking, 'dispatcher', 'REJECT', { reason: 'ไม่มีรถและคนขับว่างในช่วงเวลานัด แนะนำให้เลือกเวลาอื่น', rejectionKind: 'other' })
+          booking = await command(booking, 'dispatcher', 'REJECT', { reason: 'ไม่มีรถและคนขับว่างในช่วงเวลานัด แนะนำให้เลือกเวลาอื่น', rejectionKind: 'capacity' })
           stats.noCapacity++
     }
 

@@ -533,7 +533,7 @@ test('rejection requires a reason and retains it after a stale response', async 
   await page.route('**/api/bookings**', route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [row] } })
     writes++
-    expect(route.request().postDataJSON().command).toEqual({ type: 'REJECT', reason: 'ข้อมูลคำขอไม่ถูกต้องหลังตรวจสอบแล้ว',rejectionKind:'other' })
+    expect(route.request().postDataJSON().command).toEqual({ type: 'REJECT', reason: 'ข้อมูลคำขอไม่ถูกต้องหลังตรวจสอบแล้ว', rejectionKind: 'capacity' })
     if (reject) return route.fulfill({ status: 409, json: {} })
     row.status = 'REJECTED'; row.revision++
     return route.fulfill({ json: row })
@@ -543,6 +543,11 @@ test('rejection requires a reason and retains it after a stale response', async 
   await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   await page.getByRole('button', { name: 'ปฏิเสธคำขอ', exact: true }).click()
   await page.getByRole('button', { name: 'ยืนยันปฏิเสธคำขอ', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('กรุณาเลือกสาเหตุที่ปฏิเสธ')
+  const noVehicle = page.getByRole('radio', { name: 'ไม่มีรถหรือคนขับว่าง' })
+  await expect(noVehicle).toBeFocused()
+  await noVehicle.check()
+  await page.getByRole('button', { name: 'ยืนยันปฏิเสธคำขอ', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('กรุณาระบุเหตุผล')
   expect(writes).toBe(0)
   const reason = page.getByRole('textbox', { name: 'เหตุผลการปฏิเสธ' })
@@ -550,6 +555,7 @@ test('rejection requires a reason and retains it after a stale response', async 
   await page.getByRole('button', { name: 'ยืนยันปฏิเสธคำขอ', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('ข้อมูลหรือความพร้อมเปลี่ยนแล้ว')
   await expect(reason).toHaveValue('ข้อมูลคำขอไม่ถูกต้องหลังตรวจสอบแล้ว')
+  await expect(noVehicle).toBeChecked()
   reject = false
   await page.getByRole('button', { name: 'ยืนยันปฏิเสธคำขอ', exact: true }).click()
   await expect(page.locator('.dispatch-notice')).toContainText('ปฏิเสธคำขอ')
@@ -902,7 +908,7 @@ test('dispatcher vehicle picker and rejection dialog pass automated checks at 32
   await enterDispatcher(page)
   await page.locator('#dispatch-queue').getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   await page.getByRole('button', { name: 'ปฏิเสธคำขอ', exact: true }).click()
-  // A reason is required, so the dialog opens ready to type it.
-  await expect(page.getByRole('textbox', { name: 'เหตุผลการปฏิเสธ' })).toBeFocused()
+  // The cause comes first, so the dialog opens ready to choose it.
+  await expect(page.getByRole('radio', { name: 'ไม่มีรถหรือคนขับว่าง' })).toBeFocused()
   await axeClean()
 })

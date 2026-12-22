@@ -23,7 +23,6 @@ import {municipalityProfile} from './municipality.mjs'
 import {publicServiceSettings} from './service-hours.mjs'
 import {monthlyRequest,monthlyReport,monthlyFile,auditMonthlyReport} from './monthly-report.mjs'
 import {dispatchReview,saveVerification} from './dispatch-review.mjs'
-import { checkCapacity } from './capacity-evidence.mjs'
 import { bookingList, driverMissed } from './booking-lists.mjs'
 import { importSeedBookings, resetSeedBookings, adminAnalytics } from './seed-admin.mjs'
 
@@ -193,8 +192,6 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(path==='/api/bookings') return publicBooking(await createBooking(client,user,body,now,noticeVersion),user)
           const verificationMatch=path.match(/^\/api\/bookings\/([^/]+)\/verification$/)
           if(verificationMatch)return saveVerification(client,user,verificationMatch[1],body,now)
-          const capacityMatch=path.match(/^\/api\/bookings\/([^/]+)\/capacity-checks$/)
-          if(capacityMatch){check(user.role==='dispatcher',403,'Dispatcher capacity authority required');return checkCapacity(client,await bookingRow(client,uuid(capacityMatch[1])),user,body,route,now)}
           if(path==='/api/profiles') return saveProfile(client,user,body,now,noticeVersion)
           const profileMatch=path.match(/^\/api\/profiles\/([^/]+)$/)
           if(profileMatch) return saveProfile(client,user,body,now,noticeVersion,profileMatch[1])
@@ -239,7 +236,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(match[2]==='configuration-preview') return previewConfiguration(client,row,user,body,route,now)
           if(match[2]==='destination-preview') return reviseDestination(client,row,user,body,route,now,true)
           if(match[2]==='destination') return publicBooking(await reviseDestination(client,row,user,body,route,now),user)
-          const updated=match[2]==='commands'?await applyCommand(client,row,user,body,now,route):await schedulingAction(client,row,user,body,
+          const updated=match[2]==='commands'?await applyCommand(client,row,user,body,now):await schedulingAction(client,row,user,body,
             match[2]==='modification'?'modify':match[2]==='assignment'?'assign':'schedule',route,now)
           return publicBooking(updated,user)
         })

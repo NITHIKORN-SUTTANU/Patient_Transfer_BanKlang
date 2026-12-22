@@ -39,7 +39,7 @@ export type TripCommand =
   | { type: 'DEPART_FOR_HOSPITAL' }
   | { type: 'CONFIRM_HANDOVER' }
   | { type: 'CANCEL'; reason: string; expired?: true }
-  | { type: 'REJECT'; reason: string; rejectionKind?: 'capacity'|'other'; capacityCheckId?: string }
+  | { type: 'REJECT'; reason: string; rejectionKind?: 'capacity'|'other' }
   | { type: 'FAILED_PICKUP'; reason: string }
   | { type: 'REPORT_INCIDENT'; reason: string }
   | { type: 'RESOLVE_INCIDENT'; reason: string }

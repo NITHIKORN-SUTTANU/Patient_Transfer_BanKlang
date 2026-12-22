@@ -3,18 +3,17 @@ import { confirmResourceReady, DRIVER_READY_REASON } from './resource-ready.mjs'
 import { APPROVAL_UNDO_SECONDS, transitionTrip } from '../src/domain/lifecycle.ts'
 import { check, fields, text, uuid } from './errors.mjs'
 import { bookingRow, enqueue, hydrateTrip, saveTrip } from './repository.mjs'
-import {validateCapacityEvidence} from './capacity-evidence.mjs'
 import { pickupCoordinates } from './citizen-fields.mjs'
 import { requireChainedOrigin, requireHandoverTurnaround } from './readiness.mjs'
 
 export const EXPIRED_REASON='เลยวันนัด'
 const allowedCommands = {
-  APPROVE: ['pickup'], UNDO_APPROVE:[], REJECT:['reason','rejectionKind','capacityCheckId'], START_TRIP:[], UNDO_START:['reason'], DEPART_ORIGIN:[], CONFIRM_PICKUP:[],
+  APPROVE: ['pickup'], UNDO_APPROVE:[], REJECT:['reason','rejectionKind'], START_TRIP:[], UNDO_START:['reason'], DEPART_ORIGIN:[], CONFIRM_PICKUP:[],
   DEPART_FOR_HOSPITAL:[], CONFIRM_HANDOVER:[], CANCEL:['reason','expired'], FAILED_PICKUP:['reason'], REPORT_INCIDENT:['reason'],
   RESOLVE_INCIDENT:['reason'], ABORT:['reason','endedAt','location','disposition'], CONFIRM_READY:['reason'],
   CORRECT_MILESTONE:['target','reason','physicalStateConfirmed'],
 }
-export async function applyCommand(client,row,user,body,now,route) {
+export async function applyCommand(client,row,user,body,now) {
   fields(body,['eventId','expectedRevision','expectedExecutionVersion','command'],['eventId','expectedRevision','command'])
   uuid(body.eventId)
   const keys=Object.hasOwn(allowedCommands,body.command?.type)?allowedCommands[body.command.type]:undefined
@@ -25,8 +24,8 @@ export async function applyCommand(client,row,user,body,now,route) {
   else if(body.command.type==='REPORT_INCIDENT') check(['driver','dispatcher'].includes(user.role),403,'Incident reporting authority required')
   else if(body.command.type==='RESOLVE_INCIDENT') check(['driver','dispatcher'].includes(user.role),403,'Incident resolution authority required')
   else check(user.role==='dispatcher',403,'Dispatcher authority required')
-  fields(body.command,['type',...keys],['type',...keys.filter(key=>!['capacityCheckId','rejectionKind','pickup','expired'].includes(key))])
-  for(const key of keys.filter(key=>!['physicalStateConfirmed','capacityCheckId','rejectionKind','pickup','expired'].includes(key))) text(body.command[key],key,1000)
+  fields(body.command,['type',...keys],['type',...keys.filter(key=>!['rejectionKind','pickup','expired'].includes(key))])
+  for(const key of keys.filter(key=>!['physicalStateConfirmed','rejectionKind','pickup','expired'].includes(key))) text(body.command[key],key,1000)
   const expired=body.command.type==='CANCEL'&&Object.hasOwn(body.command,'expired')
   if(expired) {
     // FR-056: only a dispatcher, only after the appointment's Bangkok day, with the fixed reason; no notification.
@@ -44,9 +43,8 @@ export async function applyCommand(client,row,user,body,now,route) {
     check(previous.booking_id===row.id&&previous.actor_id===user.id&&isDeepStrictEqual(previous.command_data,body.command),409,'Event identifier reused')
     return row
   }
-  if(body.command.type==='REJECT')check(['capacity','other'].includes(body.command.rejectionKind)&& (body.command.rejectionKind==='capacity'||!body.command.capacityCheckId),400,'Explicit rejection category required')
+  if(body.command.type==='REJECT')check(['capacity','other'].includes(body.command.rejectionKind),400,'Explicit rejection category required')
   check(Number(row.revision)===body.expectedRevision,409,'Booking changed; reload revision')
-  const validatedCheck=body.command.type==='REJECT'&&body.command.rejectionKind==='capacity'?await validateCapacityEvidence(client,row,user,body.command.capacityCheckId,route,now):null
   const trip=await hydrateTrip(client,row)
   const actor={id:user.role==='driver'?user.driver_id:user.id,role:user.role}
   // FR-035/FR-037: departure and hospital departure are recorded when they actually happen; planned times guide, not block.
@@ -131,7 +129,6 @@ export async function applyCommand(client,row,user,body,now,route) {
     if(rowCount===total) return bookingRow(client,row.id)
   }
   if(body.command.type==='CONFIRM_HANDOVER') await client.query('UPDATE patient_transfer.schedules SET handover_at=$2 WHERE id=$1',[row.schedule_id,now])
-  if(validatedCheck)await client.query('INSERT INTO patient_transfer.capacity_rejections(event_id,source_check_id,validated_check_id) VALUES($1,$2,$3)',[body.eventId,body.command.capacityCheckId,validatedCheck])
   const driverAudience=['REJECT','CANCEL','REPORT_INCIDENT','RESOLVE_INCIDENT','CONFIRM_HANDOVER','ABORT'].includes(body.command.type)
   const driverActed=user.role==='driver'&&body.command.type==='RESOLVE_INCIDENT'
   const recipients=[{recipient:'citizen',recipientId:row.requester_id},...(row.driver_id&&driverAudience&&!driverActed?[{recipient:'driver',recipientId:row.driver_id}]:[])]
