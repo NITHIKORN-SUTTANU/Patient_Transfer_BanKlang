@@ -160,7 +160,7 @@ test('admin days off are kept by the demo backend after closing and reopening (F
   const open = picker.locator('.booking-calendar button:not([disabled])')
   if (await open.count() < 3) await picker.getByRole('button', { name: 'เดือนถัดไป' }).click()
   await open.nth(1).click(); await open.nth(2).click()
-  await picker.getByLabel('เหตุผล', { exact: true }).fill('ลาพักร้อน')
+  await picker.getByLabel('เหตุผล (ไม่บังคับ)', { exact: true }).fill('ลาพักร้อน')
   await picker.getByRole('button', { name: 'บันทึกวันหยุด', exact: true }).click()
   const rows = dialog.getByRole('table', { name: 'วันหยุดที่กำหนดไว้' }).locator('tbody tr')
   await expect(rows).toHaveCount(1)

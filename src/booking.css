@@ -246,3 +246,6 @@ a.booking-button.booking-secondary { color: var(--color-primary); }
 /* 24-hour time field (TimeField): the hidden input only carries the browser's required check. */
 .time-field-control { position: relative; display: block; }
 .time-field-control .time-field-required { position: absolute; left: 50%; bottom: 0; width: 1px; min-height: 0; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* Required or optional note beside a field label. */
+.field-need { font-size: 14px; font-weight: 400; color: #4b625d; }

@@ -276,7 +276,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     <div className={`admin-save-bar${reasonNeeded ? '' : ' admin-save-bar-plain'}`}>
       {error && <p role="alert" className="admin-error">{error}</p>}
       {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{!reasonNeeded || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
-      {reasonNeeded && <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
+      {reasonNeeded && <AdminField label="เหตุผลในการเปลี่ยนแปลง" need="required"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
       <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
     </div>
   </fieldset></form></BookingModal>

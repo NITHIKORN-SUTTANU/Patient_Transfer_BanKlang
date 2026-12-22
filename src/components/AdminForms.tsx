@@ -2,7 +2,7 @@ import { accountRoleLabels } from '../data/actors'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { AdminAccount, AdminSettings, DemoState, Driver, Vehicle } from '../data/seed'
-import { BookingButton, BookingModal } from './BookingUI'
+import { BookingButton, BookingModal, FieldNeed } from './BookingUI'
 import { TimeField } from './TimeField'
 import { defaultSettings, saveAdmin, type AdminCategory } from '../services/admin'
 import { PickupMap } from './LocationMap'
@@ -28,13 +28,13 @@ export function AdminDeleteDialog({ title, name, consequence, hint, onConfirm, o
       <p>ต้องการลบ <strong>{name}</strong> ใช่หรือไม่</p>
       <p className="admin-warning">{consequence}</p>
       <p className="admin-muted">{hint}</p>
-      <AdminField label="หมายเหตุ (เหตุผลในการลบ)"><textarea data-initial-focus required maxLength={1000} disabled={busy} value={note} onChange={event => { setNote(event.target.value); setError('') }} /></AdminField>
+      <AdminField label="เหตุผลในการลบ" need="required"><textarea data-initial-focus required maxLength={1000} disabled={busy} value={note} onChange={event => { setNote(event.target.value); setError('') }} /></AdminField>
       {error && <p role="alert" className="admin-error">{error}</p>}
       <div className="admin-form-actions"><AdminButton secondary disabled={busy} onClick={onClose}>ยกเลิก</AdminButton><AdminButton danger disabled={busy} onClick={() => void confirm()}>{busy ? 'กำลังลบ…' : title}</AdminButton></div>
     </div>
   </BookingModal>
 }
-export function AdminField({ label, children }: { label: string; children: ReactNode }) { return <label className="admin-field"><span>{label}</span>{children}</label> }
+export function AdminField({ label, need, children }: { label: string; need?: 'required' | 'optional'; children: ReactNode }) { return <label className="admin-field"><span>{label}{need && <FieldNeed optional={need === 'optional'} />}</span>{children}</label> }
 export function AdminToggle({ label, checked, onChange, on = 'เปิดใช้งาน', off = 'ปิดใช้งาน' }: { label: string; checked: boolean; onChange: (checked: boolean) => void; on?: string; off?: string }) {
   return <div className="admin-field"><span>{label}</span><span className="admin-toggle"><span className="admin-toggle-switch"><input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} /><span className="admin-toggle-track" aria-hidden="true" /></span><span className="admin-toggle-text" aria-hidden="true">{checked ? on : off}</span></span></div>
 }

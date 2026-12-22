@@ -1,3 +1,4 @@
+import { FieldNeed } from './BookingUI'
 import { vehicleLabel } from '../services/vehicleLabel'
 import { useId, useRef, useState } from 'react'
 import type { ApiBooking, Catalog, Schedule } from '../services/dispatcherApi'
@@ -114,7 +115,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
         </select></label>}
         <label className="booking-field">เวลารอที่จุดรับเพิ่มเติม (นาที)<input type="number" min="0" step="1" value={waiting} onChange={event => { setWaiting(event.target.value); setError('') }} /></label>
       </div>
-      {(modifying || acceptConfiguration) && <label className="booking-field">เหตุผลการเปลี่ยนแปลง<textarea required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></label>}
+      {(modifying || acceptConfiguration) && <label className="booking-field">เหตุผลการเปลี่ยนแปลง<FieldNeed /><textarea required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></label>}
       {needsHandoff && <><p className="dispatch-alert">เริ่มงานแล้ว ต้องตรวจสอบตำแหน่งและการรับช่วงก่อนรับผู้ป่วย รถหรือคนขับเดิมที่ปล่อยออกจะยังไม่พร้อมจนกว่าจะยืนยันความพร้อมแยกต่างหาก</p><label className="booking-field">การยืนยันต้นทางและการรับช่วง<textarea required maxLength={1000} value={arrangementNote} onChange={event => { setArrangementNote(event.target.value); setConfirmedAt('') }} /></label><label className="booking-checkbox"><input type="checkbox" checked={!!confirmedAt} onChange={event => setConfirmedAt(event.target.checked ? new Date().toISOString() : '')} /><span>ยืนยันตำแหน่งและแผนรับช่วงจริงแล้ว (ต้องยืนยันภายใน 5 นาที)</span></label></>}
     </fieldset>
     <h2 className="dispatch-schedule-heading">ตารางเดินทาง</h2>

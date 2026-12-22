@@ -8,6 +8,8 @@ export function BookingIcon({ name }: { name: keyof typeof icons }) {
   const [asset, size] = icons[name]
   return <span className={`booking-icon booking-icon-${name}`} style={{ width: size, height: size }} aria-hidden="true"><img src={`/figma/${asset}.svg`} alt="" /></span>
 }
+/** Says beside a field's label whether it must be filled in. */
+export function FieldNeed({ optional = false }: { optional?: boolean }) { return <small className="field-need"> {optional ? '(ไม่บังคับ)' : '(ต้องระบุ)'}</small> }
 export function BookingButton({ secondary = false, danger = false, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { secondary?: boolean; danger?: boolean }) {
   return <button type="button" className={`booking-button ${secondary ? 'booking-secondary' : ''} ${danger ? 'booking-danger' : ''} ${className}`} {...props} />
 }

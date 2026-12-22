@@ -19,7 +19,7 @@ test('dispatcher rejects for no free vehicle with one choice and a reason, and r
   await page.getByRole('button',{name:'ปฏิเสธคำขอ',exact:true}).click()
   await expect(page.getByRole('button',{name:'ตรวจสอบกำลังรถ'})).toHaveCount(0)
   await page.getByRole('radio',{name:'ไม่มีรถหรือคนขับว่าง',exact:true}).check()
-  await page.getByLabel('เหตุผลการปฏิเสธ',{exact:true}).fill(reason)
+  await page.getByLabel('เหตุผลการปฏิเสธ (ต้องระบุ)',{exact:true}).fill(reason)
   await page.getByRole('button',{name:'ยืนยันปฏิเสธคำขอ',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0)
   expect((await f.get(booking.id)).status).toBe('REJECTED')
   const {rows:[event]}=await f.pool.query("SELECT command_data FROM patient_transfer.trip_events WHERE booking_id=$1 AND command='REJECT'",[booking.id])

@@ -42,7 +42,7 @@ export function DayOffPicker({ today, last, existing, busy, error, onClose, onCo
           aria-label={`${dayOffLabel(value)}${off ? ' (เป็นวันหยุดแล้ว)' : ''}`} onClick={() => toggle(value)}>{n + 1}</button>
       })}
     </div>
-    <AdminField label="เหตุผล"><input maxLength={1000} placeholder="เช่น ลาพักร้อน / ลาป่วย" value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+    <AdminField label="เหตุผล" need="optional"><input maxLength={1000} placeholder="เช่น ลาพักร้อน / ลาป่วย" value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
     {error && <p role="alert" className="admin-error">{error}</p>}
   </BookingModal>
 }

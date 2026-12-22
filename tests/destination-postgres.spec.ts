@@ -41,7 +41,7 @@ test('dispatcher changes an onboard destination through original screens; driver
     await page.getByLabel('สถานที่ปัจจุบันที่ตรวจสอบ',{exact:true}).fill('จุดปัจจุบันที่ตรวจสอบ')
     await page.getByLabel('ละติจูดปัจจุบัน',{exact:true}).fill('18.60')
     await page.getByLabel('ลองจิจูดปัจจุบัน',{exact:true}).fill('99.06')
-    await page.getByLabel('เหตุผลเปลี่ยนโรงพยาบาล',{exact:true}).fill('ตรวจสอบปลายทางใหม่และการเดินทางต่อแล้ว')
+    await page.getByLabel('เหตุผลเปลี่ยนโรงพยาบาล (ต้องระบุ)',{exact:true}).fill('ตรวจสอบปลายทางใหม่และการเดินทางต่อแล้ว')
     await page.getByRole('checkbox',{name:'ยืนยันตำแหน่งจริงและสถานะปัจจุบันแล้ว (ภายใน 5 นาที)',exact:true}).check()
     const preview=page.getByRole('button',{name:'ตรวจเส้นทางและเวลาต่อจากตำแหน่งปัจจุบัน',exact:true})
     f.control.unavailable=true

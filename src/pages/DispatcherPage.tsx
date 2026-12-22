@@ -1,3 +1,4 @@
+import { FieldNeed } from '../components/BookingUI'
 import { MunicipalLogo } from '../components/MunicipalLogo'
 import { useMunicipality } from '../services/municipality'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
@@ -1093,7 +1094,7 @@ export function DispatcherPage() {
             <input id={`rejection-${kind}`} type="radio" name="rejection-kind" required data-initial-focus={index === 0 ? true : undefined} checked={rejectionKind === kind} onChange={() => { setRejectionKind(kind); setError('') }} />{label}
           </label>)}
         </fieldset>
-        <label className="dispatch-rejection-label" htmlFor="rejection-reason">เหตุผลการปฏิเสธ</label>
+        <label className="dispatch-rejection-label" htmlFor="rejection-reason">เหตุผลการปฏิเสธ<FieldNeed /></label>
         <div className="booking-field"><textarea id="rejection-reason" required rows={4} disabled={busy} value={reason} maxLength={500} placeholder="ระบุเหตุผลให้ผู้จองทราบ" aria-invalid={!!error && !!rejectionKind} aria-describedby={error && rejectionKind ? 'rejection-error' : undefined} onChange={e => { setReason(e.target.value); setError('') }} /></div>
         {error && <p id="rejection-error" role="alert" className="dispatch-alert">{error}</p>}
       </form>

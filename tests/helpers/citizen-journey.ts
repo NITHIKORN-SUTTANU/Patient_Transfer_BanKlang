@@ -95,7 +95,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
       }
       dispatch = await staff('dispatcher', `dispatcher/tracking?booking=${bookingId}&dialog=tracking`)
       await dispatch.getByLabel(/^การดำเนินการ/).selectOption('ABORT')
-      await dispatch.getByLabel('เหตุผล', { exact: true }).fill('ยุติการรับส่งจริงหลังรถขัดข้อง')
+      await dispatch.getByLabel('เหตุผล (ต้องระบุ)', { exact: true }).fill('ยุติการรับส่งจริงหลังรถขัดข้อง')
       const bangkokEnd = new Date(Date.parse(control.now) + 7 * 3600000).toISOString().slice(0, 16)
       await dispatch.getByLabel('วันที่จบการเดินทางจริง', { exact: true }).fill(bangkokEnd.slice(0, 10))
       await pickTime(dispatch.locator('form').filter({ hasText: 'สถานที่จบการเดินทาง' }), 'เวลาจบการเดินทางจริง (เวลาไทย)', bangkokEnd.slice(11, 16))
