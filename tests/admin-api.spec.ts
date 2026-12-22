@@ -329,7 +329,7 @@ test('admin dashboard renders live aggregated executive analytics from GET /api/
       total_bookings: 12,
       statuses: [{ status: 'COMPLETED', count: 9 }, { status: 'CANCELLED', count: 2 }, { status: 'REQUESTED', count: 1 }],
       monthly: [{ month: '2026-11', count: 12 }],
-      hourly: [{ hour: 9, count: 7 }, { hour: 13, count: 5 }],
+      hourly: [{ hour: 9, count: 7 }, { hour: 13, count: 4 }, { hour: 16, count: 1 }],
       villages: [{ villageNumber: 9, villageName: 'บ้านกลาง', count: 8 }, { villageNumber: 2, villageName: 'บ้านท่าล้อ-ศรีคำ', count: 4 }],
       mobility: [{ mobility: 'standard', count: 7 }, { mobility: 'wheelchair', count: 4 }, { mobility: 'stretcher', count: 1 }],
       hospitals: [{ hospitalName: 'โรงพยาบาลลำพูน', count: 9 }, { hospitalName: 'โรงพยาบาลหริภุญชัย', count: 3 }],
@@ -342,8 +342,12 @@ test('admin dashboard renders live aggregated executive analytics from GET /api/
   const analytics = page.locator('.admin-analytics-panel')
   await expect(analytics).toContainText('12 รายการ')
   await expect(analytics).toContainText('75%')
+  await expect(analytics.locator('.admin-kpi-card')).toHaveCount(3)
   await expect(analytics).toContainText('พ.ย. 69')
   await expect(analytics).toContainText('หมู่ 9 บ้านกลาง')
+  // Appointments at closing time (16:00) are counted too.
+  await expect(analytics.getByRole('listitem').filter({ hasText: '16:00 น.' }).last()).toContainText('1')
+  await expect(analytics).toContainText('5 (41.7%)')
   await expect(analytics).toContainText('โรงพยาบาลลำพูน')
 })
 
@@ -669,7 +673,8 @@ test('บันทึกกิจกรรม shows trip activities with booking
   const first = [
     { ...trip, id: '00000000-0000-4000-8000-0000000000a1', action: 'CANCEL', recordedAt: '2026-12-21T03:00:00Z', reference: 'BK-OLD', fromStatus: 'ASSIGNED', toStatus: 'CANCELLED', endReason: 'expired' },
     { ...trip, id: '00000000-0000-4000-8000-0000000000a2', action: 'REPORT_INCIDENT', recordedAt: '2026-12-21T02:00:00Z', actor: 'คนขับทดสอบ', actorRole: 'driver', reference: 'BK-INC', fromStatus: 'PICKED_UP', toStatus: 'PICKED_UP', endReason: null },
-    { id: '00000000-0000-4000-8000-0000000000a3', action: 'UPDATE_RESOURCE', entityType: 'vehicles', recordedAt: '2026-12-21T01:00:00Z', actor: 'ผู้ดูแลทดสอบ', actorRole: 'admin', entityId: 'vehicle-1', reason: 'เปลี่ยนป้าย', before: { plate: 'ก1' }, after: { plate: 'ก2' } },
+    { id: '00000000-0000-4000-8000-0000000000a3', action: 'UPDATE_RESOURCE', entityType: 'vehicles', recordedAt: '2026-12-21T01:00:00Z', actor: 'ผู้ดูแลทดสอบ', actorRole: 'admin', entityId: 'vehicle-1', reason: 'เปลี่ยนป้าย', before: { name: 'รถตู้ทดสอบ', plate: 'ก1', active: true }, after: { name: 'รถตู้ทดสอบ', plate: 'ก2', active: true } },
+    { id: '00000000-0000-4000-8000-0000000000a5', action: 'UPDATE_CONTACT_PHONE', entityType: 'contact_phone', recordedAt: '2026-12-21T00:30:00Z', actor: 'ผู้ดูแลทดสอบ', actorRole: 'admin', reason: 'เบอร์ใหม่', before: { contactPhone: null }, after: { contactPhone: '0812345678' } },
   ]
   const older = [{ ...trip, id: '00000000-0000-4000-8000-0000000000a4', action: 'APPROVE', recordedAt: '2026-12-20T01:00:00Z', reference: 'BK-APP', fromStatus: 'REQUESTED', toStatus: 'APPROVED', endReason: null }]
   await page.route('**/api/admin/audit**', route => {
@@ -682,8 +687,19 @@ test('บันทึกกิจกรรม shows trip activities with booking
   await expect(table).toContainText('มอบหมายแล้ว → ยกเลิกแล้ว · เลยวันนัด')
   await expect(table).toContainText('รายงานเหตุขัดข้อง BK-INC')
   await expect(table).toContainText('คนขับ')
-  await page.getByLabel('ประเภทกิจกรรม').selectOption('trips')
+  // Other activities use Thai action names and the record's own name, never codes.
+  await expect(table).toContainText('แก้ไขเบอร์โทรติดต่อเทศบาล')
+  await expect(table).not.toContainText('UPDATE_CONTACT_PHONE')
   await expect(table).not.toContainText('vehicle-1')
+  await page.getByRole('button', { name: 'แก้ไขรถ รถตู้ทดสอบ' }).click()
+  const change = page.getByRole('dialog', { name: 'รายละเอียดกิจกรรม' })
+  await expect(change).toContainText('ก1 → ก2')
+  await expect(change).toContainText('เปลี่ยนป้าย')
+  await expect(change.getByText('สถานะ', { exact: true })).toHaveCount(0) // unchanged fields are left out
+  await expect(change.locator('pre').first()).toBeHidden()
+  await change.getByRole('button', { name: 'ปิดรายละเอียด' }).first().click()
+  await page.getByLabel('ประเภทกิจกรรม').selectOption('trips')
+  await expect(table).not.toContainText('รถตู้ทดสอบ')
   await page.getByRole('button', { name: 'ปิดงานเลยวันนัด BK-OLD' }).click()
   const dialog = page.getByRole('dialog', { name: 'รายละเอียดกิจกรรม' })
   await expect(dialog).toContainText('BK-OLD')

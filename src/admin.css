@@ -148,9 +148,6 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-details dd { margin-top: 4px; overflow-wrap: anywhere; }
 .admin-modal pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; background: #f2faf7; border-radius: 10px; padding: 14px; }
 .admin-screen-history tbody tr:nth-child(even) { background: #f0f7f5; }
-.admin-screen-audit { background: white; }
-.admin-screen-audit .admin-heading h1 { font-size: 20px; }
-.admin-screen-audit .admin-panel { border: 0; }
 @media (max-width: 1100px) { .admin-brand strong { font-size: 19px; } .admin-shell main { padding: 28px; } .admin-panel-heading > .admin-button { width: auto; } .admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
   .admin-shell { --admin-sidebar-w: 0px; }
@@ -214,8 +211,6 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-kpi-card.success strong { color: #166534; }
 .admin-kpi-card.warn { background: #fff9ee; border-color: #f6dc9b; }
 .admin-kpi-card.warn strong { color: #8a4b08; }
-.admin-kpi-card.info { background: #f0f7ff; border-color: #bfdbfe; }
-.admin-kpi-card.info strong { color: #1e40af; }
 
 .admin-analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin-top: 20px; }
 .admin-chart-card { padding: 18px; border: 1px solid var(--color-hairline); border-radius: 14px; background: white; box-shadow: var(--shadow-card); min-width: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -363,3 +358,24 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-audit-facts dt { color: var(--muted, #5b6b66); }
 .admin-audit-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .admin-audit-note { margin: 0; color: var(--muted, #5b6b66); font-size: 15px; }
+
+/* Admin UX pass (22 December 2026) */
+.admin-shell .service-cell-content > small { font-size: 13px; font-weight: 400; }
+.admin-shell .service-table-wrap + .admin-button { margin-top: 16px; }
+.admin-related summary, #line-delivery summary { min-height: 44px; align-content: center; }
+.admin-audit-facts + h3 { margin: 20px 0 10px; }
+.admin-audit-facts + .admin-related { margin-top: 16px; }
+.admin-related h3 { margin-top: 12px; }
+.admin-related pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-bar-list.is-wrapped .admin-bar-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+/* Cards differ a lot in height: two flowing columns leave no empty blocks beside the tall one. */
+.admin-analytics-grid { display: block; columns: 2 380px; column-gap: 16px; }
+.admin-analytics-grid > .admin-chart-card { break-inside: avoid; margin-bottom: 16px; }
+@media (max-width: 767px) {
+  .admin-shortcuts > .admin-shortcut:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .admin-panel .service-table tbody td:last-child .admin-row-actions:has(> .admin-button:only-child) { grid-template-columns: 1fr; }
+  /* Status totals: one line each instead of a card each. */
+  .admin-shell .admin-status-table tbody tr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .admin-panel .service-table.admin-status-table tbody tr > :is(th, td) { display: block; border: 0; background: transparent; padding: 12px 14px; }
+  .admin-shell .admin-status-table tbody td { font-weight: 700; }
+}

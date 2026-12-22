@@ -56,10 +56,10 @@ export function AdminTripList() {
       <AdminField label="สถานะ"><select value={status} onChange={event => setStatus(event.target.value)}><option value="">ทุกสถานะ</option>{statuses.map(value => <option key={value} value={value}>{statusText(value)}</option>)}</select></AdminField>
     </div>
     {error && <p role="alert" className="admin-error">{error}</p>}
-    <ServiceTable label="ตารางรายการรับ–ส่ง" headings={['วันเวลานัด', 'เลขอ้างอิง', 'หมู่บ้าน → โรงพยาบาล', 'รถ / คนขับ', 'สถานะ']}>
+    <ServiceTable label="ตารางรายการรับ–ส่ง" headings={['เลขอ้างอิง', 'วันเวลานัด', 'หมู่บ้าน → โรงพยาบาล', 'รถ / คนขับ', 'สถานะ']}>
       {trips.length ? trips.map(trip => <tr key={trip.id}>
-        <td>{dispatchDate(trip.appointmentAt)}<small>{dispatchTime(trip.appointmentAt)} น.</small></td>
         <th scope="row">{trip.reference}</th>
+        <td>{dispatchDate(trip.appointmentAt)}<small>{dispatchTime(trip.appointmentAt)} น.</small></td>
         <td>หมู่ {trip.villageNumber} {trip.villageName}<small>→ {trip.hospitalName}</small></td>
         <td>{trip.vehicleName ? `${trip.vehicleName}${trip.vehiclePlate ? ` (${trip.vehiclePlate})` : ''}` : '—'}<small>{trip.driverName ?? 'ยังไม่มอบหมาย'}</small></td>
         <td>{statusText(trip.status)}{trip.endReason ? <small>{endReasonText[trip.endReason] ?? trip.endReason}</small> : trip.handoverAt ? <small>ส่งถึง {dispatchTime(trip.handoverAt)} น.</small> : null}</td>

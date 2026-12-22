@@ -8,6 +8,7 @@ import { BookingModal } from './BookingUI'
 import { TimeField } from './TimeField'
 import { PickupMap } from './LocationMap'
 import { ServiceTable } from './ServiceTable'
+import { dispatchDate } from '../services/dispatch'
 import { formatMunicipalPhone } from '../utils/municipalPhone'
 import { clockMinutes, DEFAULT_SERVICE_HOURS, MIN_SERVICE_WINDOW_MINUTES, validServiceHours } from '../domain/appointmentHours'
 
@@ -42,7 +43,7 @@ export function AdminServiceSettings({ onChanged }: {onChanged: () => void}) {
       <div className="admin-panel-heading"><h2>หมู่บ้านในเขตบริการ</h2><div className="admin-heading-action-stack"><AdminButton disabled={data.villages.length >= 99} aria-describedby={data.villages.length >= 99 ? 'village-limit-hint' : undefined} onClick={() => setEditor({kind:'village'})}>+ เพิ่มหมู่บ้าน</AdminButton>{data.villages.length >= 99 && <small id="village-limit-hint" className="admin-muted">ครบ 99 หมู่บ้านแล้ว แก้ไขหมู่บ้านเดิมแทน</small>}</div></div>
       <ServiceTable headings={['หมู่','ชื่อ','สถานะ','ดำเนินการ']}>{data.villages.map(row => <tr key={row.id}><th scope="row">{row.number}</th><td>{row.name}</td><td><span className={`admin-badge ${row.active ? '' : 'inactive'}`}>{row.active ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td><td><AdminButton secondary onClick={() => setEditor({kind:'village',previous:row})}>จัดการหมู่บ้าน</AdminButton></td></tr>)}</ServiceTable>
       <div className="admin-panel-heading"><h2>วันปิดบริการ</h2><AdminButton onClick={() => setEditor({kind:'closure'})}>+ เพิ่มวันปิดบริการ</AdminButton></div>
-      <ServiceTable headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => <tr key={row.date}><th scope="row">{row.date}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td><AdminButton secondary onClick={() => setEditor({kind:'closure',previous:row})}>จัดการวันปิดบริการ</AdminButton></td></tr>)}</ServiceTable>
+      <ServiceTable headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => <tr key={row.date}><th scope="row">{row.date ? dispatchDate(`${row.date}T00:00:00+07:00`) : ''}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td><AdminButton secondary onClick={() => setEditor({kind:'closure',previous:row})}>จัดการวันปิดบริการ</AdminButton></td></tr>)}</ServiceTable>
     </>}
     {editor && <ServiceForm editor={editor} onClose={() => setEditor(null)} onSaved={affected => {const kind = editor.kind;setEditor(null);setNotice(kind === 'phone' ? 'บันทึกเบอร์โทรติดต่อเทศบาลแล้ว ผู้จองจะเห็นเบอร์ใหม่เมื่อเปิดหน้าจองครั้งถัดไป' : `บันทึกข้อมูลแล้ว มี ${affected} งานที่ต้องตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยันใหม่`);reload();onChanged()}} />}
   </section>

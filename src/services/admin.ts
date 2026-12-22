@@ -41,7 +41,7 @@ export function saveAdmin(category: AdminCategory, next: Entity, previous?: Enti
       required(driver.name, 'ชื่อคนขับ')
       if (!/^0\d{8,9}$/.test(driver.phone || '')) throw new Error('กรุณากรอกเบอร์ติดต่อ 9–10 หลัก เริ่มด้วย 0')
       const account = state.accounts?.find(a => a.id === driver.accountId && a.role === 'Driver')
-      if (!account) throw new Error('กรุณาเลือกบัญชี Role: Driver')
+      if (!account) throw new Error('กรุณาเลือกบัญชีของคนขับ')
       if (state.drivers.some(d => d.id !== id && d.accountId === driver.accountId)) throw new Error('บัญชีนี้เชื่อมกับคนขับอื่นแล้ว')
       if (driver.active && !account.active) throw new Error('บัญชีที่เลือกถูกระงับ กรุณาเปิดใช้งานบัญชีก่อน')
     } else if (category === 'settings') {

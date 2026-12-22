@@ -5,7 +5,6 @@ import { BAN_KLANG_VILLAGES, SUPPORTED_HOSPITALS } from '../data/realisticSeed'
 import {
   bangkokClockFromMs,
   bangkokDateFromMs,
-  computeBackwardBlockedWindow,
   normalizeMobilityCode,
 } from '../domain/capacity'
 import { fetchAdminAnalytics, type AdminLiveAnalytics } from '../services/adminApi'
@@ -16,6 +15,14 @@ import { AdminButton } from './AdminForms'
 
 const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
 
+/** Every hour of the service day, plus any other hour that has appointments (hours may have changed since). */
+function hourCounts(entries: { hour: number; count: number }[], opensAt: string, closesAt: string) {
+  const counts = new Map<number, number>()
+  for (let hour = Math.floor(clockMinutes(opensAt) / 60); hour <= Math.floor(clockMinutes(closesAt) / 60); hour++) counts.set(hour, 0)
+  for (const { hour, count } of entries) if (Number.isInteger(hour)) counts.set(hour, (counts.get(hour) ?? 0) + count)
+  return [...counts].sort(([a], [b]) => a - b).map(([hour, count]) => ({ hour: `${String(hour).padStart(2, '0')}:00`, count }))
+}
+
 function formatThaiMonth(ym: string): string {
   const [y, m] = ym.split('-').map(Number)
   if (!y || !m) return ym
@@ -24,13 +31,9 @@ function formatThaiMonth(ym: string): string {
 
 export function ExecutiveAnalyticsDashboard({
   summaryStatuses,
-  totalVehicles,
-  activeVehicles,
   onLoadedSeed,
 }: {
   summaryStatuses: { status: string; count: number }[]
-  totalVehicles: number
-  activeVehicles: number
   onLoadedSeed?: () => void
 }) {
   const overlay = useSeedOverlay()
@@ -90,17 +93,7 @@ export function ExecutiveAnalyticsDashboard({
         .map(item => ({ ym: item.month, label: formatThaiMonth(item.month), count: Number(item.count) || 0 }))
       const maxMonth = Math.max(1, ...monthlySeries.map(m => m.count))
 
-      const hourMap = new Map<string, number>()
-      for (let h = 6; h <= 15; h++) {
-        hourMap.set(`${String(h).padStart(2, '0')}:00`, 0)
-      }
-      for (const item of liveAnalytics.hourly ?? []) {
-        const key = `${String(Number(item.hour)).padStart(2, '0')}:00`
-        if (hourMap.has(key)) {
-          hourMap.set(key, (hourMap.get(key) ?? 0) + (Number(item.count) || 0))
-        }
-      }
-      const peakHours = Array.from(hourMap.entries()).map(([hour, count]) => ({ hour, count }))
+      const peakHours = hourCounts((liveAnalytics.hourly ?? []).map(item => ({ hour: Number(item.hour), count: Number(item.count) || 0 })), serviceHours.opensAt, serviceHours.closesAt)
       const maxHour = Math.max(1, ...peakHours.map(h => h.count))
       const topPeakHour = [...peakHours].sort((a, b) => b.count - a.count)[0]
 
@@ -133,9 +126,9 @@ export function ExecutiveAnalyticsDashboard({
       }
       const totalMob = mobilityCounts.standard + mobilityCounts.wheelchair + mobilityCounts.stretcher
       const mobilityBreakdown = [
-        { code: 'standard', label: 'เดินได้ (ทั่วไป)', count: mobilityCounts.standard, pct: totalMob ? Math.round((mobilityCounts.standard / totalMob) * 1000) / 10 : 0 },
-        { code: 'wheelchair', label: 'รถเข็น (Wheelchair)', count: mobilityCounts.wheelchair, pct: totalMob ? Math.round((mobilityCounts.wheelchair / totalMob) * 1000) / 10 : 0 },
-        { code: 'stretcher', label: 'เปลนอน (Stretcher)', count: mobilityCounts.stretcher, pct: totalMob ? Math.round((mobilityCounts.stretcher / totalMob) * 1000) / 10 : 0 },
+        { code: 'standard', label: 'เดินได้', count: mobilityCounts.standard, pct: totalMob ? Math.round((mobilityCounts.standard / totalMob) * 1000) / 10 : 0 },
+        { code: 'wheelchair', label: 'รถเข็น', count: mobilityCounts.wheelchair, pct: totalMob ? Math.round((mobilityCounts.wheelchair / totalMob) * 1000) / 10 : 0 },
+        { code: 'stretcher', label: 'เปลนอน', count: mobilityCounts.stretcher, pct: totalMob ? Math.round((mobilityCounts.stretcher / totalMob) * 1000) / 10 : 0 },
       ]
 
       const topHospitals = (liveAnalytics.hospitals ?? []).map(h => ({
@@ -146,10 +139,6 @@ export function ExecutiveAnalyticsDashboard({
       const maxHospital = Math.max(1, ...topHospitals.map(h => h.count))
 
       const activeDays = Math.max(1, Number(liveAnalytics.active_days) || 1)
-      const fleetDenominator = Math.max(1, liveAnalytics.active_vehicles || activeVehicles || liveAnalytics.total_vehicles || totalVehicles || 1)
-      const effectiveTrips = Math.max(0, liveTotal - cancelled - rejected)
-      const estimatedBlockedMinutes = effectiveTrips * 150
-      const utilizationRate = Math.min(100, Math.round((estimatedBlockedMinutes / (fleetDenominator * activeDays * 600)) * 1000) / 10)
 
       return {
         total,
@@ -157,7 +146,6 @@ export function ExecutiveAnalyticsDashboard({
         cancelledOrRejected,
         completionRate,
         dropoutRate,
-        utilizationRate,
         activeDays,
         dailyAverage: Math.round((liveTotal / activeDays) * 10) / 10,
         monthlySeries,
@@ -178,16 +166,11 @@ export function ExecutiveAnalyticsDashboard({
     // Monthly & daily trends from overlay/demo bookings
     const monthlyMap = new Map<string, number>()
     const daySet = new Set<string>()
-    const hourMap = new Map<string, number>()
-    for (let h = 6; h <= 15; h++) {
-      hourMap.set(`${String(h).padStart(2, '0')}:00`, 0)
-    }
+    const appointmentHours: { hour: number; count: number }[] = []
 
     const villageCounts = new Map<string, number>(BAN_KLANG_VILLAGES.map(v => [v.id, 0]))
     const mobilityCounts = { standard: 0, wheelchair: 0, stretcher: 0 }
     const hospitalCounts = new Map<string, number>(SUPPORTED_HOSPITALS.map(h => [h.name, 0]))
-
-    let blockedMinutesTotal = 0
 
     for (const b of activeBookings) {
       const apptMs = Date.parse(b.appointmentAt)
@@ -198,10 +181,7 @@ export function ExecutiveAnalyticsDashboard({
         monthlyMap.set(ym, (monthlyMap.get(ym) ?? 0) + 1)
 
         const clock = bangkokClockFromMs(apptMs)
-        const hourBucket = `${clock.slice(0, 2)}:00`
-        if (hourMap.has(hourBucket)) {
-          hourMap.set(hourBucket, (hourMap.get(hourBucket) ?? 0) + 1)
-        }
+        appointmentHours.push({ hour: Number(clock.slice(0, 2)), count: 1 })
       }
 
       const vId = b.details?.villageId
@@ -217,25 +197,7 @@ export function ExecutiveAnalyticsDashboard({
         hospitalCounts.set(hospName, (hospitalCounts.get(hospName) ?? 0) + 1)
       }
 
-      const st = b.apiStatus || b.status
-      if (st !== 'CANCELLED' && st !== 'REJECTED' && st !== 'cancelled' && st !== 'rejected') {
-        const win = computeBackwardBlockedWindow(b.appointmentAt, {
-          hospitalName: b.details?.hospital,
-          existingSchedule: b.schedule,
-        })
-        if (win) {
-          blockedMinutesTotal += Math.max(60, Math.round((win.endMs - win.startMs) / 60_000))
-        }
-      }
     }
-
-    const fleetDenominator = Math.max(1, activeVehicles || totalVehicles || overlay.vehicles.filter(v => v.active).length || 5)
-    const activeServiceDays = Math.max(1, daySet.size)
-    // Configured operating hours (FR-053; default 08:00-16:00 = 8 h) per active vehicle per active service day
-    const availableCapacityMinutes = fleetDenominator * activeServiceDays * (clockMinutes(serviceHours.closesAt) - clockMinutes(serviceHours.opensAt))
-    const utilizationRate = activeBookings.length > 0
-      ? Math.min(100, Math.round((blockedMinutesTotal / availableCapacityMinutes) * 1000) / 10)
-      : 0
 
     const monthlySeries = Array.from(monthlyMap.entries())
       .sort(([a], [b]) => a.localeCompare(b))
@@ -244,7 +206,7 @@ export function ExecutiveAnalyticsDashboard({
 
     const maxMonth = Math.max(1, ...monthlySeries.map(m => m.count))
 
-    const peakHours = Array.from(hourMap.entries()).map(([hour, count]) => ({ hour, count }))
+    const peakHours = hourCounts(appointmentHours, serviceHours.opensAt, serviceHours.closesAt)
     const maxHour = Math.max(1, ...peakHours.map(h => h.count))
     const topPeakHour = [...peakHours].sort((a, b) => b.count - a.count)[0]
 
@@ -273,9 +235,9 @@ export function ExecutiveAnalyticsDashboard({
 
     const totalMob = mobilityCounts.standard + mobilityCounts.wheelchair + mobilityCounts.stretcher
     const mobilityBreakdown = [
-      { code: 'standard', label: 'เดินได้ (ทั่วไป)', count: mobilityCounts.standard, pct: totalMob ? Math.round((mobilityCounts.standard / totalMob) * 1000) / 10 : 0 },
-      { code: 'wheelchair', label: 'รถเข็น (Wheelchair)', count: mobilityCounts.wheelchair, pct: totalMob ? Math.round((mobilityCounts.wheelchair / totalMob) * 1000) / 10 : 0 },
-      { code: 'stretcher', label: 'เปลนอน (Stretcher)', count: mobilityCounts.stretcher, pct: totalMob ? Math.round((mobilityCounts.stretcher / totalMob) * 1000) / 10 : 0 },
+      { code: 'standard', label: 'เดินได้', count: mobilityCounts.standard, pct: totalMob ? Math.round((mobilityCounts.standard / totalMob) * 1000) / 10 : 0 },
+      { code: 'wheelchair', label: 'รถเข็น', count: mobilityCounts.wheelchair, pct: totalMob ? Math.round((mobilityCounts.wheelchair / totalMob) * 1000) / 10 : 0 },
+      { code: 'stretcher', label: 'เปลนอน', count: mobilityCounts.stretcher, pct: totalMob ? Math.round((mobilityCounts.stretcher / totalMob) * 1000) / 10 : 0 },
     ]
 
     const topHospitals = Array.from(hospitalCounts.entries())
@@ -293,7 +255,6 @@ export function ExecutiveAnalyticsDashboard({
       cancelledOrRejected,
       completionRate,
       dropoutRate,
-      utilizationRate,
       activeDays: daySet.size,
       dailyAverage: daySet.size > 0 ? Math.round((activeBookings.length / daySet.size) * 10) / 10 : 0,
       monthlySeries,
@@ -309,15 +270,15 @@ export function ExecutiveAnalyticsDashboard({
       topHospitals,
       maxHospital,
     }
-  }, [activeVehicles, liveAnalytics, overlay, serviceHours, summaryStatuses, totalVehicles])
+  }, [liveAnalytics, overlay, serviceHours, summaryStatuses])
 
   return (
     <section className="admin-panel admin-analytics-panel" aria-labelledby="exec-analytics-title">
       <div className="admin-panel-heading">
         <div>
-          <h2 id="exec-analytics-title">แดชบอร์ดวิเคราะห์เชิงนโยบายสำหรับผู้บริหาร (Executive Analytics)</h2>
+          <h2 id="exec-analytics-title">สถิติภาพรวมสำหรับผู้บริหาร</h2>
           <p className="admin-muted">
-            สถิติภาพรวมแบบไม่ระบุตัวตนผู้ป่วย เพื่อวางแผนกำลังรถ งบประมาณ และการจัดสรรอุปกรณ์ {analytics.villages.length} หมู่บ้าน{areaName}
+            ไม่ระบุตัวตนผู้ป่วย เพื่อวางแผนกำลังรถ งบประมาณ และการจัดสรรอุปกรณ์ {analytics.villages.length} หมู่บ้าน{areaName}
           </p>
         </div>
         {demoAllowed && !hasChartData && (
@@ -354,17 +315,12 @@ export function ExecutiveAnalyticsDashboard({
           <strong>{analytics.dropoutRate}%</strong>
           <small>ยกเลิก ปฏิเสธ และยุติงานรวม {analytics.cancelledOrRejected} รายการ</small>
         </article>
-        <article className="admin-kpi-card info">
-          <span>อัตราการใช้กำลังรถ</span>
-          <strong>{analytics.utilizationRate}%</strong>
-          <small>คำนวณจากช่วงเวลาปิดรถจริงเทียบกับ {activeVehicles || totalVehicles || 5} คัน</small>
-        </article>
       </div>
 
       {hasChartData ? (
         <div className="admin-analytics-grid">
           <section className="admin-chart-card" aria-labelledby="chart-monthly-title">
-            <h3 id="chart-monthly-title">แนวโน้มปริมาณงานรับ–ส่งรายเดือน (12 เดือนล่าสุด)</h3>
+            <h3 id="chart-monthly-title">จำนวนงานรายเดือน (12 เดือนล่าสุด)</h3>
             <ul className="admin-bar-list">
               {analytics.monthlySeries.map(item => (
                 <li key={item.ym} className="admin-bar-row">
@@ -380,7 +336,7 @@ export function ExecutiveAnalyticsDashboard({
 
           <section className="admin-chart-card" aria-labelledby="chart-peak-title">
             <h3 id="chart-peak-title">
-              ช่วงเวลานัดหมายหนาแน่น (Peak Appointment Hours){analytics.topPeakHour?.count ? ` · พีคสุด ${analytics.topPeakHour.hour} น.` : ''}
+              ช่วงเวลานัดหมาย{analytics.topPeakHour?.count ? ` · มากที่สุด ${analytics.topPeakHour.hour} น.` : ''}
             </h3>
             <ul className="admin-bar-list compact" aria-label="สรุปตามช่วงเวลาหลัก">
               {analytics.peakWindows.map(win => (
@@ -411,7 +367,7 @@ export function ExecutiveAnalyticsDashboard({
           </section>
 
           <section className="admin-chart-card" aria-labelledby="chart-village-title">
-            <h3 id="chart-village-title">การกระจายตัวตามเขตพื้นที่ {analytics.villages.length} หมู่บ้าน ({areaName})</h3>
+            <h3 id="chart-village-title">จำนวนงานตามหมู่บ้าน</h3>
             <ul className="admin-bar-list compact">
               {analytics.villages.map(v => (
                 <li key={v.id} className="admin-bar-row">
@@ -426,7 +382,7 @@ export function ExecutiveAnalyticsDashboard({
           </section>
 
           <section className="admin-chart-card" aria-labelledby="chart-equipment-title">
-            <h3 id="chart-equipment-title">สัดส่วนประเภทผู้ป่วย และโรงพยาบาลปลายทางยอดนิยม</h3>
+            <h3 id="chart-equipment-title">ประเภทการเดินทางและโรงพยาบาลปลายทาง</h3>
             <ul className="admin-bar-list">
               {analytics.mobilityBreakdown.map(m => (
                 <li key={m.code} className="admin-bar-row">
@@ -440,8 +396,8 @@ export function ExecutiveAnalyticsDashboard({
             </ul>
             {analytics.topHospitals.length > 0 && (
               <>
-                <h4 className="admin-subchart-heading">โรงพยาบาลปลายทางยอดนิยม</h4>
-                <ul className="admin-bar-list compact">
+                <h4 className="admin-subchart-heading">โรงพยาบาลปลายทาง</h4>
+                <ul className="admin-bar-list compact is-wrapped">
                   {analytics.topHospitals.map(h => (
                     <li key={h.name} className="admin-bar-row">
                       <span className="admin-bar-label" title={h.name}>{h.name}</span>

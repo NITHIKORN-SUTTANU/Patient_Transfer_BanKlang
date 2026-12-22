@@ -1,4 +1,5 @@
 import { vehicleLabel } from './vehicleLabel'
+import { auditAction, auditChanges, auditSubject } from './adminAudit'
 import { useEffect, useState } from 'react'
 import type { AdminAccount, AuditEvent, DemoState } from '../data/seed'
 import { ApiError } from './api'
@@ -94,9 +95,10 @@ export function useAdminData() {
       // Deleted (hidden) vehicles and drivers stay in the catalog for old trips' names; admin screens leave them out.
       const catalog = { ...fullCatalog, vehicles: fullCatalog.vehicles.filter(vehicle => !vehicle.deleted), drivers: fullCatalog.drivers.filter(driver => !driver.deleted) }
       setAuditMore(audit.more)
-      const events: AuditEvent[] = audit.events.map(event => event.entityType === 'booking' ? tripEvent(event) : ({ id: event.id, action: ({ CREATE_STAFF_ACCOUNT: 'เพิ่มบัญชี', UPDATE_STAFF_ACCOUNT: 'แก้ไขบัญชี', CREATE_RESOURCE: 'เพิ่มทรัพยากร', UPDATE_RESOURCE: 'แก้ไขทรัพยากร', CREATE_AVAILABILITY: 'เพิ่มช่วงเวลาปฏิบัติงาน', CREATE_DAILY_AVAILABILITY: 'เพิ่มเวลาทำงานประจำวัน', SET_DAILY_HOURS: 'ตั้งเวลาทำงานประจำวัน', UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน', SET_DAY_OFF: 'เพิ่มวันหยุดคนขับ', REMOVE_DAY_OFF: 'ยกเลิกวันหยุดคนขับ', DELETE_RESOURCE: 'ลบทรัพยากร', DELETE_STAFF_ACCOUNT: 'ลบบัญชี' } as Record<string, string>)[event.action] ?? event.action, at: event.recordedAt, actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ',
+      const names = new Map([...accounts.accounts, ...fullCatalog.drivers].map(row => [row.id, row.name] as const).concat(fullCatalog.vehicles.map(vehicle => [vehicle.id, vehicleLabel(vehicle)] as const)))
+      const events: AuditEvent[] = audit.events.map(event => event.entityType === 'booking' ? tripEvent(event) : ({ id: event.id, action: auditAction(event), at: event.recordedAt, actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ',
         category: event.entityType === 'staff_account' ? 'accounts' : event.entityType === 'vehicles' ? 'vehicles' : event.entityType === 'drivers' ? 'drivers' : 'settings',
-        recordId: event.entityId ?? event.entityType, reason: event.reason,
+        recordId: auditSubject(event, names), reason: event.reason, actorRole: event.actorRole ? actorRoleText[event.actorRole] ?? event.actorRole : undefined, changes: auditChanges(event),
         before: event.before ? JSON.stringify(event.before, null, 2) : event.entityType === 'staff_account' ? undefined : 'รายละเอียดจำกัดตามสิทธิ์',
         after: event.after ? JSON.stringify(event.after, null, 2) : 'รายละเอียดจำกัดตามสิทธิ์' }))
       setUpdatedAt(Date.now())
