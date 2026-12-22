@@ -98,6 +98,7 @@ interface DemoDatabase {
     opensAt: string
     closesAt: string
     contactPhone?: string
+    bookingsPerHour?: number
     revision: number
   }
   hospitals: DemoHospital[]
@@ -706,6 +707,17 @@ function mergeWithOverlayBookings(db: DemoDatabase): CitizenBooking[] {
   return enforceZeroOverlapInvariant([...db.bookings, ...extra], db.vehicles, db.drivers)
 }
 
+// FR-057, mirroring GET /api/booking-slots: hours of one Bangkok date with no place left.
+function demoFullHours(db: DemoDatabase, rows: CitizenBooking[], date: string) {
+  const counts = new Map<number, number>()
+  for (const row of rows) {
+    const local = new Date(Date.parse(row.appointmentAt) + 7 * 3600000).toISOString()
+    if (local.slice(0, 10) !== date || ['CANCELLED', 'REJECTED'].includes(row.status)) continue
+    const hour = Number(local.slice(11, 13))
+    counts.set(hour, (counts.get(hour) ?? 0) + 1)
+  }
+  return [...counts].filter(([, count]) => count >= (db.settings.bookingsPerHour ?? 1)).map(([hour]) => hour).sort((a, b) => a - b)
+}
 function toCapacityInputs(rows: CitizenBooking[]) {
   return rows.map(b => ({
     id: b.id,
@@ -879,6 +891,11 @@ export async function handleDemoApiRequest<T>(
   }
 
   // --- Bookings Collection & Creation ---
+  if (pathname === '/booking-slots' && !isPost) {
+    const date = new URLSearchParams(rawPath.split('?')[1] ?? '').get('date') ?? ''
+    return { date, fullHours: demoFullHours(db, mergeWithOverlayBookings(db), date) } as T
+  }
+
   if (pathname === '/bookings' && !isPost) {
     if (role === 'citizen') {
       // PDPA scope: citizens only see their own account's bookings, never other patients' seeded rows.
@@ -903,6 +920,9 @@ export async function handleDemoApiRequest<T>(
     const hospitalId = String(body?.hospitalId ?? '')
     const hospital = db.hospitals.find(h => h.id === hospitalId) ?? db.hospitals[0]
     const allBookings = mergeWithOverlayBookings(db)
+
+    const local = new Date(Date.parse(appointmentAt) + 7 * 3600000).toISOString()
+    if (demoFullHours(db, allBookings, local.slice(0, 10)).includes(Number(local.slice(11, 13)))) throw new ApiError(422, 'time', 'BOOKING_HOUR_FULL')
 
     const capacity = checkCitizenSlotCapacity({
       appointmentAt,
@@ -1578,6 +1598,17 @@ export async function handleDemoApiRequest<T>(
       closures: db.closures,
       pendingReviewCount: 0,
     } as T
+  }
+
+  if (pathname === '/admin/booking-limit' && isPost) {
+    const bookingsPerHour = Number(body?.bookingsPerHour)
+    if (!Number.isInteger(bookingsPerHour) || bookingsPerHour < 1 || bookingsPerHour > 20) throw new ApiError(400)
+    const before = { bookingsPerHour: db.settings.bookingsPerHour ?? 1 }
+    db.settings.bookingsPerHour = bookingsPerHour
+    db.settings.revision += 1
+    recordAudit(db, { action: 'UPDATE_BOOKING_LIMIT', entityType: 'booking_limit', actor: 'ผู้ดูแลระบบ (สาธิต)', reason: '', before, after: { bookingsPerHour } })
+    saveDb(db)
+    return { bookingsPerHour, affectedCount: 0 } as T
   }
 
   if (pathname === '/admin/contact-phone' && isPost) {

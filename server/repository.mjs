@@ -379,13 +379,17 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   check(typeof body.appointmentAt==='string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(body.appointmentAt)&&Number.isFinite(appointment)&&appointment-Date.parse(now)>=48*3600000,422,'Appointment requires at least 48-hour notice and explicit timezone',{code:'BOOKING_LEAD_TIME'})
   const date=new Date(appointment+7*3600000).toISOString().slice(0,10)
   const clock=new Date(appointment+7*3600000).toISOString().slice(11,23)
-  // One round trip for the configured hours (FR-053) and the closure calendar.
+  // One round trip for the configured hours (FR-053), the closure calendar and the places left in that hour (FR-057).
   const {rows:[day]}=await client.query(`SELECT coalesce((SELECT to_char(opens_at,'HH24:MI') FROM patient_transfer.service_settings),$2) AS "opensAt",
     coalesce((SELECT to_char(closes_at,'HH24:MI') FROM patient_transfer.service_settings),$3) AS "closesAt",
-    EXISTS(SELECT 1 FROM patient_transfer.service_closures WHERE closed_on=$1 AND active) AS closed`,[date,DEFAULT_SERVICE_HOURS.opensAt,DEFAULT_SERVICE_HOURS.closesAt])
+    EXISTS(SELECT 1 FROM patient_transfer.service_closures WHERE closed_on=$1 AND active) AS closed,
+    (SELECT count(*) FROM patient_transfer.bookings WHERE appointment_at>=date_trunc('hour',$4::timestamptz,'Asia/Bangkok') AND appointment_at<date_trunc('hour',$4::timestamptz,'Asia/Bangkok')+interval '1 hour'
+      AND status NOT IN ('CANCELLED','REJECTED'))>=coalesce((SELECT bookings_per_hour FROM patient_transfer.service_settings),1) AS full`,[date,DEFAULT_SERVICE_HOURS.opensAt,DEFAULT_SERVICE_HOURS.closesAt,body.appointmentAt])
   const hours={opensAt:day.opensAt,closesAt:day.closesAt}
   check(isAppointmentClock(clock,hours),422,`Appointment must be between ${hours.opensAt} and ${hours.closesAt} Bangkok time`,{code:'BOOKING_OUTSIDE_HOURS',...hours})
   check(!day.closed,422,'Service closed on appointment date',{code:'BOOKING_DATE_CLOSED'})
+  // FR-057: the operational lock serializes submissions, so two people cannot take the last place.
+  check(!day.full,422,'Appointment hour is fully booked',{code:'BOOKING_HOUR_FULL',field:'time'})
   const id=randomUUID()
   await client.query(`INSERT INTO patient_transfer.bookings(id,reference,requester_id,patient_profile_id,consent_id,patient_name,requester_name,contact_phone,
     pickup_address,pickup_point,landmark,village_id,hospital_id,mobility,submitted_at,appointment_at,booking_for,assistance,intake_request_id,intake_request_hash)

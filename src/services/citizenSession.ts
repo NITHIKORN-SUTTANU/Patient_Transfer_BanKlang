@@ -14,6 +14,7 @@ const bookingValidationMessages: Record<string,string> = {
   PICKUP_VILLAGE_UNAVAILABLE: 'หมู่บ้านที่เลือกไม่เปิดให้บริการ กรุณาตรวจสอบหมู่บ้านของจุดรับ',
   BOOKING_HOSPITAL_UNAVAILABLE: 'โรงพยาบาลที่เลือกไม่เปิดรับคำขอ กรุณาเลือกโรงพยาบาลอีกครั้ง',
   BOOKING_LEAD_TIME: 'กรุณาเลือกวันและเวลานัดล่วงหน้าอย่างน้อย 48 ชั่วโมง',
+  BOOKING_HOUR_FULL: 'ชั่วโมงนี้มีผู้จองเต็มแล้ว กรุณาเลือกเวลาอื่น',
   BOOKING_DATE_CLOSED: 'งดให้บริการในวันที่เลือก กรุณาเลือกวันนัดหมายอื่น',
 }
 const listeners = new Set<() => void>()

@@ -238,7 +238,7 @@ async function addShowcase() {
     if (!hospitals.length || !catalog.villages.length) throw new Error('Hospitals and villages must exist before generating showcase data.')
     // The current admin settings: opening hours, closed days and the villages' reference points.
     const service = await call('/admin/service-data', 'admin')
-    const { opensAt, closesAt } = service.settings
+    const { opensAt, closesAt, bookingsPerHour } = service.settings
     const openClocks = CLOCKS.filter(clock => clock >= opensAt && clock <= closesAt)
     if (!openClocks.length) throw new Error(`No showcase appointment time fits the service hours ${opensAt}-${closesAt}.`)
     const within = clock => clock < opensAt ? openClocks[0] : clock > closesAt ? openClocks.at(-1) : clock
@@ -315,11 +315,22 @@ async function addShowcase() {
       plans.splice(0, plans.length, ...plans.filter(plan => !closed.has(plan.day)))
     }
     const busy = new Map()
+    // FR-057: never plan more bookings in an hour than the admin setting allows.
+    const perHour = new Map()
+    const crowded = []
     for (const plan of plans) {
       let clock = pick(openClocks)
       for (let tries = 0; tries < 6 && (busy.get(`${plan.day}${clock}`) ?? 0) >= 2; tries++) clock = pick(openClocks)
       busy.set(`${plan.day}${clock}`, (busy.get(`${plan.day}${clock}`) ?? 0) + 1)
       plan.appointment = at(plan.day, within(plan.clock ?? (plan.family.regular ? ['07:00', '08:00', '09:30', '10:30', '13:00', '14:00'][Math.floor(plan.family.n / 2) % 6] : clock)))
+      const hourOf = clock => `${plan.day}${clock.slice(0, 2)}`
+      let chosen = iso(plan.appointment + 7 * 3600000).slice(11, 16)
+      if ((perHour.get(hourOf(chosen)) ?? 0) >= bookingsPerHour) {
+        const free = openClocks.filter(value => (perHour.get(hourOf(value)) ?? 0) < bookingsPerHour)
+        if (!free.length) { crowded.push(plan); continue }
+        chosen = pick(free); plan.appointment = at(plan.day, chosen)
+      }
+      perHour.set(hourOf(chosen), (perHour.get(hourOf(chosen)) ?? 0) + 1)
       plan.submit = Math.max(setupAt + 2 * 3600000, plan.appointment - Math.round(between(ONE ? 3.5 : 2.3, ONE ? 4.5 : 9) * DAY))
       if (plan.pending) { plan.submit = realNow - Math.round(between(60, 300)) * MIN; plan.outcome = 'normal'; continue }
       const hour = new Date(plan.submit + 7 * 3600000).getUTCHours()
@@ -329,6 +340,7 @@ async function addShowcase() {
       plan.outcome ??= SMALL || ONE ? 'normal' : roll < 0.04 ? 'cancel' : roll < 0.06 ? 'failed' : roll < 0.09 ? 'reject' : 'normal'
       plan.mapPin = rnd() < 0.85
     }
+    if (crowded.length) { log(`Left out ${crowded.length} booking(s) on fully booked days.`); plans.splice(0, plans.length, ...plans.filter(plan => !crowded.includes(plan))) }
     log(`Planned ${plans.length} bookings for ${families.length} fictional families.`)
 
     // Event queue in simulated time. Same-time events run in priority order.

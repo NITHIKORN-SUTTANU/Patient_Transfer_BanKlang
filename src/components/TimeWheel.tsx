@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react'
 const ROW_HEIGHT = 48
 const pad = (value: number) => String(value).padStart(2, '0')
 
-export function TimeWheel({ label, value, minimum = 0, maximum, onChange }: { label: string; value: number; minimum?: number; maximum: number; onChange: (value: number) => void }) {
+export function TimeWheel({ label, value, minimum = 0, maximum, full = [], onChange }: { label: string; value: number; minimum?: number; maximum: number; /** Values shown as เต็ม. */ full?: number[]; onChange: (value: number) => void }) {
   const id = useId()
   const wheel = useRef<HTMLDivElement>(null)
   const initial = useRef(value)
@@ -74,6 +74,6 @@ export function TimeWheel({ label, value, minimum = 0, maximum, onChange }: { la
     if (nearest !== value) onChange(nearest)
   }}>{Array.from({ length: maximum - minimum }, (_, index) => {
     const option = minimum + index
-    return <div id={`${id}-${option}`} key={option} role="option" aria-selected={option === value} className="booking-time-option" onClick={() => select(option)}><span>{pad(option)}</span></div>
+    return <div id={`${id}-${option}`} key={option} role="option" aria-selected={option === value} className={`booking-time-option${full.includes(option) ? ' is-full' : ''}`} onClick={() => select(option)}><span>{pad(option)}</span>{full.includes(option) && <small>เต็ม</small>}</div>
   })}</div></div></div>
 }

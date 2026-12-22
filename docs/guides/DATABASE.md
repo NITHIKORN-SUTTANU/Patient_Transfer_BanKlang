@@ -8,6 +8,8 @@ Migration `029_hidden_records` adds `deleted_at` to vehicles, drivers and users 
 
 Migration `033_estimated_pickup_travel` adds the optional `service_villages.travel_point` and drops `booking_pickup_required_for_service`, so a typed address can be approved and assigned without coordinates (FR-010/FR-015, 22 December 2026). `bookings.pickup_point` stays NULL for these bookings; the village point is only used for routing. Apply it before deploying the matching code: without it village settings and typed-address scheduling fail.
 
+Migration `034_bookings_per_hour` adds `service_settings.bookings_per_hour` (1–20, default 1) and an index on active bookings by appointment time (FR-057, 23 December 2026). Existing bookings are unchanged. Apply it before starting the new API. The synthetic seed sets 20 so test suites can reuse an hour.
+
 Migration `032_expired_closure` lets a trip event's `command_data` carry `expired` (only `true`, only on `CANCEL`) so a dispatcher can close a booking whose appointment day passed (FR-056, 21 December 2026). Without it the database refuses the closure. Its down migration fails while any expired closure is in history.
 
 Migration `031_assign_during_readiness_hold` removes the readiness-hold refusal from `guard_schedule_commit`: the dispatcher may assign a vehicle and driver whose readiness is still unconfirmed (FR-019, 19 December 2026). Overlap, closures, capability and driver hours are still refused, and the API still stops the driver starting a trip while a hold is open. Apply it (`npm run db:migrate`) before deploying the matching code.

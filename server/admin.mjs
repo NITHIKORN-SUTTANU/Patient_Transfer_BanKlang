@@ -153,7 +153,7 @@ export async function adminSummary(client,user) {
 // Minimized audit (SRS 3.1): administrative changes keep their reason and before/after. Trip activities show
 // what happened, to which booking, who (and their role) and when, the status change and a fixed end category;
 // never the patient's details or the free text typed by dispatchers, drivers or citizens.
-const ADMIN_ENTITIES=['staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone']
+const ADMIN_ENTITIES=['staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone','booking_limit']
 const tripEndReason=row=>row.toStatus==='CANCELLED'?(row.expired?'expired':row.action==='FAILED_PICKUP'?'pickup_failed':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
   :row.toStatus==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
   :row.toStatus==='ABORTED'?'incident':null

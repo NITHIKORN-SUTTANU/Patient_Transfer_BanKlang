@@ -21,7 +21,8 @@ FROM generate_series(1, 12) n ON CONFLICT (id) DO NOTHING;
 INSERT INTO hospitals(id, location_id, name) VALUES
   ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', 'Synthetic hospital')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO service_settings(depot_location_id) VALUES ('20000000-0000-4000-8000-000000000001') ON CONFLICT DO NOTHING;
+-- Synthetic suites book the same hour many times; the FR-057 suite sets its own limit.
+INSERT INTO service_settings(depot_location_id,bookings_per_hour) VALUES ('20000000-0000-4000-8000-000000000001',20) ON CONFLICT DO NOTHING;
 INSERT INTO vehicles(id, plate, name, location_id, available_at, capabilities) VALUES
   ('50000000-0000-4000-8000-000000000001', 'SYNTHETIC-01', 'Synthetic vehicle 1', '20000000-0000-4000-8000-000000000001', '2029-01-01T00:00:00Z', ARRAY['standard', 'wheelchair']::mobility_type[]),
   ('50000000-0000-4000-8000-000000000002', 'SYNTHETIC-02', 'Synthetic vehicle 2', '20000000-0000-4000-8000-000000000001', '2029-01-01T00:00:00Z', ARRAY['standard', 'wheelchair']::mobility_type[])

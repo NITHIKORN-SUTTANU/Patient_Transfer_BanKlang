@@ -13,7 +13,7 @@ const actionText: Record<string, string> = {
   CREATE_AVAILABILITY: 'เพิ่มช่วงเวลาปฏิบัติงาน', CREATE_DAILY_AVAILABILITY: 'เพิ่มเวลาทำงานประจำวัน', SET_DAILY_HOURS: 'ตั้งเวลาทำงานประจำวัน',
   UPDATE_AVAILABILITY: 'ปรับช่วงเวลาปฏิบัติงาน', RETIRE_AVAILABILITY: 'ปิดช่วงเวลาปฏิบัติงาน', SET_DAY_OFF: 'เพิ่มวันหยุดคนขับ', REMOVE_DAY_OFF: 'ลบวันหยุดคนขับ',
   CREATE_HOSPITAL: 'เพิ่มโรงพยาบาล', UPDATE_HOSPITAL: 'แก้ไขโรงพยาบาล', CREATE_VILLAGE: 'เพิ่มหมู่บ้าน', UPDATE_VILLAGE: 'แก้ไขหมู่บ้าน',
-  UPDATE_DEPOT: 'แก้ไขศูนย์รถ', UPDATE_SERVICE_HOURS: 'แก้ไขเวลาให้บริการ', UPDATE_CONTACT_PHONE: 'แก้ไขเบอร์โทรติดต่อเทศบาล', SET_CLOSURE: 'บันทึกวันปิดบริการ',
+  UPDATE_DEPOT: 'แก้ไขศูนย์รถ', UPDATE_SERVICE_HOURS: 'แก้ไขเวลาให้บริการ', UPDATE_CONTACT_PHONE: 'แก้ไขเบอร์โทรติดต่อเทศบาล', UPDATE_BOOKING_LIMIT: 'แก้ไขจำนวนการจองต่อชั่วโมง', SET_CLOSURE: 'บันทึกวันปิดบริการ',
   CONFIRM_RESOURCE_READY: 'ยืนยันความพร้อม', CONFIRM_TERMINAL_READY: 'ยืนยันความพร้อมหลังจบงาน', CHECK_CAPACITY: 'ตรวจสอบกำลังรถ', RECORD_VERIFICATION: 'บันทึกผลการโทรตรวจสอบ',
   EXPORT_DAILY_MANIFEST: 'ส่งออกใบงานประจำวัน', EXPORT_MONTHLY_REPORT: 'ส่งออกรายงานรายเดือน', ACK_DISPATCHER_ALERT: 'รับทราบการแจ้งเตือน',
   CREATE_PROFILE: 'บันทึกข้อมูลผู้ป่วย', UPDATE_PROFILE: 'แก้ไขข้อมูลผู้ป่วยที่บันทึกไว้',
@@ -41,7 +41,7 @@ export function auditSubject(event: AuditSource, names: ReadonlyMap<string, stri
 const fields: [string, string][] = [
   ['name', 'ชื่อ'], ['username', 'ชื่อผู้ใช้งาน'], ['role', 'บทบาท'], ['number', 'หมู่'], ['plate', 'ทะเบียนรถ'], ['vehicleType', 'ประเภทรถ'], ['phone', 'เบอร์ติดต่อ'],
   ['capabilities', 'การรองรับผู้ป่วย'], ['date', 'วันที่'], ['dailyOn', 'วันที่'], ['startsAt', 'เริ่ม'], ['endsAt', 'สิ้นสุด'], ['opensAt', 'เวลาเปิด'], ['closesAt', 'เวลาปิด'],
-  ['contactPhone', 'เบอร์โทรติดต่อเทศบาล'], ['latitude', 'ละติจูด'], ['longitude', 'ลองจิจูด'], ['active', 'สถานะ'], ['passwordReset', 'รหัสผ่าน'],
+  ['bookingsPerHour', 'จำนวนการจองต่อชั่วโมง'], ['contactPhone', 'เบอร์โทรติดต่อเทศบาล'], ['latitude', 'ละติจูด'], ['longitude', 'ลองจิจูด'], ['active', 'สถานะ'], ['passwordReset', 'รหัสผ่าน'],
 ]
 const words: Record<string, string> = { admin: 'ผู้ดูแลระบบ', dispatcher: 'เจ้าหน้าที่จัดรถ', driver: 'พนักงานขับรถ', standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' }
 function shown(key: string, value: unknown): string {

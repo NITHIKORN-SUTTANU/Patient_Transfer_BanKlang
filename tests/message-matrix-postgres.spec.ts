@@ -245,6 +245,9 @@ test('event identities cannot collide with request receipts and dispatcher links
   expect((await f.pool.query('SELECT count(*)::int AS n FROM patient_transfer.dispatcher_alerts WHERE booking_id=$1',[requested.id])).rows[0].n).toBe(2)
   booking=await f.request(`/bookings/${booking.id}/schedule`,'dispatcher',f.selection(booking))
   booking=await f.request(`/bookings/${booking.id}/assignment`,'dispatcher',f.selection(booking))
+  // More than the FR-057 maximum in one hour, only to fill the first list page.
+  await f.pool.query('ALTER TABLE patient_transfer.service_settings DROP CONSTRAINT service_settings_bookings_per_hour')
+  await f.pool.query('UPDATE patient_transfer.service_settings SET bookings_per_hour=200')
   for(let index=0;index<100;index++)await f.requested('08:00')
   expect((await f.request('/bookings')).bookings.some((row:{id:string})=>row.id===booking.id)).toBe(false)
   const focused=page.waitForResponse(response=>new URL(response.url()).pathname===`/api/bookings/${booking.id}`)

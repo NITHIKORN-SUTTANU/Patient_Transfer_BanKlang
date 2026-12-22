@@ -18,7 +18,7 @@ export async function serviceData(client,user,fallbackPhone='') {
   const {rows:villages}=await client.query(`${villageSql} ORDER BY village_number`)
   const {rows:[settings]}=await client.query(`SELECT s.revision,s.depot_name AS name,s.depot_location_id AS "locationId",
     ST_Y(l.point::geometry) AS latitude,ST_X(l.point::geometry) AS longitude,
-    to_char(s.opens_at,'HH24:MI') AS "opensAt",to_char(s.closes_at,'HH24:MI') AS "closesAt",s.contact_phone AS "contactPhone"
+    to_char(s.opens_at,'HH24:MI') AS "opensAt",to_char(s.closes_at,'HH24:MI') AS "closesAt",s.contact_phone AS "contactPhone",s.bookings_per_hour AS "bookingsPerHour"
     FROM patient_transfer.service_settings s JOIN patient_transfer.locations l ON l.id=s.depot_location_id`)
   if(settings) Object.assign(settings,{contactPhoneSource:settings.contactPhone?'settings':fallbackPhone?'deployment':'none',contactPhone:settings.contactPhone??(fallbackPhone||null)})
   const {rows:closures}=await client.query(`SELECT to_char(closed_on,'YYYY-MM-DD') AS date,active,revision,reason FROM patient_transfer.service_closures ORDER BY closed_on DESC`)
@@ -163,6 +163,21 @@ export async function saveContactPhone(client,user,body,now) {
   await client.query('UPDATE patient_transfer.service_settings SET contact_phone=$1',[contactPhone])
   await audit(client,user,'UPDATE_CONTACT_PHONE','contact_phone',null,{contactPhone:row.contactPhone},{contactPhone},reason,now)
   return {contactPhone,affectedCount:0}
+}
+// FR-057: how many bookings citizens may make per clock hour. Existing bookings are
+// kept even when an hour already holds more, so no configuration review is created.
+export async function saveBookingLimit(client,user,body,now) {
+  check(user.role==='admin',403,'Administrator authority required')
+  fields(body,['bookingsPerHour','reason','expectedRevision'],['bookingsPerHour','expectedRevision'])
+  const {bookingsPerHour}=body
+  check(Number.isInteger(bookingsPerHour)&&bookingsPerHour>=1&&bookingsPerHour<=20,400,'Bookings per hour must be a whole number from 1 to 20',{code:'INVALID_BOOKING_LIMIT',field:'bookingsPerHour'})
+  const reason=optionalReason(body)
+  const {rows:[row]}=await client.query('SELECT revision,bookings_per_hour AS "bookingsPerHour" FROM patient_transfer.service_settings FOR UPDATE')
+  check(row,503,'Service settings missing; set the depot first');revision(body,row)
+  if(row.bookingsPerHour===bookingsPerHour) return {bookingsPerHour,affectedCount:0}
+  await client.query('UPDATE patient_transfer.service_settings SET bookings_per_hour=$1',[bookingsPerHour])
+  await audit(client,user,'UPDATE_BOOKING_LIMIT','booking_limit',null,{bookingsPerHour:row.bookingsPerHour},{bookingsPerHour},reason,now)
+  return {bookingsPerHour,affectedCount:0}
 }
 export async function saveClosure(client,user,body,now) {
   check(user.role==='admin',403,'Administrator authority required')

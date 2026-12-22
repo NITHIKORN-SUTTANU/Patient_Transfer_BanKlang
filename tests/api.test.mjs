@@ -709,6 +709,39 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       } finally {await pool.query('UPDATE patient_transfer.service_settings SET contact_phone=NULL')}
       assert.equal(await config(),'0800000001')
     })
+    await t.test('FR-057 citizens may make only the set number of bookings per hour, even at the same moment',async()=>{
+      const limit=async(bookingsPerHour,status)=>request('/admin/booking-limit','admin',{bookingsPerHour,expectedRevision:(await request('/admin/service-data','admin')).settings.revision},status)
+      const revision=(await request('/admin/service-data','admin')).settings.revision
+      await request('/admin/booking-limit','officer',{bookingsPerHour:2,expectedRevision:revision},403)
+      for(const value of [0,21,1.5,'2',null]) await limit(value,400)
+      await request('/admin/booking-limit','admin',{bookingsPerHour:2,expectedRevision:revision-1},409)
+      const slots=async(status)=>request('/booking-slots?date=2030-03-12','citizen',undefined,status)
+      try {
+        await limit(1)
+        assert.deepEqual(await slots(),{date:'2030-03-12',fullHours:[]})
+        const day=clock=>({appointmentAt:`2030-03-12T${clock}:00+07:00`})
+        // Two people submit for the same hour at the same moment: exactly one is accepted.
+        const raced=await Promise.allSettled([intake('12',day('09:00')),intake('12',day('09:59'))])
+        assert.deepEqual(raced.map(result=>result.status).sort(),['fulfilled','rejected'])
+        const refused=await intake('12',day('09:30'),422)
+        assert.deepEqual([refused.details.code,refused.details.field],['BOOKING_HOUR_FULL','time'])
+        // The next hour is free, and exactly 16:00 is a place of its own.
+        await intake('12',day('10:00'));await intake('12',day('15:59'));await intake('12',day('16:00'))
+        assert.deepEqual((await slots()).fullHours,[9,10,15,16])
+        // Rejection gives the place back.
+        await command(raced.find(result=>result.status==='fulfilled').value,'REJECT',{reason:'Synthetic',rejectionKind:'other'})
+        assert.deepEqual((await slots()).fullHours,[10,15,16])
+        await intake('12',day('09:30'))
+        // A higher limit opens the hour again; lowering it keeps the bookings already made.
+        await limit(2);assert.deepEqual((await slots()).fullHours,[])
+        await intake('12',day('09:45'));await limit(1)
+        assert.deepEqual((await slots()).fullHours,[9,10,15,16])
+        const audit=(await auditEvents()).find(event=>event.action==='UPDATE_BOOKING_LIMIT'&&event.before?.bookingsPerHour===2&&event.after.bookingsPerHour===1)
+        assert.ok(audit)
+        await request('/booking-slots?date=2030-02-30','citizen',undefined,400)
+        await request('/booking-slots?date=2030-03-12','officer',undefined,403)
+      } finally {await limit(20)}
+    })
     await t.test('master edits preserve snapshots and require explicit verified configuration acceptance',async()=>{
       await request('/admin/service-data','citizen',undefined,403)
       await request('/admin/service-data','officer',undefined,403)

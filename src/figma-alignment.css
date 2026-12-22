@@ -108,6 +108,12 @@ button, a { touch-action:manipulation; }
 .booking-time-option { display:grid; place-items:center; height:var(--time-row-height); min-height:48px; scroll-snap-align:center; color:var(--color-muted); font-size:20px; cursor:pointer; user-select:none; }
 .booking-time-option[aria-selected=true] { color:var(--color-primary); font-size:28px; font-weight:600; }
 .booking-time-fields > span { margin-top:24px; padding-top:0; }
+.booking-time-option.is-full { grid-auto-flow:column; justify-content:center; gap:8px; color:#6b7280; }
+.booking-time-option.is-full > span { text-decoration:line-through; }
+.booking-time-option.is-full small { font-size:14px; font-weight:600; color:#a82a37; }
+.booking-hour-full { margin-top:14px; }
+.booking-hour-full p { margin:0 0 10px; }
+.booking-hour-full p:last-child { margin-bottom:0; }
 .booking-tabs button, .booking-field input, .booking-field select, .booking-input-trigger { border-color:#788e88; }
 .booking-assistance button { border-color:#788e88; }
 .booking-assistance button[aria-pressed=true] { border-color:var(--color-primary); }

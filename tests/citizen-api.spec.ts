@@ -9,7 +9,7 @@ async function setup(page: Page, enabled = true) {
   const decisions: boolean[] = []
   const writes: Record<string, unknown>[] = []
   const profileWrites: Record<string, unknown>[] = []
-  const controls = { failSubmit: false, fieldError: '', revoked: false, forbidden: false, rejectCancel: false, failConsent: false, failRead: false }
+  const controls = { failSubmit: false, fieldError: '', revoked: false, forbidden: false, rejectCancel: false, failConsent: false, failRead: false, fullHours: [] as number[], hourTaken: false }
   await page.clock.install({ time: new Date('2030-01-12T00:00:00Z') })
   // Replace only the external SDK adapter in the test browser. No runtime login bypass exists.
   await page.route('**/src/services/lineClient.ts', route => route.fulfill({ contentType: 'application/javascript', body: 'export async function lineIdToken() { return "synthetic-original-id-token" }' }))
@@ -27,6 +27,7 @@ async function setup(page: Page, enabled = true) {
     if (controls.revoked) return route.fulfill({ status: 401, json: { error: 'Revoked' } })
     if (path === '/auth/me') return route.fulfill({ json: { id: 'owner', role: 'citizen', name: 'ผู้จองทดสอบ' } })
     if (path === '/catalog') return route.fulfill({ json: { hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], villages: [{ id: 'village', number: 1, name: 'หมู่บ้านทดสอบ' }] } })
+    if (path === '/booking-slots') return route.fulfill({ json: { date: new URL(route.request().url()).searchParams.get('date'), fullHours: controls.fullHours } })
     if (path === '/profiles') return route.fulfill({ json: post ? { ...body, id: 'new-profile' } : { profiles } })
     if (path === '/profiles/profile' && post) {
       profileWrites.push(body)
@@ -42,6 +43,7 @@ async function setup(page: Page, enabled = true) {
     if (path === '/bookings' && post) {
       writes.push(body)
       if (controls.fieldError) return route.fulfill({ status: 422, json: { error: 'Invalid field', details: { field: controls.fieldError } } })
+      if (controls.hourTaken) return route.fulfill({ status: 422, json: { error: 'Full', details: { code: 'BOOKING_HOUR_FULL', field: 'time' } } })
       if (controls.failSubmit) return route.fulfill({ status: 503, json: { error: 'Unavailable' } })
       const row = { ...body, id: 'booking', reference: 'BK-authoritative-reference', status: 'REQUESTED', revision: 1, executionVersion: 0, startedAt: null, cancellationLocked: false, schedule: null, submittedAt: '2030-01-12T00:00:00Z' }
       rows.push(row)
@@ -115,6 +117,47 @@ test('FR-053 appointment picker follows administrator-set service hours', async 
   const minutes = dialog.getByRole('listbox', { name: 'นาที' }).getByRole('option')
   await expect(minutes).toHaveCount(16)
   await expect(minutes.last()).toHaveText('15')
+})
+
+test('FR-057 full hours are marked, cannot be confirmed and offer the nearest free hours', async ({ page }) => {
+  const fixture = await setup(page)
+  fixture.controls.fullHours = [9, 10]
+  await page.setViewportSize({ width: 320, height: 800 })
+  await consent(page)
+  await page.locator('.booking-input-trigger').nth(0).click()
+  await page.getByRole('button', { name: /15 มกราคม/ }).click()
+  await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
+  await page.locator('.booking-input-trigger').nth(1).click()
+  const dialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
+  const hours = dialog.getByRole('listbox', { name: 'ชั่วโมง' })
+  // 10:30 is the usual start; its hour is full, so the wheel starts on the nearest free one.
+  await expect(hours.getByRole('option', { selected: true })).toHaveText('11')
+  await expect(hours.getByRole('option').filter({ hasText: 'เต็ม' })).toHaveText(['09เต็ม', '10เต็ม'])
+  await hours.getByRole('option', { name: '09 เต็ม' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('ช่วง 09:00 น. มีผู้จองเต็มแล้ว')
+  await expect(dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true })).toBeDisabled()
+  expect((await new AxeBuilder({ page }).include('dialog[open]').analyze()).violations).toEqual([])
+  await dialog.getByRole('button', { name: '08:00 น.', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  await expect(page.locator('.booking-input-trigger').nth(1)).toContainText('08:00')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('FR-057 an hour taken before submission returns the citizen to the time field with the form kept', async ({ page }) => {
+  const fixture = await setup(page)
+  await consent(page)
+  await patient(page)
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  fixture.controls.hourTaken = true
+  fixture.controls.fullHours = [10]
+  await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ', exact: true }).click()
+  await expect(page.getByText('ชั่วโมงนี้มีผู้จองเต็มแล้ว กรุณาเลือกเวลาอื่น').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ข้อมูลผู้ป่วย', exact: true, level: 1 })).toBeVisible()
+  await expect(page.getByLabel('ชื่อผู้ป่วย *', { exact: true })).toHaveValue('ผู้ป่วยที่บันทึกไว้')
+  // Still full: the form does not go forward until another hour is chosen.
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(page.locator('#time-error')).toHaveText('ชั่วโมงนี้มีผู้จองเต็มแล้ว กรุณาเลือกเวลาอื่น')
 })
 
 test('citizen selects a Thai patient title and saves it with the booking and profile', async ({ page }) => {

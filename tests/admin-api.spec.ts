@@ -378,6 +378,24 @@ test('FR-053 administrator sets service hours with a reason and the current revi
   expect(fixture.writes[0]).toEqual({ opensAt: '07:00', closesAt: '18:00', reason: 'มติเทศบาล', expectedRevision: 3 })
 })
 
+test('FR-057 administrator sets how many bookings an hour takes, without a reason', async ({ page }) => {
+  const fixture = await setup(page)
+  await enterAdmin(page, '/admin/settings')
+  await expect(page.getByRole('row', { name: /จำนวนการจองต่อชั่วโมง/ })).toContainText('1 การจอง')
+  await page.getByRole('button', { name: 'แก้ไขจำนวนการจอง', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'แก้ไขจำนวนการจองต่อชั่วโมง' })
+  await expect(dialog.getByText(/เหตุผล/)).toHaveCount(0)
+  const field = dialog.getByLabel('จำนวนการจองต่อชั่วโมง (1–20)', { exact: true })
+  await field.fill('0')
+  await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  expect(fixture.writes).toHaveLength(0)
+  await field.fill('2')
+  await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(fixture.calls.some(url => url.endsWith('/api/admin/booking-limit'))).toBe(true)
+  expect(fixture.writes[0]).toEqual({ bookingsPerHour: 2, expectedRevision: 3 })
+})
+
 test('FR-054 administrator sets the municipal contact phone with the current revision and no reason', async ({ page }) => {
   const fixture = await setup(page)
   await enterAdmin(page, '/admin/settings')

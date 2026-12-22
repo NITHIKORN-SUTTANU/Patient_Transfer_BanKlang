@@ -62,6 +62,10 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   const [draft, setDraft] = useState<BookingDetails>(initialBookingForm)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [picker, setPicker] = useState<'date' | 'time' | null>(null)
+  // FR-057: which hours of the chosen day are fully booked. The server checks again at submission.
+  const [slots, setSlots] = useState<{ date: string; fullHours: number[] }>({ date: '', fullHours: [] })
+  const fullHours = slots.date === draft.date ? slots.fullHours : []
+  const chosenHourFull = !!draft.time && fullHours.includes(Number(draft.time.slice(0, 2)))
   const [cancelError, setCancelError] = useState('')
   const [cancelConfirmId, setCancelConfirmId] = useState<string | null>(null)
   const [privacyOpen, setPrivacyOpen] = useState(false)
@@ -109,6 +113,14 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     return () => { active = false }
   // Revalidate each detail/status/cancellation entry, without reloading on draft edits.
   }, [session.user, detailId, requestKey, pages])
+  useEffect(() => {
+    if (!session.user || screen !== 'patient' || !draft.date) return
+    let active = true
+    citizenRequest<{ date: string; fullHours: number[] }>(`/booking-slots?date=${draft.date}`)
+      .then(result => { if (active && Array.isArray(result.fullHours)) setSlots(result) }).catch(() => undefined)
+    return () => { active = false }
+  // Refresh when the picker opens, so an hour taken meanwhile shows as full.
+  }, [session.user, screen, draft.date, picker])
   const go = (next = '', scrollTop?: number) => {
     const destination = `/booking${next ? `/${next}` : ''}`
     scrollRestore.current = scrollTop === undefined ? null : { pathname: destination, top: scrollTop }
@@ -178,12 +190,13 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   function showFieldError(error: unknown) {
     if (error instanceof ApiError && error.field) {
       const field = ({ contactPhone: 'phone', requesterName: 'contactName', latitude: 'pickup', longitude: 'pickup', hospitalId: 'hospital', mobility: 'assistance', assistance: 'extras' } as Record<string, string>)[error.field] ?? error.field
-      go(['patientName', 'contactName', 'phone', 'hospital'].includes(field) ? 'patient' : 'assistance')
-      showErrors({ [field]: error.code === 'PICKUP_VILLAGE_UNAVAILABLE' ? citizenError(error) : 'กรุณาตรวจสอบข้อมูลในช่องนี้อีกครั้ง' })
+      go(['patientName', 'contactName', 'phone', 'hospital', 'time'].includes(field) ? 'patient' : 'assistance')
+      showErrors({ [field]: ['PICKUP_VILLAGE_UNAVAILABLE', 'BOOKING_HOUR_FULL'].includes(error.code ?? '') ? citizenError(error) : 'กรุณาตรวจสอบข้อมูลในช่องนี้อีกครั้ง' })
     }
   }
   function patientNext() {
     const next = validatePatient(draft)
+    if (!next.time && chosenHourFull) next.time = 'ชั่วโมงนี้มีผู้จองเต็มแล้ว กรุณาเลือกเวลาอื่น'
     if (Object.keys(next).length) showErrors(next)
     else go('assistance')
   }
@@ -363,7 +376,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       {field('phone', draft.bookingFor === 'self' ? 'เบอร์โทรศัพท์ของคุณ' : 'เบอร์โทรศัพท์ผู้ติดต่อ', '08X-XXX-XXXX')}
       {draft.bookingFor === 'other' && selection('relationship', 'ความสัมพันธ์กับผู้ป่วย', 'เลือกความสัมพันธ์ เช่น บุตร / ญาติ / ผู้ดูแล', ['บุตร', 'ญาติ', 'ผู้ดูแล'])}
       <div className="booking-field"><label htmlFor="hospital">โรงพยาบาล *</label><select id="hospital" value={draft.hospital} required aria-invalid={!!errors.hospital} onChange={event => update('hospital', event.target.value)}><option value="">เลือกโรงพยาบาล</option>{catalog.hospitals.map(hospital => <option key={hospital.id} value={hospital.id}>{hospital.name}</option>)}</select>{error('hospital')}</div>
-      {(['date', 'time'] as const).map(kind => <div className="booking-field" key={kind}><label id={`${kind}-label`}>{kind === 'date' ? 'วันนัดหมาย' : 'เวลานัดหมาย'} *</label><button type="button" className="booking-input-trigger" aria-labelledby={`${kind}-label ${kind}-value`} aria-haspopup="dialog" aria-invalid={!!errors[kind]} aria-describedby={errors[kind] ? `${kind}-error` : undefined} onClick={() => setPicker(kind)}><ServiceSymbol kind={kind === 'date' ? 'calendar' : 'clock'} /><span id={`${kind}-value`}>{kind === 'date' ? draft.date ? thaiDate(draft.date, true) : 'เลือกวันนัดหมาย' : draft.time ? `${draft.time} น.` : 'เลือกชั่วโมงและนาที'}</span><span aria-hidden="true">›</span></button>{error(kind)}</div>)}
+      {(['date', 'time'] as const).map(kind => <div className="booking-field" key={kind}><label id={`${kind}-label`}>{kind === 'date' ? 'วันนัดหมาย' : 'เวลานัดหมาย'} *</label><button type="button" className="booking-input-trigger" aria-labelledby={`${kind}-label ${kind}-value`} aria-haspopup="dialog" aria-invalid={!!errors[kind]} aria-describedby={errors[kind] ? `${kind}-error` : undefined} onClick={() => setPicker(kind)}><ServiceSymbol kind={kind === 'date' ? 'calendar' : 'clock'} /><span id={`${kind}-value`}>{kind === 'date' ? draft.date ? thaiDate(draft.date, true) : 'เลือกวันนัดหมาย' : draft.time ? `${draft.time} น.` : 'เลือกชั่วโมงและนาที'}</span><span aria-hidden="true">›</span></button>{error(kind)}{kind === 'time' && !errors.time && chosenHourFull && <span className="booking-error" role="alert">ชั่วโมงนี้มีผู้จองเต็มแล้ว กรุณาเลือกเวลาอื่น</span>}</div>)}
       <p className="booking-notice">จองล่วงหน้า 2 วัน (48 ชั่วโมง)</p><BookingButton type="submit">ถัดไป →</BookingButton>
     </form><BookingButton secondary onClick={() => go('privacy')}>ย้อนกลับ</BookingButton>
   </>
@@ -473,7 +486,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       <BookingButton secondary data-initial-focus disabled={cancelling} onClick={() => setCancelConfirmId(null)}>กลับ</BookingButton>
       <BookingButton danger disabled={loading || cancelling || !citizenCanCancel()} onClick={() => void cancelOwn()}>{cancelling ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิกการจอง'}</BookingButton>
     </BookingModal>}
-    {picker && <AppointmentPicker kind={picker} date={draft.date} time={draft.time} onClose={() => setPicker(null)} onConfirm={value => { update(picker, value); setPicker(null) }} />}
+    {picker && <AppointmentPicker kind={picker} date={draft.date} time={draft.time} fullHours={fullHours} onClose={() => setPicker(null)} onConfirm={value => { update(picker, value); setPicker(null) }} />}
     {consentDeclined && <BookingModal title="ติดต่อเทศบาลเพื่อจองทางโทรศัพท์" onClose={() => setConsentDeclined(false)} footer={<>
       {session.config?.contactPhone ? <a className="booking-button booking-link-button" href={`tel:${session.config.contactPhone}`}>โทรติดต่อเทศบาล {formatMunicipalPhone(session.config.contactPhone)}</a> : <p>ยังไม่ได้ตั้งค่าหมายเลขเทศบาล กรุณาติดต่อผ่าน LINE OA</p>}
       <Link className="booking-button booking-secondary booking-link-button" to="/booking" onClick={() => { setConsentDeclined(false); setErrors({}) }}>← กลับหน้าหลัก</Link>

@@ -1,3 +1,4 @@
+import { bookingSlots } from './booking-slots.mjs'
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { newToken, tokenHash, verifyPassword } from './auth.mjs'
@@ -12,7 +13,7 @@ import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminAudit, adminSummary, adminTrips, deleteAccount, saveAccount } from './admin.mjs'
 import { deleteResource, listWindows, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
-import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveContactPhone } from './service-admin.mjs'
+import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveBookingLimit, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
 import { notificationFailures,reviewNotification } from './notification-review.mjs'
 import {dispatcherAlerts,acknowledgeAlert} from './dispatcher-alerts.mjs'
@@ -206,6 +207,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           if(path==='/api/admin/closures') return saveClosure(client,user,body,now)
           if(path==='/api/admin/depot') return saveDepot(client,user,body,now)
           if(path==='/api/admin/service-hours') return saveServiceHours(client,user,body,now)
+          if(path==='/api/admin/booking-limit') return saveBookingLimit(client,user,body,now)
           if(path==='/api/admin/contact-phone') return saveContactPhone(client,user,body,now)
           const hospitalMatch=path.match(/^\/api\/admin\/hospitals(?:\/([^/]+))?$/)
           if(hospitalMatch) return saveHospital(client,user,body,now,hospitalMatch[1])
@@ -264,6 +266,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/admin/analytics') {send(200,await adminAnalytics(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/availability') {send(200,await listWindows(client,user,now));return}
         if(request.method==='GET'&&path==='/api/admin/service-data') {send(200,await serviceData(client,user,contactPhone));return}
+        if(request.method==='GET'&&path==='/api/booking-slots') {send(200,await bookingSlots(client,user,new URL(request.url,'http://localhost').searchParams.get('date')));return}
         if(request.method==='GET'&&path==='/api/profiles') {send(200,await listProfiles(client,user));return}
         if(request.method==='GET'&&path==='/api/driver/missed') {send(200,await driverMissed(client,user));return}
         if(request.method==='GET'&&(path==='/api/driver/history'||path==='/api/driver/future')) {
