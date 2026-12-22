@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calculateSchedule, confirmReservation, proposeReservation, validateReservations, reviewCalendarChange, routeMilliseconds } from '../src/domain/scheduling.ts'
+import { calculateSchedule, confirmReservation, freeResources, overlappingTrips, proposeReservation, validateReservations, reviewCalendarChange, routeMilliseconds } from '../src/domain/scheduling.ts'
 import { isAppointmentClock } from '../src/domain/appointmentHours.ts'
 import { checkCitizenSlotCapacity, computeBackwardBlockedWindow } from '../src/domain/capacity.ts'
 import { assignProductionTrip } from '../src/domain/assignment.ts'
@@ -38,7 +38,8 @@ test('continuation retains the original schedule and checks the revised arrival 
   assert.deepEqual(validateReservations(ctx),[])
   assert.deepEqual(ctx.reservations[0].schedule,planned)
   const later=confirmReservation(ctx,input('second','11:00'),now)
-  assert.equal(later.ok,false);assert.ok(codes(later).includes('CONFLICT'))
+  assert.equal(later.ok,true)
+  assert.deepEqual(overlappingTrips(later.context,later.reservation),[{tripId:'first',sharesVehicle:true,sharesDriver:true}])
   ctx.reservations[0].continuation.readyAt=stamp('16:59')
   assert.ok(validateReservations(ctx).some(issue=>issue.code==='INVALID'))
 })
@@ -58,12 +59,12 @@ test('fractional OSRM durations read back from stored seconds are not stale', ()
   for (let ms = 0; ms < 3_600_000; ms += 7) assert.equal(routeMilliseconds((routeMilliseconds(ms / 60000) / 1000) / 60), routeMilliseconds(ms / 60000))
 })
 
-test('reverse scheduling adds 30 minutes after the buffered hospital arrival', () => {
+test('reverse scheduling ends at the buffered hospital arrival, with no preparation time added', () => {
   const schedule = calculateSchedule(input(), calendar)
   assert.equal(schedule.departureAt, new Date(stamp('07:50')).toISOString())
   assert.equal(schedule.pickupAt, new Date(stamp('08:05')).toISOString())
   assert.equal(schedule.arrivalAt, new Date(stamp('08:40')).toISOString())
-  assert.equal(schedule.readyAt, new Date(stamp('09:10')).toISOString())
+  assert.equal(schedule.readyAt, new Date(stamp('08:40')).toISOString())
 })
 
 test('48-hour boundary is inclusive and no maximum advance booking applies', () => {
@@ -85,10 +86,8 @@ test('service hours bound the appointment; the trip may depart before opening an
   // An 08:00 appointment departs before 08:00 and can still be scheduled.
   const early = calculateSchedule(input('early', '08:00'), calendar)
   assert.ok(Date.parse(early.departureAt) < Date.parse(stamp('08:00')))
-  // A 16:00 appointment is ready after 16:00 and can still be scheduled.
-  assert.ok(Date.parse(calculateSchedule(input('late', '16:00'), calendar).readyAt) > Date.parse(stamp('16:00')))
+  assert.equal(calculateSchedule(input('late', '16:00'), calendar).readyAt, new Date(stamp('15:40')).toISOString())
   assert.throws(() => calculateSchedule(input('after', '16:01'), calendar), { code: 'HOURS' })
-  assert.equal(calculateSchedule(input('last', '15:50'), calendar).readyAt, new Date(stamp('16:00')).toISOString())
   const utc = input(); utc.request.appointmentAt = '2026-11-12T02:00:00Z'
   assert.deepEqual(calculateSchedule(utc, calendar), calculateSchedule(input(), calendar))
 })
@@ -118,7 +117,7 @@ test('proposals do not reserve resources; later confirmations see latest conflic
   assert.equal(committed.reservations.length, 1)
 })
 
-test('each driver and vehicle independently prevents overlap', () => {
+test('each driver and vehicle independently prevents appointments in the same hour', () => {
   const ctx = reserve(context(), input())
   ctx.vehicles.push(resource('other-vehicle')); ctx.drivers.push(resource('other-driver'))
   const vehicleConflict = confirmReservation(ctx, input('vehicle-only', '09:00', { driverId: 'other-driver' }), now)
@@ -127,15 +126,67 @@ test('each driver and vehicle independently prevents overlap', () => {
   assert.ok(driverConflict.issues.some(issue => issue.code === 'CONFLICT' && issue.resourceId === 'driver'))
 })
 
-test('hospital departure can equal planned readiness; an earlier or depot departure fails', () => {
+test('overlapping estimates warn but do not block; appointments under one hour apart do', () => {
+  // The owner's example, one hour later: 08:00 and 09:00, one ambulance and one driver, and the second patient lives far away.
+  const ctx = context()
+  const first = reserve(ctx, input('first', '08:00'))
+  const far = input('second', '09:00', { originToPickup: { fromId: 'depot', toId: 'pickup', minutes: 45 } })
+  const both = confirmReservation(first, far, now)
+  assert.equal(both.ok, true, JSON.stringify(both.issues))
+  assert.deepEqual(overlappingTrips(both.context, both.reservation), [{ tripId: 'first', sharesVehicle: true, sharesDriver: true }])
+  assert.deepEqual(freeResources(both.context, 'vehicles', both.reservation), [])
+  // Exactly one hour is the limit.
+  const near = input('second', '09:00'); near.request.appointmentAt = '2026-11-12T08:59:59+07:00'
+  assert.ok(codes(confirmReservation(first, near, now)).includes('CONFLICT'))
+  // A finished trip neither warns nor blocks.
+  const done = structuredClone(first); done.reservations[0].completed = true
+  const after = confirmReservation(done, near, now)
+  assert.equal(after.ok, true, JSON.stringify(after.issues))
+  assert.deepEqual(overlappingTrips(after.context, after.reservation), [])
+})
+
+test('an ordinary vehicle is suggested before an ambulance, and only suitable free resources', () => {
+  const ctx = context()
+  ctx.vehicles = [{ ...resource('vehicle'), capabilities: ['standard', 'wheelchair', 'stretcher'] }, { ...resource('ambulance-2'), capabilities: ['standard', 'wheelchair', 'stretcher'] },
+    { ...resource('van'), capabilities: ['standard'] }, { ...resource('closed'), active: false }]
+  ctx.drivers.push(resource('driver-2'), { ...resource('day-off'), windows: [] })
+  const first = reserve(ctx, input('first', '08:00'))
+  const second = overrides => confirmReservation(first, input('second', '09:00', { originToPickup: { fromId: 'depot', toId: 'pickup', minutes: 45 }, ...overrides }), now)
+  const sitting = second({})
+  assert.deepEqual(freeResources(sitting.context, 'vehicles', sitting.reservation), ['van', 'ambulance-2'])
+  assert.deepEqual(freeResources(sitting.context, 'drivers', sitting.reservation), ['driver-2'])
+  const lying = second({ request: { ...input('second', '09:00').request, mobility: 'stretcher' } })
+  assert.deepEqual(freeResources(lying.context, 'vehicles', lying.reservation), ['ambulance-2'])
+  // Another crew at the same hour is not free either.
+  const busy = reserve(first, input('third', '09:00', { vehicleId: 'van', driverId: 'driver-2' }))
+  const again = confirmReservation(busy, input('second', '09:00', { vehicleId: 'vehicle' }), now)
+  assert.deepEqual(freeResources(again.context, 'vehicles', again.reservation), ['ambulance-2'])
+  assert.deepEqual(freeResources(again.context, 'drivers', again.reservation), [])
+})
+
+test('a schedule stored with the former 30-minute preparation stays valid and is not counted as busy time', () => {
   const ctx = reserve(context(), input())
-  const next = confirmReservation(ctx, chained('10:25'), now)
+  ctx.reservations[0].input.storedTurnaroundMinutes = 30
+  ctx.reservations[0].schedule.readyAt = new Date(stamp('09:10')).toISOString()
+  assert.deepEqual(validateReservations(ctx), [])
+  const next = confirmReservation(ctx, chained('09:55'), now)
+  assert.ok(codes(next).includes('CONFLICT'))
+  const later = confirmReservation(ctx, chained('10:00'), now)
+  assert.equal(later.ok, true, JSON.stringify(later.issues))
+  assert.deepEqual(overlappingTrips(later.context, later.reservation), [])
+  assert.throws(() => calculateSchedule({ ...input('late', '17:00'), storedTurnaroundMinutes: 30 }, calendar), { code: 'HOURS' })
+})
+
+test('hospital departure can equal the previous arrival; an earlier one is an overlap to accept', () => {
+  const ctx = reserve(context(), input())
+  const travel = minutes => ({ ...chained('10:00'), pickupToHospital: { fromId: 'pickup', toId: 'hospital', minutes } })
+  const next = confirmReservation(ctx, travel(40), now)
   assert.equal(next.ok, true, JSON.stringify(next.issues))
   assert.equal(next.reservation.schedule.departureAt, ctx.reservations[0].schedule.readyAt)
-  assert.ok(codes(confirmReservation(ctx, input('second', '10:20'), now)).includes('LOCATION'))
-  const early = confirmReservation(ctx, chained('10:24'), now)
-  assert.equal(early.ok, false)
-  assert.ok(codes(early).includes('CONFLICT'))
+  assert.deepEqual(overlappingTrips(next.context, next.reservation), [])
+  const early = confirmReservation(ctx, travel(41), now)
+  assert.equal(early.ok, true, JSON.stringify(early.issues))
+  assert.equal(overlappingTrips(early.context, early.reservation).length, 1)
 })
 
 test('resources are assumed back at their home depot overnight unless a confirmation says otherwise', () => {
@@ -145,8 +196,8 @@ test('resources are assumed back at their home depot overnight unless a confirma
   const nextDay = input('next-day', '09:00'); nextDay.request.appointmentAt = '2026-11-13T09:00:00+07:00'
   const planned = confirmReservation(first, nextDay, now)
   assert.equal(planned.ok, true, JSON.stringify(planned.issues))
-  // A same-day depot departure after a hospital trip still needs a confirmed return.
-  assert.ok(codes(confirmReservation(first, input('same-day', '13:00'), now)).includes('LOCATION'))
+  // FR-020: a same-day depot departure after a hospital trip needs no confirmed return.
+  assert.equal(confirmReservation(first, input('same-day', '13:00'), now).ok, true)
   // An overnight confirmation elsewhere overrides the assumption.
   const elsewhere = structuredClone(first)
   for (const resource of [...elsewhere.vehicles, ...elsewhere.drivers]) resource.positionUpdates = [{ at: '2026-11-12T17:00:00+07:00', locationId: 'hospital' }]
@@ -189,7 +240,7 @@ test('schedule changes revalidate downstream and preserve existing schedules on 
   let ctx = reserve(context(), input())
   ctx = reserve(ctx, chained('10:25'))
   const before = globalThis.structuredClone(ctx)
-  const failed = confirmReservation(ctx, input('first', '09:15'), now, true)
+  const failed = confirmReservation(ctx, input('first', '09:30'), now, true)
   assert.equal(failed.ok, false)
   assert.ok(failed.issues.some(issue => issue.tripId === 'second' && issue.code === 'CONFLICT'))
   assert.equal(failed.context, ctx)
@@ -217,7 +268,7 @@ test('malformed stored schedules and past departures cannot be confirmed', () =>
   assert.equal(confirmReservation(context(), input(), stamp('08:00')).ok, false)
 })
 
-test('deterministic collision simulation accepts zero overlapping assignments', () => {
+test('deterministic collision simulation accepts one assignment in the same hour', () => {
   let ctx = context()
   let accepted = 0
   // Many independent recommendations contend for the same resources and interval.
@@ -255,10 +306,10 @@ test('citizen backward-scheduled capacity engine blocks overlapping slots and in
   const appt = '2026-11-15T13:30:00+07:00'
   const win = computeBackwardBlockedWindow(appt, { hospitalName: 'โรงพยาบาลลำพูน' })
   assert.ok(win)
-  // Appointment 13:30 gives arrival 13:10, pickup 12:45, departure 12:15 and readiness 13:40.
+  // Appointment 13:30 gives arrival 13:10, pickup 12:45, and departure 12:15.
   assert.equal(win.pickupClock, '12:45')
   assert.equal(win.departureClock, '12:15')
-  assert.equal(win.freeClock, '13:40')
+  assert.equal(win.freeClock, '13:10')
 
   const twoVehicles = [
     { id: 'v1', active: true, capabilities: ['standard', 'wheelchair'] },
@@ -295,9 +346,9 @@ test('citizen backward-scheduled capacity engine blocks overlapping slots and in
 
 test('FR-053: administrator-set service hours replace the 08:00-16:00 default', () => {
   const extended = { ...calendar, opensAt: '07:00', closesAt: '18:00' }
-  // Appointment 17:00: ready 17:10 fits 07:00-18:00 but not the default 16:00 close.
+  // Appointment 17:00 fits 07:00-18:00 but not the default 16:00 close.
   assert.throws(() => calculateSchedule(input('late', '17:00'), calendar), { code: 'HOURS' })
-  assert.equal(calculateSchedule(input('late', '17:00'), extended).readyAt, '2026-11-12T10:10:00.000Z')
+  assert.equal(calculateSchedule(input('late', '17:00'), extended).readyAt, '2026-11-12T09:40:00.000Z')
   // Appointment 07:30 departs before a 07:00 opening and is allowed; 06:30 is before opening.
   assert.ok(calculateSchedule(input('early', '07:30'), extended))
   assert.ok(calculateSchedule(input('early', '06:30'), calendar))

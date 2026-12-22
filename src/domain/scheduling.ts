@@ -2,7 +2,8 @@ import type { ResourceReservation, ServiceCalendar, TripOrigin } from './lifecyc
 import { validServiceHours } from './appointmentHours.ts'
 
 const MINUTE = 60_000
-export const HOSPITAL_TURNAROUND_MINUTES = 30
+/** FR-019: one vehicle or driver takes at most one appointment in any hour. */
+export const APPOINTMENT_GAP_MINUTES = 60
 const DAY = 24 * 60 * MINUTE
 export type Mobility = 'standard' | 'wheelchair' | 'stretcher'
 export interface BookingRequest {
@@ -26,8 +27,10 @@ export interface ScheduleInput {
   originToPickup: RouteLeg
   pickupToHospital: RouteLeg
   pickupWaitingMinutes?: number
-  /** Duration retained when validating a schedule written under the former policy. */
-  historicalTurnaroundMinutes?: number
+  /** Preparation time stored with a schedule written before it was removed (23 December 2026). */
+  storedTurnaroundMinutes?: number
+  /** Written before the service-hours rule, which therefore is not applied. */
+  legacy?: boolean
 }
 export interface ScheduledReservation extends ResourceReservation {
   tripId: string
@@ -128,13 +131,13 @@ export function calculateSchedule(input: ScheduleInput, calendar: ServiceCalenda
   const arrival = appointment - 20 * MINUTE
   const pickup = arrival - routeMilliseconds(pickupToHospital.minutes) - waiting * MINUTE
   const departure = pickup - routeMilliseconds(originToPickup.minutes)
-  const ready = arrival + (input.historicalTurnaroundMinutes ?? HOSPITAL_TURNAROUND_MINUTES) * MINUTE
+  const ready = arrival + (input.storedTurnaroundMinutes ?? 0) * MINUTE
   const departureAt = iso(departure)
   const readyAt = iso(ready)
   const departureDay = localDay(departure)
   const appointmentDay = localDay(appointment)
   requireSchedule(!calendar.closureDates.some(day => day >= departureDay && day <= appointmentDay), 'CLOSED', 'Trip falls on a configured closure date')
-  if (input.historicalTurnaroundMinutes === undefined) {
+  if (!input.legacy) {
     const clock = (value: number) => iso(value + 7 * 60 * MINUTE).slice(11, 23)
     // Service hours bound the appointment time; the trip may depart before opening
     // and finish after closing, provided it stays on the same Bangkok day.
@@ -185,15 +188,14 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
     const key = kind === 'vehicles' ? 'vehicleId' : 'driverId'
     const effective = context.reservations.map(record => {
       const leg = record.continuation
-      const plannedReadyAt = record.legacy ? record.schedule.arrivalAt : record.schedule.readyAt
-      return { ...record, plannedReadyAt, schedule: { ...record.schedule, hospitalId: leg?.hospitalId ?? record.schedule.hospitalId,
-        readyAt: leg?.readyAt ?? plannedReadyAt } }
+      return { ...record, schedule: { ...record.schedule, hospitalId: leg?.hospitalId ?? record.schedule.hospitalId,
+        readyAt: leg?.arrivalAt ?? record.schedule.arrivalAt } }
     })
     const ids = new Set(effective.map(record => record.schedule[key]))
     for (const id of ids) {
       const resources = context[kind].filter(resource => resource.id === id)
       const timeline = effective.filter(record => record.schedule[key] === id)
-        .sort((a, b) => time(a.schedule.departureAt) - time(b.schedule.departureAt))
+        .sort((a, b) => time(a.input.request.appointmentAt) - time(b.input.request.appointmentAt) || time(a.schedule.departureAt) - time(b.schedule.departureAt))
       const resource = resources[0]
       if (resources.length !== 1 || !resource.active) {
         for (const record of timeline.filter(record => !record.completed)) add('RESOURCE', record.schedule.tripId, 'Resource missing, inactive or duplicated', id)
@@ -209,18 +211,19 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
           const record = timeline[index]
           const { schedule, input } = record
           const start = time(schedule.departureAt)
-          const end = time(schedule.readyAt)
+          const appointment = time(input.request.appointmentAt)
+          // FR-019 (owner decision 23 December 2026): planned times are estimates, so overlapping trips are a
+          // warning (overlappingTrips); only appointments less than one hour apart cannot share a resource.
           for (const other of timeline.slice(0, index)) {
-            if (!record.completed && overlap(start, end, time(other.schedule.departureAt), time(other.schedule.readyAt))) add('CONFLICT', schedule.tripId, 'Resource reservations overlap', id, other.schedule.tripId)
+            if (!record.completed && !other.completed && appointment - time(other.input.request.appointmentAt) < APPOINTMENT_GAP_MINUTES * MINUTE) add('CONFLICT', schedule.tripId, 'Resource appointments are less than one hour apart', id, other.schedule.tripId)
           }
           if (record.completed) continue
           if (kind === 'vehicles' && !resource.capabilities.includes(input.request.mobility)) add('CAPABILITY', schedule.tripId, 'Required assistance capability unavailable', id)
           // FR-055: like the service hours, the driver's working hours bound the appointment time;
           // the trip may leave before and return after them (a day off leaves no window that day).
-          const appointment = time(input.request.appointmentAt)
           if (kind === 'drivers' && !windows.some(window => window.start <= appointment && window.end >= appointment)) add('SHIFT', schedule.tripId, 'Appointment must fall within the driver’s working hours', id)
           // FR-019 (owner decision 19 December 2026): a readiness hold does not stop the dispatcher assigning
-          // new work; overlapping trips, hours, capability and origin are still checked. The hold still
+          // new work; hours, capability and origin are still checked. The hold still
           // stops the driver starting a trip until readiness is confirmed (START_TRIP).
           if (record.legacy && schedule.origin.kind !== 'handoff') continue
           const previous = timeline[index - 1]?.schedule
@@ -232,9 +235,10 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
           // previous trip (for example, parked elsewhere overnight) still takes precedence.
           const overnight = !!previous && localDay(time(previous.readyAt)) !== localDay(start)
           const expectedLocation = updates[0]?.locationId ?? (previous && !overnight ? previous.hospitalId : resource.locationId)
-          const ready = previous ? time(previous.readyAt) : initialReady
-          if (start < ready) add('CONFLICT', schedule.tripId, 'Resource not ready at origin departure', id, previous?.tripId)
-          if (schedule.origin.locationId !== expectedLocation) add('LOCATION', schedule.tripId, 'Resource cannot reach origin without a validated repositioning leg', id, previous?.tripId)
+          if (!previous && start < initialReady) add('CONFLICT', schedule.tripId, 'Resource not ready at origin departure', id)
+          // FR-020: between two trips on the same day the driver returns to the depot without a confirmation.
+          const returned = schedule.origin.kind === 'depot' && !!previous && !overnight && schedule.origin.locationId === resource.locationId
+          if (!returned && schedule.origin.locationId !== expectedLocation) add('LOCATION', schedule.tripId, 'Resource cannot reach origin without a validated repositioning leg', id, previous?.tripId)
           if (schedule.origin.kind === 'previous_hospital' && previous?.tripId !== schedule.origin.previousTripId) add('CHAIN', schedule.tripId, 'Origin must reference the immediately preceding trip for both resources', id, previous?.tripId)
         }
       } catch (error) {
@@ -244,6 +248,32 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
     }
   }
   return issues
+}
+
+const blocks = (record: ReservedTrip) => ({ start: time(record.schedule.departureAt), end: time(record.continuation?.arrivalAt ?? record.schedule.arrivalAt) })
+const clash = (a: ReservedTrip, b: ReservedTrip) => {
+  const first = blocks(a), second = blocks(b)
+  return overlap(first.start, first.end, second.start, second.end)
+}
+export interface TripOverlap { tripId: string; sharesVehicle: boolean; sharesDriver: boolean }
+/** FR-019: unfinished trips whose planned times overlap this one on the same vehicle or driver.
+ * They warn the dispatcher; they never refuse the assignment. */
+export function overlappingTrips(context: SchedulingContext, trip: ReservedTrip): TripOverlap[] {
+  return context.reservations.filter(other => other.schedule.tripId !== trip.schedule.tripId && !other.completed && clash(trip, other))
+    .map(other => ({ tripId: other.schedule.tripId, sharesVehicle: other.schedule.vehicleId === trip.schedule.vehicleId, sharesDriver: other.schedule.driverId === trip.schedule.driverId }))
+    .filter(other => other.sharesVehicle || other.sharesDriver)
+}
+/** Suitable vehicles or drivers with no overlapping or same-hour trip, least equipped first so an
+ * ambulance is not suggested before an ordinary vehicle for a patient who can sit. */
+export function freeResources(context: SchedulingContext, kind: 'vehicles' | 'drivers', trip: ReservedTrip): string[] {
+  const key = kind === 'vehicles' ? 'vehicleId' : 'driverId'
+  const appointment = time(trip.input.request.appointmentAt)
+  const busy = new Set(context.reservations.filter(other => other.schedule.tripId !== trip.schedule.tripId && !other.completed &&
+    (clash(trip, other) || Math.abs(appointment - time(other.input.request.appointmentAt)) < APPOINTMENT_GAP_MINUTES * MINUTE)).map(other => other.schedule[key]))
+  return context[kind].filter(resource => resource.active && resource.id !== trip.schedule[key] && !busy.has(resource.id) &&
+    (kind === 'vehicles' ? resource.capabilities.includes(trip.input.request.mobility)
+      : resource.windows.some(window => time(window.from) <= appointment && time(window.until) >= appointment)))
+    .sort((a, b) => kind === 'vehicles' ? a.capabilities.length - b.capabilities.length : 0).map(resource => resource.id)
 }
 
 /** Returns a proposal without changing the committed context. */

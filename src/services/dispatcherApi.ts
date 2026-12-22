@@ -55,7 +55,6 @@ export interface ResourceHold {
 }
 export function readyError(error: unknown) {
   const code = error instanceof ApiError ? error.code : undefined
-  if (code === 'TURNAROUND_PENDING') return 'ยังไม่ครบเวลาเตรียมรถ 30 นาทีหลังส่งถึงโรงพยาบาล กรุณายืนยันอีกครั้งภายหลัง'
   if (code === 'RESOURCE_ACTIVE_TRIP') return 'รถหรือคนขับยังมีงานที่กำลังดำเนินอยู่ ยืนยันความพร้อมไม่ได้'
   if (code === 'RESOURCE_NOT_HELD') return 'รายการนี้ได้รับการยืนยันความพร้อมไปแล้ว'
   return dispatcherError(error)
@@ -95,11 +94,23 @@ const scheduleIssueText = new Map([
   ['CAPABILITY', 'รถหรือคนขับที่เลือกไม่รองรับความช่วยเหลือที่ผู้ป่วยต้องการ'],
   ['SHIFT', 'เวลานัดอยู่นอกเวลาทำงานของคนขับ หรือเป็นวันหยุดของคนขับ กรุณาเลือกคนขับใหม่'],
   ['HOLD', 'รถหรือคนขับยังไม่ผ่านการยืนยันความพร้อม กรุณาเลือกใหม่'],
-  ['CONFLICT', 'รถหรือคนขับมีงานซ้อนหรือยังไม่พร้อมจากงานก่อนหน้า กรุณาเลือกใหม่'],
+  ['CONFLICT', 'รถหรือคนขับมีงานที่เวลานัดห่างกันไม่ถึง 1 ชั่วโมง กรุณาเลือกใหม่'],
   ['LOCATION', 'รถหรือคนขับไปยังต้นทางที่เลือกไม่ได้ตามแผน กรุณาตรวจสอบต้นทาง'],
   ['CHAIN', 'ต้นทางที่โรงพยาบาลต้องตรงกับงานก่อนหน้าของทั้งรถและคนขับ'],
   ['STALE', 'ตารางเดิมต้องคำนวณใหม่ กรุณาโหลดข้อมูลล่าสุด'],
 ])
+
+interface PlannedTimes { departureAt: string; pickupAt: string; arrivalAt: string }
+/** FR-019: what the server returns instead of assigning when planned times overlap another trip. */
+export interface ScheduleOverlap {
+  schedule: PlannedTimes
+  trips: (PlannedTimes & { id: string; reference: string; patientName: string; appointmentAt: string; sharesVehicle: boolean; sharesDriver: boolean })[]
+  freeVehicleIds: string[]
+  freeDriverIds: string[]
+}
+export function scheduleOverlap(error: unknown): ScheduleOverlap | null {
+  return error instanceof ApiError && error.code === 'SCHEDULE_OVERLAP' ? error.details as ScheduleOverlap : null
+}
 
 export function dispatcherScheduleError(error: unknown) {
   if (!(error instanceof ApiError) || ![409, 422].includes(error.status) || !Array.isArray(error.details)) return dispatcherError(error)

@@ -17,7 +17,7 @@ import {
 import { ApiError } from './apiError'
 import type { AdminResource, AvailabilityWindow, DayOff, StaffAccount } from './adminApi'
 import type { CitizenBooking, PatientProfile } from './citizenApi'
-import type { ApiBooking } from './dispatcherApi'
+import type { ApiBooking, ScheduleOverlap } from './dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY as DB_KEY } from './interactiveDemo'
 import { seedOverlay } from './seedOverlay'
 import { bookingToApiBooking, mobilityCodeFromLabel } from '../utils/seedCsvImport'
@@ -1045,6 +1045,7 @@ export async function handleDemoApiRequest<T>(
       const waitMin = Number(body?.pickupWaitingMinutes ?? 0) || 0
       const newStartMs = win.startMs - waitMin * 60_000
       const newEndMs = win.endMs
+      const overlaps: ScheduleOverlap['trips'] = []
 
       for (const peer of allBookings) {
         if (peer.id === booking.id || ['CANCELLED', 'REJECTED', 'ABORTED', 'COMPLETED'].includes(peer.status)) continue
@@ -1065,17 +1066,26 @@ export async function handleDemoApiRequest<T>(
           hospitalName: peer.hospitalName,
           existingSchedule: peerSchedule,
         })
-        if (peerWin && newStartMs < peerWin.endMs && newEndMs > peerWin.startMs) {
+        const appointmentGap = Math.abs(Date.parse(peer.appointmentAt) - Date.parse(booking.appointmentAt))
+        if (peerWin && appointmentGap >= 60 * 60_000 && newStartMs < peerWin.endMs && newEndMs > peerWin.startMs) {
+          overlaps.push({ id: peer.id, reference: peer.reference, patientName: peer.patientName, appointmentAt: peer.appointmentAt,
+            departureAt: peerWin.departureAt, pickupAt: peerWin.pickupAt, arrivalAt: peerWin.arrivalAt, sharesVehicle: sameVehicle, sharesDriver: sameDriver })
+        } else if (appointmentGap < 60 * 60_000) {
           const who = sameVehicle && sameDriver ? 'รถรับส่งและคนขับ' : sameVehicle ? 'รถรับส่ง' : 'คนขับ'
           throw new ApiError(
             409,
             undefined,
             'RESOURCE_TIME_CONFLICT',
-            `ช่วงเวลาทับซ้อนกับงาน ${peer.reference} (${peerWin.windowLabel}) — ${who}ไม่ว่างในช่วงเวลานี้`,
+            `เวลานัดห่างจากงาน ${peer.reference} ไม่ถึง 1 ชั่วโมง — ${who}ไม่ว่างในช่วงเวลานี้`,
           )
         }
       }
 
+      const accepted = Array.isArray(body?.acceptOverlaps) ? body.acceptOverlaps : []
+      if (['assignment', 'modification'].includes(action!) && overlaps.some(trip => !accepted.includes(trip.id))) {
+        const planned = { departureAt: new Date(newStartMs).toISOString(), pickupAt: win.pickupAt, arrivalAt: win.arrivalAt }
+        throw new ApiError(409, undefined, 'SCHEDULE_OVERLAP', undefined, undefined, { code: 'SCHEDULE_OVERLAP', schedule: planned, trips: overlaps, freeVehicleIds: [], freeDriverIds: [] })
+      }
       const scheduleObj = {
         departureAt: new Date(newStartMs).toISOString(),
         pickupAt: win.pickupAt,

@@ -492,7 +492,7 @@ async function addShowcase() {
       if (plan.stop === 'pickup') return
       schedule(leaveAt, 6, async () => { if (!plan.cancelled && !plan.failed) save(await command(current(), driver.role, 'DEPART_FOR_HOSPITAL')) })
       schedule(handover, 6, async () => { if (!plan.cancelled && !plan.failed) { save(await command(current(), driver.role, 'CONFIRM_HANDOVER')); stats.completed++ } })
-      schedule(Math.max(ready, handover + 30 * MIN), 0, async () => { if (!plan.cancelled && !plan.failed) await readiness('รถและคนขับกลับถึงศูนย์ ตรวจความพร้อมแล้ว') })
+      schedule(Math.max(ready, handover + 5 * MIN), 0, async () => { if (!plan.cancelled && !plan.failed) await readiness('รถและคนขับกลับถึงศูนย์ ตรวจความพร้อมแล้ว') })
     }
 
     let done = 0, failures = 0, lastLog = Date.now()
@@ -572,7 +572,7 @@ async function live() {
             if (!s || !driver) continue
             // Missed (the live run was off when it was due, or its day has passed): left for the
             // dispatcher to close as เลยวันนัด (FR-056).
-            if (!booking.startedAt && (now >= Date.parse(s.readyAt) || bangkokDay(Date.parse(booking.appointmentAt)) < bangkokDay(now))) continue
+            if (!booking.startedAt && (now >= Date.parse(s.arrivalAt) + 30 * MIN || bangkokDay(Date.parse(booking.appointmentAt)) < bangkokDay(now))) continue
             const step = async type => { await call(`/bookings/${id}/commands`, driver, { eventId: randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type } }); log(`  ${clockText(new Date(nowMs()).toISOString())} ${booking.reference ?? id.slice(0, 8)} ${type}`); acted++ }
             if (booking.status === 'ASSIGNED' && !booking.startedAt && now >= Date.parse(s.departureAt)) await step('START_TRIP')
             else if (booking.status === 'ASSIGNED' && booking.startedAt) await step('DEPART_ORIGIN')

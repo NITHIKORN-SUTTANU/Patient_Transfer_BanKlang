@@ -367,7 +367,7 @@ test('original screen keeps waiting separate from verified routes through propos
     for (const key of ['departureAt', 'pickupAt'] as const) expect(Date.parse(a[key]) - Date.parse(b[key])).toBe(5 * 60000)
     for (const key of ['arrivalAt', 'readyAt'] as const) expect(Date.parse(b[key])).toBe(Date.parse(a[key]))
     expect(Date.parse(b.arrivalAt)).toBe(Date.parse(approved.appointmentAt) - 20 * 60000)
-    expect(Date.parse(b.readyAt) - Date.parse(b.arrivalAt)).toBe(30 * 60000)
+    expect(Date.parse(b.readyAt) - Date.parse(b.arrivalAt)).toBe(0)
     await expect(page.getByRole('list', { name: 'กำหนดการเดินทาง' })).toContainText('07:45')
     await expect(page.getByRole('list', { name: 'กำหนดการเดินทาง' })).toContainText('08:00')
     const proposalRow = (await f.pool.query('SELECT * FROM patient_transfer.schedules WHERE booking_id=$1 AND NOT committed AND released_at IS NULL', [approved.id])).rows[0]
@@ -521,13 +521,12 @@ for (const boundary of ['opening', 'closing'] as const) test(`original screen sc
     const response = page.waitForResponse(r => r.url().endsWith('/schedule') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     // FR-053 (13 Dec 2026): hours bound the appointment only, so a boundary
-    // appointment is schedulable even though the trip departs before opening
-    // or is ready after closing.
+    // appointment is schedulable even though the trip departs before opening.
     const acceptedSchedule = await response
     expect(acceptedSchedule.status()).toBe(200)
     const planned = (await acceptedSchedule.json()).proposedSchedule
     if (boundary === 'opening') expect(Date.parse(planned.departureAt)).toBeLessThan(Date.parse('2030-01-15T06:00:00+07:00'))
-    else expect(Date.parse(planned.readyAt)).toBeGreaterThan(Date.parse('2030-01-15T16:00:00+07:00'))
+    else expect(Date.parse(planned.readyAt)).toBe(Date.parse('2030-01-15T15:40:00+07:00'))
     await expect(page.getByRole('alert')).toHaveCount(0)
     const messages = (await f.pool.query('SELECT status,attempts FROM patient_transfer.notifications')).rows
     expect(messages.every(r => r.status === 'PENDING' && r.attempts === 0)).toBe(true)
@@ -543,7 +542,7 @@ test('original screen enforces driver working-hour boundaries on the appointment
     const field = 'driver_id'
     const resourceId = ids.driver
     // Planned trip times for the 09:00 appointment; FR-055: the driver's hours bound the appointment only.
-    const start = '2030-01-15T07:50:00+07:00', end = '2030-01-15T09:10:00+07:00'
+    const start = '2030-01-15T07:50:00+07:00', end = '2030-01-15T08:40:00+07:00'
     const appointment = '2030-01-15T09:00:00+07:00', opens = '2030-01-15T08:00:00+07:00', closes = '2030-01-15T10:00:00+07:00'
     // Fixture-only narrowing isolates this resource; the other keeps its full service window.
     const window = (await f.pool.query(`UPDATE patient_transfer.availability_windows SET starts_at=$2,ends_at=$3
@@ -625,7 +624,7 @@ test('original screen enforces driver working-hour boundaries on the appointment
   }
 })
 
-test('original assignment screen accepts an exact hospital chain and rejects one millisecond overlap', async ({ page }) => {
+test('original assignment screen accepts a hospital chain one hour later and rejects one millisecond less', async ({ page }) => {
   test.setTimeout(60000)
   const f = await startOperationalTestApi()
   try {
@@ -638,10 +637,10 @@ test('original assignment screen accepts an exact hospital chain and rejects one
       return rows
     }
     const previousHistory = await ledger(predecessor.id)
-    const early = await f.command(await f.requested('10:19:59.999'), 'APPROVE')
-    const exact = await f.command(await f.requested('10:20'), 'APPROVE')
+    const early = await f.command(await f.requested('09:59:59.999'), 'APPROVE')
+    const exact = await f.command(await f.requested('10:00'), 'APPROVE')
     expect(Date.parse(exact.appointmentAt) - Date.parse(early.appointmentAt)).toBe(1)
-    expect(Date.parse(exact.appointmentAt) - 70 * 60000).toBe(Date.parse(predecessor.schedule!.readyAt))
+    expect(Date.parse(exact.appointmentAt) - Date.parse(predecessor.appointmentAt)).toBe(60 * 60000)
     await page.route('**/api/**', async route => {
       const url = new URL(route.request().url())
       await route.fulfill({ response: await route.fetch({ url: `${f.base}${url.pathname}${url.search}` }) })
@@ -676,7 +675,7 @@ test('original assignment screen accepts an exact hospital chain and rejects one
     expect((await proposed).status()).toBe(200)
     const proposal = await f.get(exact.id)
     expect(proposal.status).toBe('SCHEDULED')
-    expect(Date.parse(proposal.proposedSchedule!.departureAt)).toBe(Date.parse(predecessor.schedule!.readyAt))
+    expect(Date.parse(proposal.proposedSchedule!.departureAt)).toBe(Date.parse(predecessor.schedule!.readyAt) + 10 * 60000)
     expect(proposal.proposedSchedule?.originKind).toBe('previous_hospital')
     expect(proposal.proposedSchedule?.originLocationId).toBe(predecessor.hospitalLocationId)
     expect((await f.pool.query('SELECT 1 FROM patient_transfer.schedules WHERE committed AND released_at IS NULL')).rowCount).toBe(1)
@@ -688,10 +687,10 @@ test('original assignment screen accepts an exact hospital chain and rejects one
     expect(final.status).toBe('ASSIGNED')
     expect(final.vehicleId).toBe(predecessor.vehicleId)
     expect(final.driverId).toBe(predecessor.driverId)
-    expect(Date.parse(final.schedule!.departureAt)).toBe(Date.parse(predecessor.schedule!.readyAt))
+    expect(Date.parse(final.schedule!.departureAt)).toBe(Date.parse(predecessor.schedule!.readyAt) + 10 * 60000)
     const reservations = (await f.pool.query('SELECT vehicle_id,driver_id,departure_at,ready_at FROM patient_transfer.schedules WHERE committed AND released_at IS NULL ORDER BY departure_at')).rows
     expect(reservations).toHaveLength(2)
-    expect(reservations[1].departure_at).toEqual(reservations[0].ready_at)
+    expect(reservations[1].departure_at.getTime()).toBe(reservations[0].ready_at.getTime() + 10 * 60000)
     expect(reservations.every(r => r.vehicle_id === ids.vehicle && r.driver_id === ids.driver)).toBe(true)
     expect(await ledger(predecessor.id)).toEqual(previousHistory)
     expect(await f.get(early.id)).toEqual(early)
@@ -784,7 +783,7 @@ for (const conflict of ['crew', 'vehicle', 'driver'] as const) test(`two origina
     expect(await ledger(losingBooking.id)).toEqual(before[loserIndex].ledger)
     expect((await f.pool.query('SELECT 1 FROM patient_transfer.schedules WHERE committed AND released_at IS NULL')).rowCount).toBe(1)
     const dialog = loser.getByRole('dialog', { name: 'ยืนยันการมอบหมาย', exact: true })
-    await expect(dialog.getByRole('alert')).toContainText('รถหรือคนขับมีงานซ้อน')
+    await expect(dialog.getByRole('alert')).toContainText('เวลานัดห่างกันไม่ถึง 1 ชั่วโมง')
     await dialog.getByRole('button', { name: 'กลับไปตรวจสอบ', exact: true }).click()
     await expect(loser.getByLabel('เวลารอที่จุดรับเพิ่มเติม (นาที)', { exact: true })).toHaveValue('5')
     await expect(loser.getByRole('button', { name: /^รถรับส่ง:/ })).toContainText(vehicleName(crews[loserIndex].vehicleId))

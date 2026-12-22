@@ -1,4 +1,3 @@
-import { HOSPITAL_TURNAROUND_MINUTES } from '../src/domain/scheduling.ts'
 import { municipalityProfile } from './municipality.mjs'
 
 const names={
@@ -37,13 +36,10 @@ export function messageSnapshot(row,event,audience,now,meaning='changed') {
   :meaning==='removed'?'/driver':terminal.includes(row.status)?'/driver/history':`/driver/details?booking=${row.id}`
  if(audience==='driver') path=`/staff/login?next=${encodeURIComponent(path)}`
  const timing=['ASSIGNED','ASSIGNMENT_CHANGED','SCHEDULE_CONFIRMED','DESTINATION_CHANGED'].includes(event)&&meaning!=='removed'
-  const handoverReady=event==='TRIP_CONFIRM_HANDOVER'&&audience==='driver'
-    ? new Date(Math.max(Date.parse(row.ready_at??now),Date.parse(now)+HOSPITAL_TURNAROUND_MINUTES*60000)).toISOString()
-    : null
  return {version:1,event,audience,reference:row.reference,status:row.status,meaning,recordedAt:now,linkPath:path,
   pickupAt:timing?stamp(schedule?.pickupAt??row.pickup_at):null,
   arrivalAt:timing?stamp(schedule?.arrivalAt??row.arrival_at):null,
-  readyAt:handoverReady,
+  readyAt:null,
   // Citizens recognise a booking by its appointment, not its reference (migration 026).
   ...(audience==='citizen'?{appointmentAt:stamp(row.appointment_at),hospitalName:currentHospitalName(row)}:{})}
 }
@@ -132,7 +128,6 @@ export function renderNotification(data,publicAppUrl,profile,recipientName) {
  const lines=[`คำขอรับส่ง ${data.reference}`,eventDescription(data),`สถานะงานเมื่อบันทึก: ${data.status}`]
  if(data.pickupAt) lines.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับตามตารางเสนอ':'เวลารับที่ยืนยัน'} ${localTime(data.pickupAt)} น.`)
  if(data.arrivalAt) lines.push(`คาดถึงโรงพยาบาล ${localTime(data.arrivalAt)} น.`)
- if(data.event==='TRIP_CONFIRM_HANDOVER'&&data.readyAt) lines.push(`เตรียมพร้อมอย่างน้อยถึง ${localTime(data.readyAt)} น. และรอเจ้าหน้าที่ยืนยันความพร้อม`)
  lines.push(`ข้อมูลเหตุการณ์ ${localTime(data.recordedAt)} น. เปิดดูข้อมูลล่าสุดในระบบ`,new URL(data.linkPath,origin).href)
  return lines.join('\n')
 }

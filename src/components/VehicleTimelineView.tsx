@@ -228,7 +228,7 @@ export function VehicleTimelineView({
           <h2 id="vehicle-timeline-title">ไทม์ไลน์รถและช่วงเวลาว่าง</h2>
           <p className="dispatch-muted">
             <strong className="dispatch-timeline-summary">{isAllDays ? `ภาพรวมทุกวัน · ${totalTimelineTrips} งาน` : `${dispatchDate(selectedDate)}${isTodayView ? ' (วันนี้)' : ''} · ${totalTimelineTrips} งาน`}</strong>
-            {' '}ช่วงที่รถและคนขับไม่ว่าง ตั้งแต่ออกรถจนพร้อมรับงานต่อ รวมพักเตรียมรถ 30 นาทีหลังถึงโรงพยาบาล
+            {' '}ช่วงที่รถและคนขับไม่ว่าง ตั้งแต่ออกรถจนถึงโรงพยาบาล (เวลาโดยประมาณ)
           </p>
         </div>
         <div className="dispatch-timeline-controls">
@@ -270,7 +270,6 @@ export function VehicleTimelineView({
           <ul className="dispatch-timeline-legend" aria-label="คำอธิบายสีในไทม์ไลน์">
             <li><i className="dispatch-timeline-swatch deadhead" aria-hidden="true" />ออกรถไปรับผู้ป่วย</li>
             <li><i className="dispatch-timeline-swatch transport" aria-hidden="true" />นำส่งโรงพยาบาล</li>
-            <li><i className="dispatch-timeline-swatch turnaround" aria-hidden="true" />พักเตรียมรถ 30 นาที</li>
             <li><i className="dispatch-timeline-swatch off-hours" aria-hidden="true" />นอกเวลาบริการ (หลัง {serviceHours.closesAt} น.)</li>
             {isTodayView && <li><i className="dispatch-timeline-swatch now" aria-hidden="true" />เวลาปัจจุบัน</li>}
           </ul>
@@ -339,7 +338,6 @@ export function VehicleTimelineView({
                         const total = Math.max(1, window.endMs - window.startMs)
                         const deadhead = Math.max(0, window.pickupMs - window.startMs)
                         const transport = Math.max(0, arrivalMs - window.pickupMs)
-                        const turnaround = Math.max(0, window.endMs - arrivalMs)
                         const started = isTripUnderway(booking)
                         return (
                           <div
@@ -351,7 +349,6 @@ export function VehicleTimelineView({
                           >
                             <i className="dispatch-timeline-seg deadhead" style={{ flexGrow: deadhead / total }} />
                             <i className="dispatch-timeline-seg transport" style={{ flexGrow: transport / total }} />
-                            <i className="dispatch-timeline-seg turnaround" style={{ flexGrow: turnaround / total }} />
                             {started && <i className="dispatch-timeline-block-motion" />}
                             <span className="dispatch-timeline-block-label">{window.departureClock}–{window.freeClock}</span>
                           </div>

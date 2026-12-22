@@ -1,11 +1,12 @@
 import { FieldNeed } from './BookingUI'
 import { vehicleLabel } from '../services/vehicleLabel'
 import { useId, useRef, useState } from 'react'
-import type { ApiBooking, Catalog, Schedule } from '../services/dispatcherApi'
-import { dispatcherScheduleError, precedingTrips } from '../services/dispatcherApi'
+import type { ApiBooking, Catalog, Schedule, ScheduleOverlap } from '../services/dispatcherApi'
+import { dispatcherScheduleError, precedingTrips, scheduleOverlap } from '../services/dispatcherApi'
 import { staffRequest } from '../services/staffSession'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { DispatchButton, DispatchModal, ResourcePicker } from './DispatcherUI'
+import { ScheduleOverlapNotice } from './ScheduleOverlapNotice'
 
 export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refreshing = false, onAssigned, onBusyChange }: { booking: ApiBooking; catalog: Catalog; bookings: ApiBooking[]; reload: () => void; refreshing?: boolean; onAssigned: () => void; onBusyChange?: (busy: boolean) => void }) {
   const resourceHeadingId = useId()
@@ -24,6 +25,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
   const pending = useRef(false)
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const [overlap, setOverlap] = useState<ScheduleOverlap | null>(null)
   const [reason, setReason] = useState('')
   const [arrangementNote, setArrangementNote] = useState('')
   const [confirmedAt, setConfirmedAt] = useState('')
@@ -77,6 +79,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
         eventId: crypto.randomUUID(), expectedRevision: booking.revision, vehicleId, driverId,
         ...originSelection,
         pickupWaitingMinutes: Number(waiting),
+        ...(overlap ? { acceptOverlaps: overlap.trips.map(trip => trip.id) } : {}),
         ...(modifying || acceptConfiguration ? { reason: reason.trim() } : {}),
         ...(acceptConfiguration && currentPreview ? {acceptConfiguration: true, expectedConfigurationRevision: currentPreview.configurationRevision} : {}),
         ...(needsHandoff ? { arrangement: { locationId: originId, confirmedAt, note: arrangementNote.trim() } } : {}),
@@ -84,7 +87,11 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
       setConfirm(false)
       if (modifying || assigning) onAssigned()
       else reload()
-    } catch (error) { setError(dispatcherScheduleError(error)) }
+    } catch (error) {
+      const found = scheduleOverlap(error)
+      if (found) setOverlap(found)
+      else setError(dispatcherScheduleError(error))
+    }
     finally { pending.current = false; setBusy(false); onBusyChange?.(false) }
   }
   return <section className="dispatch-panel dispatch-assignment-form dispatch-api-assignment">
@@ -121,9 +128,9 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     <h2 className="dispatch-schedule-heading">ตารางเดินทาง</h2>
     {proposal ? <div className="dispatch-schedule-summary"><ol className="dispatch-assignment-timeline" aria-label="กำหนดการเดินทาง">
       <li><span>ออกจากต้นทาง</span><strong>{dispatchTime(proposal.departureAt)}</strong></li><li><span>รับผู้ป่วย</span><strong>{dispatchTime(proposal.pickupAt)}</strong></li><li><span>ถึงโรงพยาบาล</span><strong>{dispatchTime(proposal.arrivalAt)}</strong></li>
-    </ol><p>พร้อมตามแผน <strong>{dispatchTime(proposal.readyAt)} น.</strong></p><p>{modifying ? 'ตารางเดิมยังมีผลจนกว่าระบบยืนยันการเปลี่ยนแปลงสำเร็จ' : 'ยืนยันตารางแล้ว ยังไม่จองรถหรือคนขับจนกว่าจะยืนยันการมอบหมาย'}</p></div> : <div className="dispatch-schedule-summary">
+    </ol><p>{modifying ? 'ตารางเดิมยังมีผลจนกว่าระบบยืนยันการเปลี่ยนแปลงสำเร็จ' : 'ยืนยันตารางแล้ว ยังไม่จองรถหรือคนขับจนกว่าจะยืนยันการมอบหมาย'}</p></div> : <div className="dispatch-schedule-summary">
       <strong>รอคำนวณเวลาเดินทาง</strong>
-      <p>ระบบจะแสดงเวลาออก เวลารับ และเวลาพร้อมเมื่อกด “คำนวณเวลาเดินทาง”</p>
+      <p>ระบบจะแสดงเวลาออก เวลารับ และเวลาถึงโรงพยาบาลเมื่อกด “คำนวณเวลาเดินทาง”</p>
     </div>}
     {booking.latitude == null && <p className="dispatch-small">ผู้จองกรอกที่อยู่โดยไม่ปักหมุด เวลาเดินทางเป็นค่าประมาณจากหมู่บ้านที่เลือก</p>}
     <div className="dispatch-assignment-actions">
@@ -132,11 +139,11 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
       {!checking && blockedReason && <p className="dispatch-small dispatch-action-hint" id={actionHintId}>{blockedReason}</p>}
       <DispatchButton aria-describedby={!checking && blockedReason ? actionHintId : undefined} disabled={checking || Boolean(blockedReason)} onClick={() => {
         if (checkingSchedule) void submit()
-        else { setError(''); setConfirm(true) }
+        else { setError(''); setOverlap(null); setConfirm(true) }
       }}>{checkingSchedule ? checking ? 'กำลังคำนวณ…' : 'คำนวณเวลาเดินทาง' : modifying ? 'ตรวจสอบและยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยัน' : 'ตรวจสอบและยืนยันตาราง'}</DispatchButton>
     </div>
     <p className="dispatch-small dispatch-route-credit">ข้อมูลเส้นทาง © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> / OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">แก้ไขแผนที่</a></p>
-    {confirm && <DispatchModal title={modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตารางเวลา'} onClose={() => { if (!pending.current) setConfirm(false) }}><p>{modifying ? 'ระบบจะตรวจความพร้อมใหม่และเก็บประวัติตารางเดิม หากไม่ผ่านจะคงตารางเดิมไว้' : assigning ? 'ระบบจะตรวจความพร้อมล่าสุดและจองรถกับคนขับเมื่อสำเร็จ' : 'ระบบจะคำนวณเส้นทางและยืนยันตาราง โดยยังไม่จองรถหรือคนขับ'}</p>{error && <p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton disabled={busy} onClick={() => void submit()}>{busy ? 'กำลังตรวจสอบ…' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตาราง'}</DispatchButton><DispatchButton secondary disabled={busy} onClick={() => setConfirm(false)}>กลับไปตรวจสอบ</DispatchButton></DispatchModal>}
+    {confirm && <DispatchModal title={modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตารางเวลา'} onClose={() => { if (!pending.current) setConfirm(false) }}><p>{modifying ? 'ระบบจะตรวจความพร้อมใหม่และเก็บประวัติตารางเดิม หากไม่ผ่านจะคงตารางเดิมไว้' : assigning ? 'ระบบจะตรวจความพร้อมล่าสุดและจองรถกับคนขับเมื่อสำเร็จ' : 'ระบบจะคำนวณเส้นทางและยืนยันตาราง โดยยังไม่จองรถหรือคนขับ'}</p>{overlap && <ScheduleOverlapNotice overlap={overlap} patientName={booking.patientName} appointmentAt={booking.appointmentAt} catalog={catalog} />}{error && <p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton disabled={busy} onClick={() => void submit()}>{busy ? 'กำลังตรวจสอบ…' : overlap ? 'มอบหมายต่อ' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตาราง'}</DispatchButton><DispatchButton secondary disabled={busy} onClick={() => setConfirm(false)}>{overlap ? 'เลือกรถหรือคนขับใหม่' : 'กลับไปตรวจสอบ'}</DispatchButton></DispatchModal>}
   </section>
 }
 

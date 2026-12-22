@@ -310,3 +310,21 @@ test('driver confirm dialog passes automated checks at 320 px and Escape returns
   await expect(action).toBeFocused()
   await expect(action).toBeInViewport()
 })
+
+test('the first of two close trips tells the driver to leave early; an earlier-departing second trip stays second', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date('2026-11-11T05:00:00+07:00'))
+  const row = fixture()
+  // The far patient's planned pickup is before the first trip's, but the appointment is an hour later.
+  const second = { ...fixture(), id: 'second', reference: 'BK-second', patientName: 'ผู้ป่วยงานที่สอง', appointmentAt: '2026-11-11T11:00:00+07:00',
+    schedule: { ...fixture().schedule, departureAt: '2026-11-11T08:20:00+07:00', pickupAt: '2026-11-11T08:55:00+07:00', arrivalAt: '2026-11-11T10:40:00+07:00', readyAt: '2026-11-11T10:40:00+07:00' } }
+  await setup(page, row, route => route.fulfill({ json: {} }), [second])
+  const note = page.locator('.driver-early-note')
+  await expect(note).toHaveText('ควรออกรถเร็วขึ้น งานถัดไปนัด 11:00 น. ต้องออกรถประมาณ 08:20 น.')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/driver-details.png` })
+  await page.getByRole('link', { name: /กลับหน้าก่อนหน้า/ }).click()
+  await expect(page.locator('article.driver-trip.is-primary')).toContainText('ผู้ป่วยเฉพาะงาน')
+  await expect(note).toHaveCount(1)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/driver-today.png` })
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+})

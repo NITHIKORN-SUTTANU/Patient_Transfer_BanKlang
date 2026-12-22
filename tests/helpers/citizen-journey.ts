@@ -125,7 +125,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
     await expect(citizen.getByText(outcome === 'aborted' ? 'ไม่ได้ส่งถึงโรงพยาบาล กรุณาติดต่อเทศบาลเพื่อทราบการจัดการต่อ' : outcome === 'handover' ? 'ผู้ป่วยเดินทางถึงโรงพยาบาลแล้ว' : 'การยกเลิกได้รับการบันทึกแล้ว', { exact: true })).toBeVisible()
     if (outcome === 'aborted') await expect(citizen.getByText('ผู้ป่วยเดินทางถึงโรงพยาบาลแล้ว', { exact: true })).toHaveCount(0)
     expect(await state()).toMatchObject({ status: outcome === 'aborted' ? 'ABORTED' : outcome === 'handover' ? 'COMPLETED' : 'CANCELLED', resource_hold: true })
-    control.now = schedule.ready_at.toISOString()
+    control.now = new Date(schedule.ready_at.getTime() + 60000).toISOString()
     // Intake and execution are days apart; the original staff session has expired.
     dispatch = await staff('dispatcher', 'dispatcher/tracking')
     // FR-019/FR-020: one press on the held trip releases the vehicle and the driver at the depot.

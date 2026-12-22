@@ -178,9 +178,8 @@ test('destination, ABORTED and real handover messages preserve distinct outcomes
     for(const secret of ['PRIVATE_REASON','PRIVATE_LOCATION','PRIVATE_DISPOSITION',booking.patientName])expect(item.text).not.toContain(secret)
    }
    if(mode==='handover') {
-    const driverReady=new Date(Date.parse(f.control.now)+30*60000).toISOString()
-    expect(selected.find(row=>row.message_data.audience==='driver')?.message_data.readyAt).toBe(driverReady)
-    expect(selected.find(row=>row.message_data.audience==='citizen')?.message_data.readyAt).toBeNull()
+    // FR-019: no preparation time after the hospital, so nobody is told a ready time.
+    expect(selected.every(row=>row.message_data.readyAt===null)).toBe(true)
    }
   } finally {await f.close()}
  }

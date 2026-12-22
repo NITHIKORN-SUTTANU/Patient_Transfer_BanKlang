@@ -1,5 +1,5 @@
 import { SUPPORTED_HOSPITALS } from '../data/realisticSeed.ts'
-import { HOSPITAL_TURNAROUND_MINUTES, type Mobility } from './scheduling.ts'
+import { type Mobility } from './scheduling.ts'
 
 const MINUTE = 60_000
 export const DEFAULT_DEADHEAD_MINUTES = 30
@@ -149,18 +149,16 @@ export function computeBackwardBlockedWindow(
   const targetArrivalMs = apptMs - PREPARATION_BUFFER_MINUTES * MINUTE
   const calcPickupMs = targetArrivalMs - travelMinutes * MINUTE
   const calcDepartureMs = calcPickupMs - deadheadMinutes * MINUTE
-  const calcFreeMs = targetArrivalMs + HOSPITAL_TURNAROUND_MINUTES * MINUTE
 
   const existingDepMs = options.existingSchedule?.departureAt ? Date.parse(options.existingSchedule.departureAt) : NaN
   const existingPickupMs = options.existingSchedule?.pickupAt ? Date.parse(options.existingSchedule.pickupAt) : NaN
   const existingArrivalMs = options.existingSchedule?.arrivalAt ? Date.parse(options.existingSchedule.arrivalAt) : NaN
-  const existingReadyAt = options.existingSchedule?.readyAt ?? options.existingSchedule?.endsAt
-  const existingReadyMs = existingReadyAt ? Date.parse(existingReadyAt) : NaN
 
   const startMs = Number.isFinite(existingDepMs) ? existingDepMs : calcDepartureMs
   const pickupMs = Number.isFinite(existingPickupMs) ? existingPickupMs : calcPickupMs
   const arrivalMs = Number.isFinite(existingArrivalMs) ? existingArrivalMs : targetArrivalMs
-  const endMs = Number.isFinite(existingReadyMs) ? existingReadyMs : calcFreeMs
+  // FR-019: a vehicle is free again once it reaches the hospital; older rows may store a later ready time.
+  const endMs = arrivalMs
 
   const departureClock = bangkokClockFromMs(startMs)
   const pickupClock = bangkokClockFromMs(pickupMs)

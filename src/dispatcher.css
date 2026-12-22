@@ -482,7 +482,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-timeline-swatch { display: inline-block; width: 18px; height: 10px; border-radius: 3px; }
 .dispatch-timeline-swatch.deadhead, .dispatch-timeline-seg.deadhead { background: #3f9b8f; }
 .dispatch-timeline-swatch.transport, .dispatch-timeline-seg.transport { background: #065a53; }
-.dispatch-timeline-swatch.turnaround, .dispatch-timeline-seg.turnaround { background: repeating-linear-gradient(135deg, #8fc4ba 0 4px, #a9d3cb 4px 8px); }
 .dispatch-timeline-swatch.off-hours, .dispatch-timeline-off-hours { background: repeating-linear-gradient(135deg, rgba(100, 116, 139, 0.14) 0 5px, rgba(100, 116, 139, 0.04) 5px 10px); }
 .dispatch-timeline-swatch.off-hours { border: 1px solid #cbd5e1; }
 .dispatch-timeline-swatch.now { width: 3px; height: 14px; border-radius: 2px; background: #dc2626; }
@@ -775,9 +774,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-trip-steps.is-labelled li { font-size: 13px; }
 .dispatch-trip-steps.is-labelled li span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 .dispatch-booking-review .dispatch-details-back { min-height: 36px; margin: -6px 0 -4px; font-size: 14px; }
-.dispatch-assignment-timeline li.is-ready strong { color: #476258; }
-.dispatch-assignment-timeline:has(> li.is-ready) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 520px) { .dispatch-assignment-timeline:has(> li.is-ready) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Merged trip view: one scrolling dialog for progress, schedule, pickup, contact and dispatcher actions. */
 .dispatch-trip-modal { width: min(640px, calc(100% - 32px)); }
 .dispatch-trip-modal[open] { display: flex; flex-direction: column; overflow: hidden; }
@@ -924,3 +920,8 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal)[open]) { overfl
 .dispatch-tracking-table :is(.dispatch-nowrap, .dispatch-trip-caption) { white-space: normal; overflow-wrap: anywhere; }
 /* Sidebar menu: 8px spacing so the longest label and its count badge fit on one line in the 250px sidebar. */
 .dispatch-sidebar nav.responsive-navigation a { gap: 8px; padding-left: 8px; padding-right: 8px; }
+/* FR-019: planned times overlap another trip; the dispatcher decides. */
+.dispatch-overlap { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--color-warning-border); border-left: 4px solid #d97706; border-radius: 12px; background: var(--color-warning-bg); color: var(--color-warning-ink); font-size: 15px; line-height: 1.55; }
+.dispatch-overlap p { margin: 0; }
+.dispatch-overlap ul.dispatch-overlap-trips { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dispatch-overlap-trips li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #fff; color: var(--color-ink, #20352f); overflow-wrap: anywhere; }

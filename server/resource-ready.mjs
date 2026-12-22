@@ -1,5 +1,4 @@
 import { check, uuid } from './errors.mjs'
-import { requireHandoverTurnaround } from './readiness.mjs'
 
 // FR-019/FR-020 (revised 17 December 2026): a dispatcher confirms that a held vehicle or driver is
 // back at the depot and ready. No position or typed reason is needed: the position is the current
@@ -9,7 +8,7 @@ export const READY_REASON='ยืนยันความพร้อม'
 // Fixed history text when the driver's own Start Trip confirms readiness after a normally completed trip.
 export const DRIVER_READY_REASON='คนขับยืนยันความพร้อมเมื่อเริ่มงานถัดไป'
 
-export async function confirmResourceReady(client,user,table,id,now,{locationId,reason,skipTurnaround=false}) {
+export async function confirmResourceReady(client,user,table,id,now,{locationId,reason}) {
   const key=table==='vehicles'?'vehicle_id':'driver_id'
   const {rows:[resource]}=await client.query(`SELECT id FROM patient_transfer.${table} WHERE id=$1 FOR UPDATE`,[id])
   check(resource,404,'Resource not found')
@@ -17,7 +16,6 @@ export async function confirmResourceReady(client,user,table,id,now,{locationId,
     WHERE s.${key}=$1 AND s.committed AND s.released_at IS NULL AND b.started_at IS NOT NULL
     AND b.status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED') LIMIT 1`,[id])
   check(!busy.length,409,'Resource still executing an active trip',{code:'RESOURCE_ACTIVE_TRIP'})
-  if(!skipTurnaround) await requireHandoverTurnaround(client,now,{[key==='vehicle_id'?'vehicleId':'driverId']:id})
   const {rows:equal}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds WHERE ${key}=$1 AND ends_at IS NULL AND starts_at >= $2 LIMIT 1`,[id,now])
   check(!equal.length,409,'Readiness must follow hold event')
   // Serialize finalization across independently confirmed resources.

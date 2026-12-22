@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { check,fields,text,uuid } from './errors.mjs'
 import { bookingRow,hydrateTrip,loadScheduling,saveTrip,enqueue } from './repository.mjs'
 import { transitionTrip } from '../src/domain/lifecycle.ts'
-import { changedReservationIssues, HOSPITAL_TURNAROUND_MINUTES } from '../src/domain/scheduling.ts'
+import { changedReservationIssues, overlappingTrips } from '../src/domain/scheduling.ts'
 
 export async function reviseDestination(client,row,user,body,route,now,preview=false) {
   check(user.role==='dispatcher',403,'Dispatcher authority required')
@@ -40,7 +40,7 @@ export async function reviseDestination(client,row,user,body,route,now,preview=f
   const seconds=Math.ceil(verified.minutes*60),source=text(verified.source,'routing source',100)
   const start=Math.max(Date.parse(now),row.status==='PICKED_UP'?pickup.recorded_at.getTime()+row.pickup_waiting_seconds*1000:0)
   const arrivalAt=new Date(start+seconds*1000).toISOString()
-  const readyAt=new Date(Math.max(row.original_ready_at.getTime(),Date.parse(arrivalAt)+HOSPITAL_TURNAROUND_MINUTES*60000)).toISOString()
+  const readyAt=new Date(Math.max(row.original_ready_at.getTime(),Date.parse(arrivalAt))).toISOString()
   const proposal={version:(current?.version??0)+1,hospitalId:hospital.id,hospitalName:hospital.name,hospitalLocationId:hospital.location_id,
     arrivalAt,readyAt,latenessSeconds:Math.max(0,Math.ceil((Date.parse(arrivalAt)-row.original_arrival_at.getTime())/1000)),
     appointmentLatenessSeconds:Math.max(0,Math.ceil((Date.parse(arrivalAt)-row.appointment_at.getTime())/1000)),recordedAt:now}
@@ -50,7 +50,13 @@ export async function reviseDestination(client,row,user,body,route,now,preview=f
   const revised={...record,continuation:{hospitalId:hospital.location_id,arrivalAt,readyAt,recordedAt:now}}
   const issues=changedReservationIssues(scheduling,{...scheduling,reservations:scheduling.reservations.map(item=>item===record?revised:item)},row.id)
   check(!issues.length,409,'Continuation conflicts; resolve downstream work or resource restrictions first',issues)
-  if(preview) return proposal
+  if(preview) {
+    // FR-019: a later arrival may now overlap this crew's next trip; the dispatcher sees it before confirming.
+    const {rows:later}=await client.query(`SELECT b.reference,s.departure_at AS "departureAt" FROM patient_transfer.bookings b
+      JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL WHERE b.id=ANY($1::uuid[]) ORDER BY s.departure_at`,
+    [overlappingTrips(scheduling,revised).map(overlap=>overlap.tripId)])
+    return {...proposal,overlaps:later}
+  }
   const trip=await hydrateTrip(client,row)
   const updated=transitionTrip(trip,{type:'REVISE_DESTINATION',hospitalId:hospital.id,reason},{id:user.id,role:user.role},body.eventId,now)
   await saveTrip(client,row,updated,user,body.eventId,now)

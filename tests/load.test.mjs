@@ -44,6 +44,12 @@ test('provisional 50-user synthetic workload reports normal, routing and export 
     expectedExecutionVersion: booking.executionVersion, command: { type } })
   const selection = (booking, vehicleId = ids.vehicle, driverId = ids.driver) => ({ eventId: randomUUID(),
     expectedRevision: booking.revision, vehicleId, driverId, originLocationId: ids.depot })
+  // FR-057: at most 20 bookings per hour, so citizen requests move through the whole-hour slots from 19 January.
+  let slots = 0
+  const nextSlot = () => {
+    const slot = Math.floor(slots++ / 20)
+    return new Date(Date.parse('2030-01-19T08:00:00+07:00') + (Math.floor(slot / 8) * 24 + slot % 8) * 3600000).toISOString()
+  }
   const intake = (actor, appointmentAt = '2030-01-18T09:00:00+07:00') => ({ consentId: actor.consentId,
     bookingFor: 'self', patientName: `ผู้ป่วยสังเคราะห์ ${actor.index}`, requesterName: 'ผู้ขอสังเคราะห์',
     contactPhone: '0800000000', pickupAddress: 'จุดรับทดสอบโหลด', latitude: 18.59, longitude: 99.05,
@@ -72,7 +78,7 @@ test('provisional 50-user synthetic workload reports normal, routing and export 
     for (const citizen of citizens) {
       citizen.consentId = (await request(citizen, '/consents', { accepted: true, noticeVersion: 'development-v1' }, 201)).id
       // Five initial requests per owner, all through API validation and transactional publication.
-      for (let n = 0; n < 5; n++) citizen.booking = await request(citizen, '/bookings', intake(citizen), 201)
+      for (let n = 0; n < 5; n++) citizen.booking = await request(citizen, '/bookings', intake(citizen, nextSlot()), 201)
     }
     for (const dispatcher of dispatchers) dispatcher.booking = await request(citizens[0], '/bookings', intake(citizens[0]), 201)
     for (const driver of actors.filter(row => row.role === 'driver')) {
@@ -100,7 +106,7 @@ test('provisional 50-user synthetic workload reports normal, routing and export 
       if (step === 0) return read('identity', '/auth/me', row => row.id === actor.id)
       if (actor.role === 'citizen') {
         switch (step % 8) {
-          case 0: return { name: 'citizen_intake', path: '/bookings', body: intake(actor), status: 201,
+          case 0: return { name: 'citizen_intake', path: '/bookings', body: intake(actor, nextSlot()), status: 201,
             validate: row => row.status === 'REQUESTED' && !!row.reference, saved: row => { actor.booking = row } }
           case 2: case 5: return bookingRead()
           case 4: return read('own_profiles', '/profiles', row => Array.isArray(row.profiles))

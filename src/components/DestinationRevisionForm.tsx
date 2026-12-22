@@ -6,7 +6,7 @@ import { staffRequest } from '../services/staffSession'
 import { DispatchButton, DispatchModal } from './DispatcherUI'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 
-interface Proposal { hospitalName: string; arrivalAt: string; readyAt: string; latenessSeconds: number; appointmentLatenessSeconds: number }
+interface Proposal { hospitalName: string; arrivalAt: string; readyAt: string; latenessSeconds: number; appointmentLatenessSeconds: number; overlaps?: { reference: string; departureAt: string }[] }
 export function DestinationRevisionForm({booking,catalog,onSaved,onBusyChange}:{booking:ApiBooking;catalog:Catalog;onSaved:()=>void;onBusyChange:(busy:boolean)=>void}) {
   const [hospitalId,setHospitalId]=useState('')
   const [latitude,setLatitude]=useState(''),[longitude,setLongitude]=useState(''),[label,setLabel]=useState(''),[reason,setReason]=useState('')
@@ -41,7 +41,7 @@ export function DestinationRevisionForm({booking,catalog,onSaved,onBusyChange}:{
     <label className="booking-field">เหตุผลเปลี่ยนโรงพยาบาล<FieldNeed /><textarea maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);invalidate()}} /></label>
     <label className="booking-checkbox"><input type="checkbox" checked={!!confirmedAt} onChange={e=>{setConfirmedAt(e.target.checked?new Date().toISOString():'');setProposal(null);eventId.current=''}} /><span>ยืนยันตำแหน่งจริงและสถานะปัจจุบันแล้ว (ภายใน 5 นาที)</span></label>
   </fieldset>{error&&!confirm&&<p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton secondary disabled={busy||!valid} onClick={()=>void send(false)}>ตรวจเส้นทางและเวลาต่อจากตำแหน่งปัจจุบัน</DispatchButton>
-  {current&&<><p>ปลายทางใหม่ {current.hospitalName} · คาดถึง {dispatchDate(current.arrivalAt)} {dispatchTime(current.arrivalAt)} น. · พร้อมรับงานต่อ {dispatchTime(current.readyAt)} น.</p><p>ช้ากว่าเป้าหมายเดิม {Math.ceil(current.latenessSeconds/60)} นาที · เลยเวลานัดเดิม {Math.ceil(current.appointmentLatenessSeconds/60)} นาที</p><DispatchButton disabled={busy} onClick={()=>{setError('');setConfirm(true)}}>ตรวจสอบและยืนยันปลายทางใหม่</DispatchButton></>}
+  {current&&<><p>ปลายทางใหม่ {current.hospitalName} · คาดถึง {dispatchDate(current.arrivalAt)} {dispatchTime(current.arrivalAt)} น.</p>{!!current.overlaps?.length&&<p className="dispatch-alert">ถึงช้ากว่าเวลาออกรถของงานถัดไป: {current.overlaps.map(trip=>`${trip.reference} (ออกรถ ${dispatchTime(trip.departureAt)} น.)`).join(', ')} กรุณาแจ้งผู้ป่วยหรือเปลี่ยนรถของงานนั้น</p>}<p>ช้ากว่าเป้าหมายเดิม {Math.ceil(current.latenessSeconds/60)} นาที · เลยเวลานัดเดิม {Math.ceil(current.appointmentLatenessSeconds/60)} นาที</p><DispatchButton disabled={busy} onClick={()=>{setError('');setConfirm(true)}}>ตรวจสอบและยืนยันปลายทางใหม่</DispatchButton></>}
   {confirm&&<DispatchModal title="ยืนยันเปลี่ยนโรงพยาบาล" onClose={()=>{if(!pending.current)setConfirm(false)}}><p>ยืนยันเดินทางต่อไปยัง {current?.hospitalName} โดยคงหมายเลขงาน เวลานัดเดิม การรับผู้ป่วย และสถานะจริงไว้ ระบบจะตรวจเส้นทางและงานถัดไปซ้ำก่อนบันทึก</p>{error&&<p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton disabled={busy||!current} onClick={()=>void send(true)}>{busy?'กำลังตรวจสอบ…':'ยืนยันปลายทางใหม่'}</DispatchButton><DispatchButton secondary disabled={busy} onClick={()=>setConfirm(false)}>กลับไปตรวจสอบ</DispatchButton></DispatchModal>}
   </section>
 }

@@ -5,6 +5,8 @@ import { dispatcherError, viewBooking, type ApiBooking, type Catalog } from './d
 import { staffRequest, useStaffSession } from './staffSession'
 import { bookingPages } from './bookingPages'
 
+const bangkokDay = (value: string) => new Date(Date.parse(value) + 7 * 3600000).toISOString().slice(0, 10)
+
 export interface DriverHistory {
   id: string; reference: string; status: string; appointmentAt: string
   villageNumber?: number; villageName?: string; hospitalName?: string; vehicleName?: string | null; originName?: string | null
@@ -23,6 +25,15 @@ export function driverStage(booking: Booking): DriverPhase {
 }
 export function nextDriverCommand(phase: DriverPhase) {
   return { assigned: 'START_TRIP', started: 'DEPART_ORIGIN', going_to_pickup: 'CONFIRM_PICKUP', patient_onboard: 'DEPART_FOR_HOSPITAL', going_to_hospital: 'CONFIRM_HANDOVER', delivered: '' }[phase]
+}
+/** FR-021: the crew's next trip that day whose planned departure comes before this trip reaches the hospital. */
+export function closeNextTrip(booking: Booking, trips: Booking[]) {
+  if (!booking.schedule || ['completed', 'cancelled'].includes(booking.status)) return undefined
+  const day = bangkokDay(booking.schedule.departureAt)
+  return trips.filter(trip => trip.id !== booking.id && trip.schedule && !['completed', 'cancelled'].includes(trip.status) && !trip.startedAt &&
+    bangkokDay(trip.schedule.departureAt) === day && Date.parse(trip.appointmentAt) > Date.parse(booking.appointmentAt) &&
+    Date.parse(trip.schedule.departureAt) < Date.parse(booking.schedule!.arrivalAt))
+    .sort((a, b) => Date.parse(a.appointmentAt) - Date.parse(b.appointmentAt))[0]
 }
 export function driverCommand(booking: Booking, type: string, reason?: string) {
   return staffRequest(`/bookings/${encodeURIComponent(booking.id)}/commands`, { eventId: crypto.randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type, ...(reason ? { reason } : {}) } })

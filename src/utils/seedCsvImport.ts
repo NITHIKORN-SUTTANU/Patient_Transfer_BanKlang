@@ -388,7 +388,7 @@ export function bookingToApiBooking(b: Booking): ApiBooking {
   )
 
   const scheduleReadyAt = b.schedule
-    ? new Date(Date.parse(b.schedule.arrivalAt) + 30 * 60000).toISOString()
+    ? new Date(Date.parse(b.schedule.arrivalAt)).toISOString()
     : null
 
   return {

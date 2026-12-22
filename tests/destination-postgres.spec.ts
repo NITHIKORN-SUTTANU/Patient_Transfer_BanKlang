@@ -133,7 +133,7 @@ test('active late continuation can overrun original hours while incident holds a
     const row=await f.request(`/bookings/${incident.id}/destination`,'dispatcher',f.body(incident))
     expect(row.status).toBe('IN_TRANSIT');expect(row.incidentOpen).toBe(true);expect(row.resourceHold).toBe(true)
     expect(Date.parse(row.destinationRevision.arrivalAt)).toBe(Date.parse('2030-01-15T10:05:00Z'))
-    expect(Date.parse(row.destinationRevision.readyAt)).toBe(Date.parse('2030-01-15T10:35:00Z'))
+    expect(Date.parse(row.destinationRevision.readyAt)).toBe(Date.parse('2030-01-15T10:05:00Z'))
     expect((await f.request(`/bookings/${row.id}`,'driver')).hospitalId).toBe(f.hospital.id)
     await f.command(row,'CONFIRM_HANDOVER',{},'driver',409)
     const resolved=await f.command(row,'RESOLVE_INCIDENT',{reason:'Actual incident resolved separately'})
@@ -146,7 +146,7 @@ test('active late continuation can overrun original hours while incident holds a
   } finally {await f.close()}
 })
 
-test('continuation protects downstream intervals atomically, including raw database commits',async()=>{
+test('continuation refuses to break a hospital-origin trip, and only warns about a later depot trip',async()=>{
   const f=await setup('IN_TRANSIT',true)
   try {
     f.control.remainingMinutes=180
@@ -157,9 +157,11 @@ test('continuation protects downstream intervals atomically, including raw datab
     const row=await f.request(`/bookings/${f.booking.id}/destination`,'dispatcher',f.body())
     expect(row.hospitalId).toBe(f.hospital.id)
     const old=following.schedules.find((s:{committed:boolean})=>s.committed)
-    await expect(f.pool.query(`INSERT INTO patient_transfer.schedules SELECT (jsonb_populate_record(NULL::patient_transfer.schedules,
-      to_jsonb(s)||jsonb_build_object('id',$2::text,'released_at',NULL,'created_at',now(),'origin_kind','depot','origin_location_id',$3::uuid,'previous_booking_id',NULL))).* FROM patient_transfer.schedules s WHERE id=$1`,[old.id,randomUUID(),ids.depot])).rejects.toMatchObject({code:'23P01'})
-    // New normal scheduling must use the effective continuation interval too.
+    // FR-019: the same trip from the depot is allowed; the next revision names it as an overlap.
+    await f.pool.query(`INSERT INTO patient_transfer.schedules SELECT (jsonb_populate_record(NULL::patient_transfer.schedules,
+      to_jsonb(s)||jsonb_build_object('id',$2::text,'released_at',NULL,'created_at',now(),'origin_kind','depot','origin_location_id',$3::uuid,'previous_booking_id',NULL))).* FROM patient_transfer.schedules s WHERE id=$1`,[old.id,randomUUID(),ids.depot])
+    const back=await f.request(`/bookings/${f.booking.id}/destination-preview`,'dispatcher',{...f.body(row,{hospitalId:ids.hospital}),eventId:undefined})
+    expect(back.overlaps).toEqual([{reference:f.next!.reference,departureAt:f.next!.schedule!.departureAt}])
     const pending=await f.get(f.next!.id)
     expect(pending.status).toBe('CANCELLED')
     expect((await f.state()).legs).toHaveLength(1)

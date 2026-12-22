@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { transitionTrip } from '../src/domain/lifecycle.ts'
 import { assignProductionTrip, modifyProductionTrip } from '../src/domain/assignment.ts'
-import { confirmReservation, routeMilliseconds } from '../src/domain/scheduling.ts'
+import { confirmReservation, freeResources, overlappingTrips, routeMilliseconds } from '../src/domain/scheduling.ts'
 import { DEFAULT_SERVICE_HOURS, isAppointmentClock, isHourlySlot } from '../src/domain/appointmentHours.ts'
 import { serviceHours } from './service-hours.mjs'
 import { ensureDailyWindows } from './daily-hours.mjs'
@@ -99,7 +99,7 @@ function inputFromSchedule(row) {
     originToPickup: { fromId: row.origin_location_id, toId: `pickup:${row.booking_id}`, minutes: Number(row.origin_to_pickup_seconds)/60 },
     pickupToHospital: { fromId: `pickup:${row.booking_id}`, toId: row.hospital_location_id, minutes: Number(row.pickup_to_hospital_seconds)/60 },
     pickupWaitingMinutes: row.pickup_waiting_seconds/60,
-    ...(!row.srs_turnaround?{historicalTurnaroundMinutes:(row.ready_at.getTime()-row.arrival_at.getTime())/60000}:{}) }
+    ...(row.ready_at>row.arrival_at?{storedTurnaroundMinutes:(row.ready_at.getTime()-row.arrival_at.getTime())/60000}:{}),...(!row.srs_turnaround?{legacy:true}:{}) }
 }
 export async function loadScheduling(client, now) {
   const { rows: [settings] } = await client.query('SELECT * FROM patient_transfer.service_settings')
@@ -251,10 +251,10 @@ async function currentConfiguration(client,row) {
   return {revision:Number(settings.revision),row:{...row,hospital_location_snapshot:hospital.location_id,hospital_location_id:hospital.location_id,
     hospital_name_snapshot:hospital.name,depot_location_snapshot:settings.depot_location_id}}
 }
-const schedulingFields=['eventId','expectedRevision','vehicleId','driverId','originLocationId','originKind','previousBookingId','pickupWaitingMinutes','reason','arrangement','bookingChanges','acceptConfiguration','expectedConfigurationRevision']
+const schedulingFields=['eventId','expectedRevision','vehicleId','driverId','originLocationId','originKind','previousBookingId','pickupWaitingMinutes','reason','arrangement','bookingChanges','acceptConfiguration','expectedConfigurationRevision','acceptOverlaps']
 export async function previewConfiguration(client,row,user,body,route,now) {
   check(user.role==='dispatcher',403,'Dispatcher authority required')
-  fields(body,schedulingFields.filter(key=>key!=='bookingChanges'),['expectedRevision','vehicleId','driverId','originLocationId'])
+  fields(body,schedulingFields.filter(key=>!['bookingChanges','acceptOverlaps'].includes(key)),['expectedRevision','vehicleId','driverId','originLocationId'])
   check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(row.revision),409,'Booking changed; reload revision')
   const candidate=await currentConfiguration(client,row)
   const {input}=await buildScheduleInput(client,candidate.row,body,route,now)
@@ -263,11 +263,28 @@ export async function previewConfiguration(client,row,user,body,route,now) {
   return {configurationRevision:candidate.revision,schedule:{...result.reservation.schedule,vehicleId:input.vehicleId,driverId:input.driverId,
     originLocationId:input.origin.locationId,originKind:input.origin.kind,previousBookingId:input.origin.previousTripId}}
 }
+// FR-019: planned times are estimates, so an overlap with another trip of the same vehicle or driver needs the
+// dispatcher's decision, not a refusal. They accept the exact trips they were shown; a new one asks again.
+async function requireOverlapDecision(client,scheduling,reservation,accepted) {
+  const overlaps=overlappingTrips(scheduling,reservation)
+  if(!overlaps.length||overlaps.every(overlap=>accepted.includes(overlap.tripId))) return overlaps
+  const {rows}=await client.query(`SELECT b.id,b.reference,b.patient_name AS "patientName",b.appointment_at AS "appointmentAt",s.departure_at AS "departureAt",s.pickup_at AS "pickupAt",s.arrival_at AS "arrivalAt"
+    FROM patient_transfer.bookings b JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
+    WHERE b.id=ANY($1::uuid[]) ORDER BY b.appointment_at`,[overlaps.map(overlap=>overlap.tripId)])
+  const {departureAt,pickupAt,arrivalAt}=reservation.schedule
+  throw new ApiError(409,'Planned times overlap another trip',{code:'SCHEDULE_OVERLAP',schedule:{departureAt,pickupAt,arrivalAt},
+    trips:rows.map(row=>({...row,...overlaps.find(overlap=>overlap.tripId===row.id),tripId:undefined})),
+    freeVehicleIds:overlaps.some(overlap=>overlap.sharesVehicle)?freeResources(scheduling,'vehicles',reservation):[],
+    freeDriverIds:overlaps.some(overlap=>overlap.sharesDriver)?freeResources(scheduling,'drivers',reservation):[]})
+}
 export async function schedulingAction(client,row,user,body,mode,route,now) {
   check(user.role==='dispatcher',403,'Dispatcher authority required')
   fields(body,schedulingFields,['eventId','expectedRevision','vehicleId','driverId','originLocationId'])
   uuid(body.eventId)
   check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision>0,400,'Valid booking revision required')
+  const acceptOverlaps=body.acceptOverlaps??[]
+  check(Array.isArray(acceptOverlaps)&&acceptOverlaps.length<=50,400,'Accepted overlaps must be a list of bookings')
+  acceptOverlaps.forEach(uuid)
   if(Object.hasOwn(body,'arrangement')) {
     fields(body.arrangement,['locationId','confirmedAt','note'],['locationId','confirmedAt','note'])
     uuid(body.arrangement.locationId);text(body.arrangement.note,'operational arrangement',1000)
@@ -331,10 +348,15 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
       ?modifyProductionTrip(state,input,{id:user.id,role:user.role},body.eventId,now,text(body.reason,'modification reason'),body.expectedRevision,body.arrangement)
       :assignProductionTrip(state,input,{id:user.id,role:user.role},body.eventId,now)
     if(!result.ok) throw new ApiError(409,'Assignment unavailable',result.issues)
+    const reservation=result.state.scheduling.reservations.find(record=>record.schedule.tripId===row.id)
+    const overlaps=await requireOverlapDecision(client,result.state.scheduling,reservation,acceptOverlaps)
     if(mode==='modify') await client.query('UPDATE patient_transfer.schedules SET released_at=$2 WHERE booking_id=$1 AND committed AND released_at IS NULL',[row.id,now])
     await persistResourceChanges(client,scheduling,result.state.scheduling,user,now)
-    await saveSchedule(client,row,input,result.state.scheduling.reservations.find(record=>record.schedule.tripId===row.id).schedule,source,now,true,body.reason)
+    await saveSchedule(client,row,input,reservation.schedule,source,now,true,body.reason)
     await saveTrip(client,row,result.state.trips[0],user,body.eventId,now)
+    if(overlaps.length) await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at)
+      SELECT $1,'ACCEPT_OVERLAP','booking',$2,'เวลาทับซ้อนกับ '||string_agg(reference,', ' ORDER BY appointment_at),$4 FROM patient_transfer.bookings WHERE id=ANY($3::uuid[])`,
+    [user.id,row.id,overlaps.map(overlap=>overlap.tripId),now])
     if(mode==='modify'&&trip.incidentOpen) await client.query(`UPDATE patient_transfer.trip_incidents SET resolved_at=$2,resolved_by=$3,resolution=$4
       WHERE booking_id=$1 AND resolved_at IS NULL`,[row.id,now,user.id,body.reason])
     await enqueue(client,row,result.state.outbox??[],body.eventId,now)

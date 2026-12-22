@@ -4,7 +4,7 @@ import { APPROVAL_UNDO_SECONDS, transitionTrip } from '../src/domain/lifecycle.t
 import { check, fields, text, uuid } from './errors.mjs'
 import { bookingRow, enqueue, hydrateTrip, saveTrip } from './repository.mjs'
 import { pickupCoordinates } from './citizen-fields.mjs'
-import { requireChainedOrigin, requireHandoverTurnaround } from './readiness.mjs'
+import { requireChainedOrigin } from './readiness.mjs'
 
 export const EXPIRED_REASON='เลยวันนัด'
 const allowedCommands = {
@@ -51,21 +51,22 @@ export async function applyCommand(client,row,user,body,now) {
   if(body.command.type==='START_TRIP') {
     // FR-019 (owner decision 19 December 2026): when every open hold on this driver and vehicle comes from a
     // trip that ended normally at the hospital, the driver's Start Trip confirms readiness itself, at this trip's
-    // origin and without the 30-minute wait. Holds from incidents, failed pickups, cancellations or ABORT still
+    // origin. Holds from incidents, failed pickups, cancellations or ABORT still
     // need the dispatcher.
     const {rows:holds}=await client.query(`SELECT h.driver_id,h.vehicle_id,b.status,b.incident_open,h.starts_at<$3 AS settled
       FROM patient_transfer.resource_holds h LEFT JOIN patient_transfer.bookings b ON b.id=h.booking_id
       WHERE (h.driver_id=$1 OR h.vehicle_id=$2) AND h.ends_at IS NULL`,[row.driver_id,row.vehicle_id,now])
     if(holds.length&&holds.every(hold=>hold.status==='COMPLETED'&&!hold.incident_open&&hold.settled)) {
       for(const [table,key,id] of [['drivers','driver_id',row.driver_id],['vehicles','vehicle_id',row.vehicle_id]]) {
-        if(holds.some(hold=>hold[key]===id)) await confirmResourceReady(client,user,table,id,now,{locationId:row.origin_location_id,reason:DRIVER_READY_REASON,skipTurnaround:true})
+        if(holds.some(hold=>hold[key]===id)) await confirmResourceReady(client,user,table,id,now,{locationId:row.origin_location_id,reason:DRIVER_READY_REASON})
       }
     }
     const {rows:held}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds WHERE (driver_id=$1 OR vehicle_id=$2)
       AND starts_at<=$3 AND (ends_at IS NULL OR ends_at>$3) LIMIT 1`,[row.driver_id,row.vehicle_id,now])
     check(!held.length,409,'Resource readiness hold blocks trip start')
     const localDay=value=>new Date(Date.parse(value)+7*3600000).toISOString().slice(0,10)
-    check(row.departure_at && localDay(now)===localDay(row.departure_at) && Date.parse(now)<row.ready_at.getTime(),409,'Trip cannot start outside its planned service day')
+    // A trip running late may still start up to 30 minutes after its planned hospital arrival.
+    check(row.departure_at && localDay(now)===localDay(row.departure_at) && Date.parse(now)<row.arrival_at.getTime()+30*60000,409,'Trip cannot start outside its planned service day')
     // FR-055: the driver's hours cover the appointment, so the trip may start before they begin.
     const {rows:shift}=await client.query(`SELECT 1 FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL AND starts_at<=$2 AND ends_at>=$2`,[row.driver_id,row.appointment_at])
     check(shift.length,409,'Driver is outside an active shift')
@@ -105,10 +106,9 @@ export async function applyCommand(client,row,user,body,now) {
     WHERE booking_id=$1 AND resolved_at IS NULL`,[row.id,user.id,now,body.command.reason])
   if(updated.resourceHold && row.vehicle_id && row.driver_id) {
     for(const [key,id] of [['vehicle_id',row.vehicle_id],['driver_id',row.driver_id]]) await client.query(`INSERT INTO patient_transfer.resource_holds(booking_id,${key},starts_at,reason,created_by)
-      VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[row.id,id,now,body.command.reason??'Hospital handover; turnaround/readiness pending',user.id])
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[row.id,id,now,body.command.reason??'Hospital handover; readiness pending',user.id])
   }
   if(['CONFIRM_READY','RESOLVE_INCIDENT'].includes(body.command.type)) {
-    await requireHandoverTurnaround(client,now,{bookingId:row.id})
     const {rows:busy}=await client.query(`SELECT 1 FROM patient_transfer.resource_holds h JOIN patient_transfer.schedules s
       ON s.vehicle_id=h.vehicle_id OR s.driver_id=h.driver_id JOIN patient_transfer.bookings b ON b.id=s.booking_id
       WHERE h.booking_id=$1 AND h.ends_at IS NULL AND b.id<>$1 AND b.started_at IS NOT NULL

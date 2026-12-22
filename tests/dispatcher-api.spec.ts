@@ -734,7 +734,7 @@ test('one press releases the held vehicle and driver from the dashboard, showing
   await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [] } }))
   await page.route('**/api/resources/ready', route => {
     posted.push(route.request().postDataJSON())
-    if (fail) { fail = false; return route.fulfill({ status: 409, json: { error: 'Turnaround not complete', details: { code: 'TURNAROUND_PENDING' } } }) }
+    if (fail) { fail = false; return route.fulfill({ status: 409, json: { error: 'Resource still executing an active trip', details: { code: 'RESOURCE_ACTIVE_TRIP' } } }) }
     held.vehicle = false; held.driver = false
     return route.fulfill({ json: { confirmed: [] } })
   })
@@ -754,7 +754,7 @@ test('one press releases the held vehicle and driver from the dashboard, showing
   await expect(dialog.getByRole('textbox')).toHaveCount(0)
   await expect(dialog.getByRole('checkbox')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('ยังไม่ครบเวลาเตรียมรถ 30 นาที')
+  await expect(dialog.getByRole('alert')).toContainText('ยังมีงานที่กำลังดำเนินอยู่')
   await dialog.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('.dispatch-notice')).toContainText('ยืนยันพร้อมรับงานแล้ว')
@@ -932,4 +932,49 @@ test('dispatcher vehicle picker and rejection dialog pass automated checks at 32
   // The cause comes first, so the dialog opens ready to choose it.
   await expect(page.getByRole('radio', { name: 'ไม่มีรถหรือคนขับว่าง' })).toBeFocused()
   await axeClean()
+})
+
+test('overlapping planned times warn with both trips; the dispatcher may assign anyway or choose again', async ({ page }) => {
+  const planned = { ...schedule, departureAt: '2026-11-30T23:30:00Z', pickupAt: '2026-11-30T23:50:00Z', arrivalAt: '2026-12-01T00:40:00Z', readyAt: '2026-12-01T00:40:00Z' }
+  const row = { ...requestRow(), status: 'SCHEDULED', patientName: 'นายสมชาย ตัวอย่าง', appointmentAt: '2026-12-01T01:00:00Z', proposedSchedule: { ...planned, vehicleId: 'ambulance', driverId: 'driver' } }
+  const sent: Record<string, unknown>[] = []
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
+    hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ', location_id: 'hospital-location' }],
+    vehicles: [{ id: 'ambulance', name: 'รถ EMS', plate: 'กข 1234', active: true, capabilities: ['standard', 'wheelchair', 'stretcher'] }, { id: 'van', name: 'รถทั่วไป', plate: 'กข 5678', active: true, capabilities: ['standard'] }],
+    drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true }],
+    locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot' } }))
+  await page.route('**/api/bookings**', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [row] } })
+    const body = route.request().postDataJSON(); sent.push(body)
+    if (!body.acceptOverlaps) return route.fulfill({ status: 409, json: { error: 'Planned times overlap another trip', details: { code: 'SCHEDULE_OVERLAP', schedule: planned,
+      trips: [{ id: 'first-trip', reference: 'BK-first', patientName: 'นางสมหญิง ตัวอย่าง', appointmentAt: '2026-12-01T00:00:00Z', departureAt: '2026-11-30T23:20:00Z', pickupAt: '2026-11-30T23:30:00Z', arrivalAt: '2026-11-30T23:40:00Z', sharesVehicle: true, sharesDriver: true }],
+      freeVehicleIds: ['van'], freeDriverIds: [] } } })
+    row.status = 'ASSIGNED'; return route.fulfill({ json: row })
+  })
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page, `/dispatcher/assignment?booking=${row.id}`)
+  await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'ยืนยันการมอบหมาย' })
+  await dialog.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()
+  const warning = dialog.getByRole('alert')
+  await expect(warning).toContainText('เวลาโดยประมาณทับซ้อนกับงานอื่นของรถและคนขับนี้')
+  await expect(warning.getByRole('listitem').nth(0)).toContainText('นัด 07:00 น. · นางสมหญิง ตัวอย่าง')
+  await expect(warning.getByRole('listitem').nth(1)).toContainText('นัด 08:00 น. · นายสมชาย ตัวอย่าง (งานนี้)ออกรถ 06:30 · รับ 06:50')
+  await expect(warning).toContainText('ออกรถงานนัด 07:00 น. เร็วขึ้น และโทรแจ้งผู้ป่วย')
+  await expect(warning).toContainText('รถอื่นที่ว่างและรองรับผู้ป่วยนี้: รถทั่วไป')
+  await expect(warning).toContainText('คนขับอื่นที่ว่าง: ไม่มี')
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/overlap-${width}.png` })
+  }
+  expect((await new AxeBuilder({ page }).include('.dispatch-overlap').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  // Going back leaves the choice open; a new attempt asks again before anything is accepted.
+  await dialog.getByRole('button', { name: 'เลือกรถหรือคนขับใหม่', exact: true }).click()
+  await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
+  await dialog.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()
+  await dialog.getByRole('button', { name: 'มอบหมายต่อ', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(sent.map(body => body.acceptOverlaps)).toEqual([undefined, undefined, ['first-trip']])
 })
