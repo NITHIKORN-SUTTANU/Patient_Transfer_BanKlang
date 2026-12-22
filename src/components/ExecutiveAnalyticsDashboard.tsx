@@ -81,8 +81,10 @@ export function ExecutiveAnalyticsDashboard({
     const aborted = statusMap.get('ABORTED') ?? 0
     const cancelledOrRejected = cancelled + rejected + aborted
 
-    const completionRate = total > 0 ? Math.round((completed / total) * 1000) / 10 : 0
-    const dropoutRate = total > 0 ? Math.round((cancelledOrRejected / total) * 1000) / 10 : 0
+    // Rates count finished requests only, so open ones do not lower them and the two add up to 100%.
+    const finished = completed + cancelledOrRejected
+    const completionRate = finished > 0 ? Math.round((completed / finished) * 1000) / 10 : null
+    const dropoutRate = finished > 0 ? Math.round((cancelledOrRejected / finished) * 1000) / 10 : null
 
     // Live PostgreSQL aggregated analytics path when no local demo overlay is active.
     if (activeBookings.length === 0 && liveAnalytics && liveAnalytics.total_bookings > 0) {
@@ -144,6 +146,7 @@ export function ExecutiveAnalyticsDashboard({
         total,
         completed,
         cancelledOrRejected,
+        finished,
         completionRate,
         dropoutRate,
         activeDays,
@@ -253,6 +256,7 @@ export function ExecutiveAnalyticsDashboard({
       total,
       completed,
       cancelledOrRejected,
+      finished,
       completionRate,
       dropoutRate,
       activeDays: daySet.size,
@@ -306,14 +310,14 @@ export function ExecutiveAnalyticsDashboard({
           <small>{hasChartData ? `เฉลี่ย ${analytics.dailyAverage} เที่ยว/วัน (${analytics.activeDays} วันให้บริการ)` : 'อ้างอิงจากยอดสรุประบบ'}</small>
         </article>
         <article className="admin-kpi-card success">
-          <span>อัตราเดินทางสำเร็จ</span>
-          <strong>{analytics.completionRate}%</strong>
-          <small>เสร็จสิ้น {analytics.completed} จาก {analytics.total} รายการ</small>
+          <span>ส่งถึงโรงพยาบาลแล้ว</span>
+          <strong>{analytics.completionRate === null ? '–' : `${analytics.completionRate}%`}</strong>
+          <small>{analytics.completed} จาก {analytics.finished} รายการที่จบแล้ว</small>
         </article>
         <article className="admin-kpi-card warn">
-          <span>อัตรายกเลิก / ปฏิเสธ</span>
-          <strong>{analytics.dropoutRate}%</strong>
-          <small>ยกเลิก ปฏิเสธ และยุติงานรวม {analytics.cancelledOrRejected} รายการ</small>
+          <span>ไม่ได้ไปส่ง</span>
+          <strong>{analytics.dropoutRate === null ? '–' : `${analytics.dropoutRate}%`}</strong>
+          <small>ยกเลิก ปฏิเสธ และยุติการเดินทาง {analytics.cancelledOrRejected} รายการ</small>
         </article>
       </div>
 
@@ -356,7 +360,7 @@ export function ExecutiveAnalyticsDashboard({
                   <span className="admin-bar-label">{item.hour} น.</span>
                   <span className="admin-bar-track" aria-hidden="true">
                     <span
-                      className={`admin-bar-fill ${item.count === analytics.topPeakHour?.count && item.count > 0 ? 'peak' : 'secondary'}`}
+                      className={`admin-bar-fill ${item.count === analytics.topPeakHour?.count && item.count > 0 ? 'peak' : 'primary'}`}
                       style={{ width: `${item.count > 0 ? Math.max(4, Math.round((item.count / analytics.maxHour) * 100)) : 0}%` }}
                     />
                   </span>
@@ -388,7 +392,7 @@ export function ExecutiveAnalyticsDashboard({
                 <li key={m.code} className="admin-bar-row">
                   <span className="admin-bar-label">{m.label}</span>
                   <span className="admin-bar-track" aria-hidden="true">
-                    <span className={`admin-bar-fill mob-${m.code}`} style={{ width: `${m.pct > 0 ? Math.max(4, m.pct) : 0}%` }} />
+                    <span className="admin-bar-fill primary" style={{ width: `${m.pct > 0 ? Math.max(4, m.pct) : 0}%` }} />
                   </span>
                   <span className="admin-bar-val">{m.count} ({m.pct}%)</span>
                 </li>
@@ -402,9 +406,9 @@ export function ExecutiveAnalyticsDashboard({
                     <li key={h.name} className="admin-bar-row">
                       <span className="admin-bar-label" title={h.name}>{h.name}</span>
                       <span className="admin-bar-track" aria-hidden="true">
-                        <span className="admin-bar-fill secondary" style={{ width: `${h.count > 0 ? Math.max(4, Math.round((h.count / analytics.maxHospital) * 100)) : 0}%` }} />
+                        <span className="admin-bar-fill primary" style={{ width: `${h.count > 0 ? Math.max(4, Math.round((h.count / analytics.maxHospital) * 100)) : 0}%` }} />
                       </span>
-                      <span className="admin-bar-val">{h.count} เที่ยว ({h.pct}%)</span>
+                      <span className="admin-bar-val">{h.count} ({h.pct}%)</span>
                     </li>
                   ))}
                 </ul>

@@ -866,3 +866,39 @@ test('add-account dialog passes automated checks at 320 px and Escape returns fo
   await page.keyboard.press('Escape')
   await expect(add).toBeFocused()
 })
+
+test('settings sections open one at a time and the page refresh reloads them', async ({ page }) => {
+  await setup(page)
+  let hospitals = [{ id: 'h1', name: 'โรงพยาบาลหนึ่ง', active: true, revision: 1, latitude: 18.5, longitude: 99 }]
+  await page.route('**/api/admin/service-data', route => route.request().method() === 'GET'
+    ? route.fulfill({ json: { hospitals, villages: [], closures: [], pendingReviewCount: 0, settings: null } }) : route.fallback())
+  await enterAdmin(page, '/admin/settings')
+  await expect(page.getByRole('table')).toHaveCount(1)
+  await page.getByRole('button', { name: /^โรงพยาบาล/ }).click()
+  await expect(page.getByRole('row', { name: /โรงพยาบาลหนึ่ง/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'จัดการศูนย์รถ', exact: true })).toHaveCount(0)
+  hospitals = [...hospitals, { ...hospitals[0], id: 'h2', name: 'โรงพยาบาลสอง' }]
+  await page.locator('.admin-shell').getByRole('button', { name: /โหลด|รีเฟรช|อัปเดต/ }).first().click()
+  await expect(page.getByRole('row', { name: /โรงพยาบาลสอง/ })).toBeVisible()
+})
+
+test('account pop-up asks before unsaved edits are lost and keeps the save button in view', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 1280, height: 700 })
+  await enterAdmin(page, '/admin/accounts')
+  const dialog = page.getByRole('dialog', { name: 'เพิ่มบัญชี', exact: true })
+  const warning = page.getByRole('dialog', { name: 'ยังไม่ได้บันทึกข้อมูล', exact: true })
+  const add = page.getByRole('button', { name: '+ เพิ่มบัญชี', exact: true })
+  await add.click()
+  await expect(dialog.getByRole('button', { name: 'บันทึก', exact: true })).toBeInViewport({ ratio: 1 })
+  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await add.click()
+  await dialog.getByLabel('ชื่อ–นามสกุล', { exact: true }).fill('ผู้ใช้ทดสอบ')
+  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await warning.getByRole('button', { name: 'กลับไปบันทึก', exact: true }).click()
+  await expect(dialog.getByLabel('ชื่อ–นามสกุล', { exact: true })).toHaveValue('ผู้ใช้ทดสอบ')
+  await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
+  await warning.getByRole('button', { name: 'ออกโดยไม่บันทึก', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})

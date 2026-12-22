@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { staffRequest } from '../services/staffSession'
 import { adminError } from '../services/adminApi'
-import { dispatchDate, dispatchTime } from '../services/dispatch'
+import { dispatchDay, dispatchTime } from '../services/dispatch'
 import { statusLabels } from '../services/dispatcherApi'
 import { AdminButton, AdminField } from './AdminForms'
 import { ServiceTable } from './ServiceTable'
@@ -34,7 +34,6 @@ const groups = [
 const shortStatus: Record<string, string> = { ABORTED: 'ยุติการเดินทาง', IN_TRANSIT: 'กำลังไปโรงพยาบาล' }
 const ended = ['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED']
 const tone = (status: string) => status === 'COMPLETED' ? 'ready' : status === 'ABORTED' ? 'danger' : status === 'REJECTED' ? 'off' : status === 'CANCELLED' ? 'neutral' : 'account-ok'
-const dayText = (iso: string) => `วัน${new Intl.DateTimeFormat('th-TH', { weekday: 'long', timeZone: 'Asia/Bangkok' }).format(new Date(iso)).replace(/^วัน/, '')}ที่ ${dispatchDate(iso)}`
 interface TripPage { trips: AdminTrip[]; nextCursor: string | null; counts?: Record<string, number> }
 
 export function AdminTripList({ refreshKey, onOpenOverview }: { refreshKey: number | null; onOpenOverview: () => void }) {
@@ -65,7 +64,7 @@ export function AdminTripList({ refreshKey, onOpenOverview }: { refreshKey: numb
   const year = Number(month.slice(0, 4)), monthLabel = `${monthNames[Number(month.slice(5)) - 1]} ${year + 543}`
   const lastYear = Math.max(Number(thisMonth().slice(0, 4)) + 1, year)
   const days = trips.reduce<{ day: string; trips: AdminTrip[] }[]>((list, trip) => {
-    const day = dayText(trip.appointmentAt)
+    const day = dispatchDay(trip.appointmentAt)
     if (list.at(-1)?.day === day) list.at(-1)!.trips.push(trip); else list.push({ day, trips: [trip] })
     return list
   }, [])

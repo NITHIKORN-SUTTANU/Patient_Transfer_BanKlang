@@ -6,6 +6,8 @@ import { adminError } from '../services/adminApi'
 import { staffRequest } from '../services/staffSession'
 import { AdminButton, AdminDeleteDialog, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
+import { ServiceSymbol } from './ServiceSymbol'
+import { useUnsavedGuard } from './useUnsavedGuard'
 
 const support = { standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' }
 const typeCapabilities: Record<string, string[]> = { 'ทั่วไป': ['standard'], EMS: ['standard', 'stretcher', 'wheelchair'] }
@@ -29,6 +31,8 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
+  const { dirty, leave, unsavedDialog } = useUnsavedGuard(JSON.stringify([name, plate, vehicleType, userId, phone, active, capabilities, reason]))
+  const requestClose = () => { if (!pending.current) leave(onClose) }
   const noun = kind === 'vehicles' ? 'รถ' : 'คนขับ'
   const driverAccounts = accounts.filter(account => account.role === 'Driver')
   const unlinkedDriverAccounts = driverAccounts.filter(account => !catalog.drivers.some(driver => driver.id !== previous?.id && driver.accountId === account.id))
@@ -56,7 +60,7 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
     catch (error) { throw new Error(adminError(error)) }
     onSaved()
   }
-  return <BookingModal title={`${previous ? 'แก้ไข' : 'เพิ่ม'}${noun}`} className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
+  return <><BookingModal title={`${previous ? 'แก้ไข' : 'เพิ่ม'}${noun}`} className="admin-modal admin-editor-modal" onClose={requestClose}>
     <form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}>
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {kind === 'vehicles' && <AdminField label="ชื่อรถ"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>}
@@ -83,18 +87,21 @@ export function AdminResourceForm({ kind, previous, catalog, accounts, activeTri
             : <p className="admin-muted">เลือกประเภทรถเพื่อกำหนดการรองรับผู้ป่วย</p>}</div>}
         <AdminToggle label={kind === 'vehicles' ? 'สถานะรถ' : 'สถานะคนขับ'} checked={active} onChange={value => { setActive(value); setConfirmation(false) }} />
         {!previous && <p className="admin-muted">{noun}ใหม่พร้อมใช้งานทันทีที่บันทึก ระบบถือว่า{noun}เริ่มงานที่ศูนย์รถทุกเช้า</p>}
-        {kind === 'drivers' && <div className="admin-hours-summary"><p className="admin-muted">เวลาทำงาน: ตามเวลาให้บริการ{serviceHours && ` ${serviceHours}`} ทุกวัน (ยกเว้นวันหยุด) ออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง{!previous && ' กำหนดวันหยุดได้หลังบันทึก ในจัดการคนขับ'}</p>{previous && onOpenDaysOff && <AdminButton secondary onClick={onOpenDaysOff}>วันหยุด / วันลา</AdminButton>}</div>}
-        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
-        {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
-        {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
-        {error && <p role="alert" className="admin-error">{error}</p>}
-        <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+        {kind === 'drivers' && <div className="admin-hours-summary"><p className="admin-muted">เวลาทำงาน: ตามเวลาให้บริการ{serviceHours && ` ${serviceHours}`} ทุกวัน (ยกเว้นวันหยุด) ออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง{!previous && ' กำหนดวันหยุดได้หลังบันทึก ในจัดการคนขับ'}</p>{previous && onOpenDaysOff && <AdminButton secondary onClick={() => leave(onOpenDaysOff)}>วันหยุด / วันลา</AdminButton>}</div>}
         {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={previous.busy !== false} aria-describedby={previous.busy ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบ{noun}</button>
           {previous.busy && <p id="delete-blocked-note" className="admin-muted">{noun}นี้มีงานที่ยังไม่เสร็จหรืองานล่วงหน้า จึงยังลบไม่ได้ ให้ย้ายงานก่อน</p>}</div>}
+        <div className="admin-save-bar">
+          {previous && !active && activeTripCount > 0 && <p role="status" className="admin-warning">พบงานมอบหมายที่ยังไม่เสร็จสิ้น {activeTripCount} งาน — กรุณาตรวจสอบและย้ายคิวก่อนปิดใช้งาน</p>}
+          {confirmation && <p className="admin-warning">กดบันทึกอีกครั้งเพื่อยืนยันการปิดใช้งาน งานที่ยังไม่เสร็จต้องได้รับการจัดการก่อน</p>}
+          {error && <p role="alert" className="admin-error">{error}</p>}
+          {dirty && !confirmation && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
+          <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+          <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+        </div>
       </fieldset>
     </form>
     {deleting && previous && <AdminDeleteDialog title={`ลบ${noun}`} name={kind === 'vehicles' ? `${previous.name}${previous.plate ? ` (${previous.plate})` : ''}` : previous.name}
       consequence={previous.used ? `${noun}นี้จะหายจากรายการและนำไปใช้งานไม่ได้อีก ประวัติงานที่เสร็จแล้วและรายงานยังคงอยู่` : `ข้อมูล${noun}นี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)`}
       hint={`ถ้าต้องการแก้${kind === 'vehicles' ? 'ชื่อหรือทะเบียน' : 'ชื่อหรือเบอร์โทร'} ให้กดยกเลิก แล้วแก้ไขแทนการลบ`} onConfirm={remove} onClose={() => setDeleting(false)} />}
-  </BookingModal>
+  </BookingModal>{unsavedDialog}</>
 }

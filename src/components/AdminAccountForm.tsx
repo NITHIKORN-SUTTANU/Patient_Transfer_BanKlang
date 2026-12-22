@@ -4,6 +4,8 @@ import type { AdminAccount } from '../data/seed'
 import { accountRoleLabels } from '../data/actors'
 import { AdminButton, AdminDeleteDialog, AdminField, AdminToggle } from './AdminForms'
 import { BookingModal } from './BookingUI'
+import { ServiceSymbol } from './ServiceSymbol'
+import { useUnsavedGuard } from './useUnsavedGuard'
 import { adminError, type StaffAccount } from '../services/adminApi'
 import { staffRequest, staffSession, useStaffSession } from '../services/staffSession'
 
@@ -19,6 +21,8 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
+  const { dirty, leave, unsavedDialog } = useUnsavedGuard(JSON.stringify([name, username, role, active, password, reason]))
+  const requestClose = () => { if (!pending.current) leave(onClose) }
   const [error, setError] = useState('')
   const activeAdminsCount = accounts.filter(account => account.role === 'Admin' && account.active).length
   const lastActiveAdminBlocked = Boolean(
@@ -57,8 +61,7 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
     catch (error) { throw new Error(adminError(error)) }
     onSaved()
   }
-  return <BookingModal title={previous ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} className="admin-modal admin-editor-modal" onClose={() => { if (!pending.current) onClose() }}>
-    <p className="admin-muted">ตรวจสอบข้อมูลให้ครบถ้วนก่อนบันทึก</p>
+  return <><BookingModal title={previous ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} className="admin-modal admin-editor-modal" onClose={requestClose}>
     <form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}>
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <AdminField label="ชื่อ–นามสกุล"><input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></AdminField>
@@ -66,17 +69,20 @@ export function AdminAccountForm({ previous, accounts = [], onClose, onSaved }: 
         <AdminField label="บทบาทและสิทธิ์"><select value={role} onChange={event => { setRole(event.target.value as AdminAccount['role']); setConfirmed(false) }}>{(['Dispatcher', 'Driver', 'Admin'] as const).map(value => <option key={value} value={value}>{accountRoleLabels[value]}</option>)}</select></AdminField>
         <AdminField label={previous ? 'รหัสผ่านใหม่ (เว้นว่างเพื่อคงเดิม)' : 'รหัสผ่านเริ่มต้น'}><input type="password" autoComplete="new-password" required={!previous} minLength={12} maxLength={512} value={password} onChange={event => { setPassword(event.target.value); setConfirmed(false) }} /></AdminField>
         <AdminToggle label="สถานะบัญชี" checked={active} onChange={value => { setActive(value); setConfirmed(false) }} on="ใช้งานอยู่" off="ระงับการใช้งาน" />
-        <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
-        {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
-        {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}
-        {error && <p role="alert" className="admin-error">{error}</p>}
-        <div className="admin-form-actions"><AdminButton secondary onClick={onClose}>ยกเลิก</AdminButton><AdminButton type="submit" disabled={busy || lastActiveAdminBlocked}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
         {previous && <div className="admin-delete-row"><button type="button" className="admin-delete-link" disabled={!!deleteBlocked} aria-describedby={deleteBlocked ? 'delete-blocked-note' : undefined} onClick={() => setDeleting(true)}>ลบบัญชี</button>
           {deleteBlocked && <p id="delete-blocked-note" className="admin-muted">{deleteBlocked}</p>}</div>}
+        <div className="admin-save-bar">
+          {lastActiveAdminBlocked && <p role="status" className="admin-warning">ไม่สามารถปิดใช้งานหรือลดสิทธิ์ผู้ดูแลระบบคนสุดท้ายได้</p>}
+          {confirmed && !lastActiveAdminBlocked && <p className="admin-warning">การเปลี่ยนสิทธิ์ ระงับบัญชี หรือเปลี่ยนรหัสผ่าน จะยกเลิกเซสชันเดิม กดบันทึกอีกครั้งเพื่อยืนยัน</p>}
+          {error && <p role="alert" className="admin-error">{error}</p>}
+          {dirty && !confirmed && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
+          <AdminField label="เหตุผลในการเปลี่ยนแปลง"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>
+          <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit" disabled={busy || lastActiveAdminBlocked}>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+        </div>
       </fieldset>
     </form>
     {deleting && previous && <AdminDeleteDialog title="ลบบัญชี" name={`${previous.name} (${previous.username})`}
       consequence={previous.used ? 'บัญชีนี้จะหายจากรายการและเข้าสู่ระบบไม่ได้อีก ประวัติการทำงานยังคงอยู่ ชื่อผู้ใช้นี้นำไปใช้กับบัญชีใหม่ได้' : 'บัญชีนี้จะถูกลบออกจากระบบ (ยังเก็บไว้ในบันทึกกิจกรรม)'}
       hint="ถ้าต้องการแก้ชื่อ บทบาท หรือรหัสผ่าน ให้กดยกเลิก แล้วแก้ไขแทนการลบ หรือระงับบัญชีชั่วคราวแทน" onConfirm={remove} onClose={() => setDeleting(false)} />}
-  </BookingModal>
+  </BookingModal>{unsavedDialog}</>
 }

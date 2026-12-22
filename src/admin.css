@@ -37,7 +37,7 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-trip-table thead th:nth-child(3) { width:25%; }
 .admin-trip-table thead th:nth-child(4) { width:20%; }
 .admin-shell .admin-panel .service-table.admin-trip-table tbody tr:not(.admin-trip-day), .admin-shell .admin-panel .service-table.admin-trip-table tbody tr:not(.admin-trip-day) > * { background:#fff; }
-.admin-shell .service-table.admin-trip-table .admin-trip-day td { padding:10px 18px; background:#f1f6f4; color:var(--admin-ink); font-size:15px; font-weight:700; }
+.admin-shell .service-table .admin-trip-day td { padding:10px 18px; background:#f1f6f4; color:var(--admin-ink); font-size:15px; font-weight:700; }
 .admin-trip-table .admin-status-pill { white-space:normal; border-radius:12px; }
 .admin-trip-none { color:var(--admin-muted); }
 @container (max-width: 760px) {
@@ -49,8 +49,8 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
   .admin-shell .service-table.admin-trip-table tbody tr > td:nth-child(n+3) { grid-column:1 / -1; }
   .admin-shell .service-table.admin-trip-table tbody td:last-child .service-cell-content { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
   .admin-shell .service-table.admin-trip-table tbody td:last-child small { margin:0; }
-  .admin-shell .service-table.admin-trip-table .admin-trip-day { margin-top:8px; border:0; background:transparent; }
-  .admin-shell .service-table.admin-trip-table .admin-trip-day td { padding:4px 2px; background:transparent; }
+  .admin-shell .service-table .admin-trip-day { margin-top:8px; border:0; background:transparent; }
+  .admin-shell .service-table .admin-trip-day td { padding:4px 2px; background:transparent; }
 }
 @media (max-width: 767px) {
   .admin-trips-heading .dispatch-report-link { width:100%; justify-content:center; }
@@ -359,12 +359,8 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-bar-label { color: #223f35; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-bar-track { height: 12px; border-radius: 999px; background: #e8f1ee; overflow: hidden; }
 .admin-bar-fill { display: block; height: 100%; border-radius: 999px; transition: width .2s ease-out; }
-.admin-bar-fill.primary { background: linear-gradient(90deg, #065a53 0%, #0d7a6f 100%); }
-.admin-bar-fill.secondary { background: linear-gradient(90deg, #25755d 0%, #389477 100%); }
-.admin-bar-fill.peak { background: linear-gradient(90deg, #b45309 0%, #d97706 100%); }
-.admin-bar-fill.mob-standard { background: #166534; }
-.admin-bar-fill.mob-wheelchair { background: #1d4ed8; }
-.admin-bar-fill.mob-stretcher { background: #b91c1c; }
+.admin-bar-fill.primary { background: var(--color-primary); }
+.admin-bar-fill.peak { background: #b45309; }
 .admin-bar-val { font-weight: 700; color: #13392e; white-space: nowrap; }
 .admin-hospital-summary { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .admin-hospital-summary li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: #f6fbf9; color: #203f35; }
@@ -512,4 +508,40 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
   .admin-shortcuts > .admin-shortcut:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .admin-panel .service-table tbody td:last-child .admin-row-actions:has(> .admin-button:only-child) { grid-template-columns: 1fr; }
   /* Status totals: one line each instead of a card each. */
+}
+
+/* Bars in one chart share the same columns, so their lengths can be compared. */
+.admin-bar-list { display:grid; grid-template-columns:fit-content(150px) minmax(0, 1fr) auto; }
+@supports (grid-template-columns: subgrid) { .admin-bar-row { grid-column:1 / -1; grid-template-columns:subgrid; } }
+@supports not (grid-template-columns: subgrid) { .admin-bar-list { grid-template-columns:minmax(0, 1fr); } .admin-bar-row { grid-template-columns:132px minmax(0, 1fr) 84px; } }
+.admin-bar-val { text-align:right; font-variant-numeric:tabular-nums; }
+/* Six overview cards: two even rows. */
+@media (min-width: 768px) { .admin-shortcuts { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+.admin-shell .admin-filters input::placeholder { color:#5c716c; opacity:1; }
+.admin-panel > .admin-filters:first-child { margin-top:0; }
+/* Settings sections. */
+.admin-settings .admin-tabs { flex-wrap:wrap; margin:0 0 22px; }
+.admin-settings .admin-tabs button { display:inline-flex; flex:1 1 auto; align-items:center; justify-content:center; gap:8px; min-width:0; }
+.admin-tab-count { font-weight:400; color:inherit; }
+.admin-settings .admin-village-heading { margin-top:0; }
+.admin-fixed-rules { margin-top:16px; }
+/* Activity log. */
+.admin-audit-table thead th:nth-child(1) { width:16%; }
+.admin-audit-table thead th:nth-child(2) { width:52%; }
+.admin-audit-table .admin-text-button { padding-inline:0; text-align:left; }
+/* Narrow screens: record cards without a line between every field. */
+@container (max-width: 760px) {
+  .admin-shell .admin-panel .service-table tbody { gap:12px; }
+  .admin-shell .admin-panel .service-table tbody th { padding:12px 14px; }
+  .admin-shell .admin-panel .service-table tbody td[data-label] { padding:6px 14px; border-bottom:0; }
+  .admin-shell .admin-panel .service-table tbody th + td[data-label] { padding-top:12px; }
+  .admin-shell .admin-panel .service-table tbody td[data-label]:last-child { padding-bottom:14px; }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody { gap:8px; }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody tr:has(td[data-label]) { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:0 12px; padding:6px 14px 12px; }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody td[data-label] { display:block; padding:0; }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody td[data-label]::before { content:none; }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody td:first-child { padding-top:11px; font-weight:700; }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody td:last-child { grid-column:2; margin-top:4px; color:var(--admin-muted); }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody td:last-child .service-cell-content { display:flex; flex-wrap:wrap; gap:0 8px; align-items:baseline; font-size:15px; }
+  .admin-shell .admin-panel .service-table.admin-audit-table tbody td:last-child small { margin:0; }
 }

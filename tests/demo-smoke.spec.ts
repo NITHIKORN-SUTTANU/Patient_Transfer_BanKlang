@@ -137,7 +137,7 @@ test('driver completes all trip steps and the job moves to history', async ({ pa
 test('admin summary cards filter the list and the result line offers clearing', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/admin')
-  await expect(page.locator('.admin-shortcut')).toHaveCount(5)
+  await expect(page.locator('.admin-shortcut')).toHaveCount(6)
   await page.getByRole('button', { name: /จัดการผู้ใช้งาน/ }).click()
   await expect(page).toHaveURL(/\/admin\/accounts$/)
   const summary = page.locator('.admin-filter-summary')

@@ -94,6 +94,8 @@ export function assignBooking(id: string, vehicleId: string, driverId: string, c
 }
 export const dispatchTime = (iso: string) => new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
 export const dispatchDate = (iso: string) => new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
+/** Day heading for grouped lists, such as วันพุธที่ 23 ธ.ค. 2569. */
+export const dispatchDay = (iso: string) => `${new Intl.DateTimeFormat('th-TH', { weekday: 'long', timeZone: 'Asia/Bangkok' }).format(new Date(iso)).replace(/^(?!วัน)/, 'วัน')}ที่ ${dispatchDate(iso)}`
 export function dispatchStatus(booking: Booking) {
   if (booking.status === 'pending') return 'รอตรวจสอบ'
   if (booking.status === 'approved') return booking.schedule ? 'รอเริ่มเดินทาง' : 'รอจัดตาราง'
