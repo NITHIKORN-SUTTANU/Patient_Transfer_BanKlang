@@ -13,7 +13,7 @@ import { catalog } from './catalog.mjs'
 import { listProfiles, saveProfile } from './profiles.mjs'
 import { adminAccounts, adminAudit, adminSummary, adminTrips, deleteAccount, saveAccount } from './admin.mjs'
 import { deleteResource, listWindows, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
-import { serviceData, saveHospital, saveVillage, saveDepot, saveClosure, saveServiceHours, saveBookingLimit, saveContactPhone } from './service-admin.mjs'
+import { serviceData, saveHospital, saveVillage, saveDepot, deleteClosure, saveClosure, saveServiceHours, saveBookingLimit, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
 import { notificationFailures,reviewNotification } from './notification-review.mjs'
 import {dispatcherAlerts,acknowledgeAlert} from './dispatcher-alerts.mjs'
@@ -205,6 +205,8 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
             return resetSeedBookings(client,user,body,now)
           }
           if(path==='/api/admin/closures') return saveClosure(client,user,body,now)
+          const closureDelete=path.match(/^\/api\/admin\/closures\/([^/]+)\/delete$/)
+          if(closureDelete) return deleteClosure(client,user,closureDelete[1],body,now)
           if(path==='/api/admin/depot') return saveDepot(client,user,body,now)
           if(path==='/api/admin/service-hours') return saveServiceHours(client,user,body,now)
           if(path==='/api/admin/booking-limit') return saveBookingLimit(client,user,body,now)

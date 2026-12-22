@@ -378,6 +378,39 @@ test('FR-053 administrator sets service hours with a reason and the current revi
   expect(fixture.writes[0]).toEqual({ opensAt: '07:00', closesAt: '18:00', reason: 'มติเทศบาล', expectedRevision: 3 })
 })
 
+test('FR-050 a service closure is deleted after one confirmation; an old reopened day can be deleted too', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const fixture = await setup(page)
+  let closures = [{ date: '2030-04-13', active: true, revision: 2, reason: 'สงกรานต์' }, { date: '2030-04-10', active: false, revision: 5, reason: 'เพิ่มผิดวัน' }]
+  const deleted: unknown[] = []
+  await page.route('**/api/admin/service-data', route => route.fulfill({ json: { hospitals: [], villages: [], closures, pendingReviewCount: 0, settings: null } }))
+  await page.route('**/api/admin/closures/*/delete', route => {
+    const date = new URL(route.request().url()).pathname.split('/').at(-2)!
+    deleted.push({ date, body: route.request().postDataJSON() }); closures = closures.filter(row => row.date !== date)
+    return route.fulfill({ json: { deleted: true, date } })
+  })
+  await enterAdmin(page, '/admin/settings')
+  await page.getByRole('button', { name: /^วันปิดบริการ/ }).click()
+  const row = page.getByRole('row').filter({ hasText: 'สงกรานต์' }), old = page.getByRole('row').filter({ hasText: 'เพิ่มผิดวัน' })
+  await expect(old.getByRole('button', { name: /^แก้ไขเหตุผล/ })).toHaveCount(0)
+  await row.getByRole('button', { name: /^ลบ วันปิดบริการ/ }).click()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/clo-390.png` })
+  await row.getByRole('button', { name: 'เก็บไว้', exact: true }).click()
+  expect(deleted).toEqual([])
+  if (process.env.SHOTS) { await page.setViewportSize({ width: 1280, height: 700 }); await page.screenshot({ path: `${process.env.SHOTS}/clo-1280.png` }); await page.setViewportSize({ width: 390, height: 844 }) }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect((await new AxeBuilder({ page }).include('.admin-settings').analyze()).violations).toEqual([])
+  await row.getByRole('button', { name: /^ลบ วันปิดบริการ/ }).click()
+  await row.getByRole('button', { name: /^ยืนยันลบ วันปิดบริการ/ }).click()
+  await expect(row).toHaveCount(0)
+  await expect(page.getByText(/^ลบวันปิดบริการ .* แล้ว เปิดให้จองวันนั้นได้อีกครั้ง$/)).toBeVisible()
+  await old.getByRole('button', { name: /^ลบ วันปิดบริการ/ }).click()
+  await old.getByRole('button', { name: /^ยืนยันลบ วันปิดบริการ/ }).click()
+  await expect(page.getByText('ยังไม่มีวันปิดบริการ', { exact: true })).toBeVisible()
+  expect(deleted).toEqual([{ date: '2030-04-13', body: { expectedRevision: 2 } }, { date: '2030-04-10', body: { expectedRevision: 5 } }])
+  expect(fixture.writes).toHaveLength(0)
+})
+
 test('FR-057 administrator sets how many bookings an hour takes, without a reason', async ({ page }) => {
   const fixture = await setup(page)
   await enterAdmin(page, '/admin/settings')

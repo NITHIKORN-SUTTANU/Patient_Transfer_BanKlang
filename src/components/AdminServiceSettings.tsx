@@ -30,6 +30,18 @@ export function AdminServiceSettings({ onChanged, refreshKey, visible = true, st
   const [version, setVersion] = useState(0)
   const [tab, setTab] = useState<Section>(startAtVillages ? 'villages' : 'general')
   const [editor, setEditor] = useState<Editor | null>(null)
+  const [removing, setRemoving] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  async function deleteClosure(row: Master, label: string) {
+    if (deleting) return
+    setDeleting(true);setError('')
+    try {
+      await staffRequest(`/admin/closures/${row.date}/delete`, {expectedRevision:row.revision})
+      setNotice(row.active ? `ลบวันปิดบริการ ${label} แล้ว เปิดให้จองวันนั้นได้อีกครั้ง` : `ลบ ${label} ออกจากรายการแล้ว`)
+      reload();onChanged()
+    } catch (error) {setError(adminError(error))}
+    finally {setRemoving('');setDeleting(false)}
+  }
   useEffect(() => {
     let active = true
     staffRequest<ServiceData>('/admin/service-data').then(result => {if (active) {setData(result);setError('')}}).catch(error => {if (active) {setData(null);setError(adminError(error))}}).finally(() => {if (active) setLoading(false)})
@@ -73,7 +85,13 @@ export function AdminServiceSettings({ onChanged, refreshKey, visible = true, st
       </>}
       {tab === 'closures' && <>
       <div className="admin-panel-heading"><h2>วันปิดบริการ</h2><AdminButton onClick={() => setEditor({kind:'closure'})}>+ เพิ่มวันปิดบริการ</AdminButton></div>
-      <ServiceTable label="ตารางวันปิดบริการ" headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => <tr key={row.date}><th scope="row">{row.date ? dispatchDate(`${row.date}T00:00:00+07:00`) : ''}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td><AdminButton secondary onClick={() => setEditor({kind:'closure',previous:row})}>จัดการวันปิดบริการ</AdminButton></td></tr>)}</ServiceTable>
+      <ServiceTable label="ตารางวันปิดบริการ" headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => {const label = dispatchDate(`${row.date}T00:00:00+07:00`);return <tr key={row.date}><th scope="row">{label}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td>{removing === row.date ? <span className="admin-closure-actions admin-day-off-confirm">
+        <button type="button" className="admin-day-off-remove-confirm" disabled={deleting} aria-label={`ยืนยันลบ วันปิดบริการ ${label}`} onClick={() => void deleteClosure(row, label)}>{deleting ? 'กำลังลบ…' : 'ยืนยันลบ'}</button>
+        <button type="button" className="admin-day-off-keep" disabled={deleting} onClick={() => setRemoving('')}>เก็บไว้</button>
+      </span> : <span className="admin-closure-actions">
+        {row.active && <AdminButton secondary aria-label={`แก้ไขเหตุผล ${label}`} onClick={() => setEditor({kind:'closure',previous:row})}>แก้ไขเหตุผล</AdminButton>}
+        <button type="button" className="admin-danger-outline" disabled={deleting} aria-label={`ลบ วันปิดบริการ ${label}`} onClick={() => setRemoving(row.date!)}><ServiceSymbol kind="trash" />ลบ</button>
+      </span>}</td></tr>})}</ServiceTable>
       </>}
     </>}
     {editor && <ServiceForm editor={editor} onClose={() => setEditor(null)} onSaved={affected => {const kind = editor.kind;if (kind === 'village' && missing.length) returnToVillages.current = true;setEditor(null);setNotice(kind === 'phone' ? 'บันทึกเบอร์โทรติดต่อเทศบาลแล้ว ผู้จองจะเห็นเบอร์ใหม่เมื่อเปิดหน้าจองครั้งถัดไป' : `บันทึกข้อมูลแล้ว มี ${affected} งานที่ต้องตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยันใหม่`);reload();onChanged()}} />}
@@ -129,8 +147,8 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
   // The village point is required while the village is active; it only estimates travel for typed addresses (FR-015).
   const hasPoint = kind === 'depot' || kind === 'hospital' || kind === 'village'
   const pointName = kind === 'depot' ? 'ศูนย์รถ' : kind === 'village' ? 'จุดอ้างอิงหมู่บ้าน' : 'โรงพยาบาล'
-  // FR-046: service hours and closing a day ask why; the contact phone and reopening a day do not.
-  const reasonNeeded = kind === 'hours' || kind === 'closure' && (active || !previous)
+  // FR-046: service hours and closing a day ask why; the contact phone and deleting a closed day do not.
+  const reasonNeeded = kind === 'hours' || kind === 'closure'
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
   const locationRequest = useRef(0)
@@ -226,7 +244,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     } catch (error) {setError(adminError(error))}
     finally {pending.current = false;setBusy(false)}
   }
-  const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:'จัดการวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ',limit:'แก้ไขจำนวนการจองต่อชั่วโมง',phone:'แก้ไขเบอร์โทรติดต่อเทศบาล'}[kind]
+  const title = {hospital:'จัดการโรงพยาบาล',village:'จัดการหมู่บ้าน',depot:'จัดการศูนย์รถ',closure:previous ? 'แก้ไขเหตุผลวันปิดบริการ' : 'เพิ่มวันปิดบริการ',hours:'แก้ไขเวลาให้บริการ',limit:'แก้ไขจำนวนการจองต่อชั่วโมง',phone:'แก้ไขเบอร์โทรติดต่อเทศบาล'}[kind]
   return <><BookingModal title={title} className={`admin-modal admin-editor-modal${hasPoint ? ' admin-parking-modal' : ''}`} onClose={requestClose}><p className="admin-muted">{kind === 'limit' ? 'นับตามชั่วโมงของเวลานัด เช่น 09:00–09:59 น. คำขอที่ถูกปฏิเสธหรือยกเลิกจะคืนที่ว่าง การเปลี่ยนจำนวนไม่กระทบการจองเดิม' : kind === 'phone' ? 'ใช้หมายเลขที่เทศบาลอนุมัติแล้ว ผู้จองเห็นเบอร์นี้ในหน้าจองผ่าน LINE และเมื่อไม่ยินยอมตามประกาศความเป็นส่วนตัว การเปลี่ยนเบอร์ไม่กระทบงานที่จองไว้' : kind === 'village' ? 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว ผู้จองเลือกหมู่บ้านจากรายการนี้' : 'ใช้ข้อมูลที่เทศบาลอนุมัติแล้ว การเปลี่ยนพิกัดจะสร้างข้อเสนอให้เจ้าหน้าที่จัดรถตรวจสอบ โดยไม่เปลี่ยนปลายทางของงานที่เริ่มแล้ว'}</p><form className="admin-form" onSubmit={event => void submit(event)} aria-busy={busy}><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     {kind === 'limit' ? <><AdminField label="จำนวนการจองต่อชั่วโมง (1–20)"><input type="number" inputMode="numeric" min="1" max="20" step="1" required value={limit} onChange={event => setLimit(event.target.value)} /></AdminField><p className="admin-muted">ไม่ควรเกินจำนวนรถที่มีคนขับพร้อม เจ้าหน้าที่จัดรถยังต้องตรวจเวลาชนกันตอนมอบหมายรถ</p></> : kind === 'phone' ? <AdminField label="เบอร์โทรติดต่อเทศบาล"><input type="tel" inputMode="tel" autoComplete="off" required maxLength={16} placeholder={previous?.contactPhone ?? '053xxxxxx'} value={phone} onChange={event => setPhone(event.target.value)} /></AdminField> : kind === 'hours' ? <><p className="admin-muted">เวลานี้เป็นทั้งเวลาที่ประชาชนจองนัดได้และเวลาทำงานของคนขับทุกคน (ยกเว้นวันหยุดของแต่ละคน) คนขับออกก่อนหรือกลับหลังเวลานี้ได้ถ้าเวลานัดอยู่ในช่วง</p><p className="admin-muted">งานที่ยังไม่เริ่มและอยู่นอกเวลาใหม่จะถูกส่งให้เจ้าหน้าที่จัดรถตรวจสอบ ตารางเดิมยังมีผลจนกว่าจะยืนยัน ไม่มีการยกเลิกอัตโนมัติ</p><TimeField label="เวลาเปิดให้บริการ" required value={opensAt} onChange={setOpensAt} /><TimeField label="เวลาปิดให้บริการ" required value={closesAt} onChange={setClosesAt} />{validServiceHours({opensAt, closesAt}) && <p className="admin-muted">ช่วงให้บริการ {Math.floor((clockMinutes(closesAt) - clockMinutes(opensAt)) / 60)} ชั่วโมง {(clockMinutes(closesAt) - clockMinutes(opensAt)) % 60} นาที</p>}</> : kind === 'closure' ? <AdminField label="วันที่ปิดบริการ"><input type="date" required readOnly={!!previous} value={date} onChange={event => setDate(event.target.value)} /></AdminField> : kind === 'village' ? <section className="admin-form-section" aria-labelledby="village-details-title">
       <h3 id="village-details-title">ข้อมูลหมู่บ้าน</h3>
@@ -273,7 +291,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
         </div>}
       </section>
     </section>}
-    {(kind === 'hospital' || kind === 'closure') && <AdminToggle label="สถานะ" checked={active} onChange={setActive} {...(kind === 'closure' ? { on: 'ปิดบริการ', off: 'เปิดบริการอีกครั้ง' } : {})} />}
+    {kind === 'hospital' && <AdminToggle label="สถานะ" checked={active} onChange={setActive} />}
     <div className={`admin-save-bar${reasonNeeded ? '' : ' admin-save-bar-plain'}`}>
       {error && <p role="alert" className="admin-error">{error}</p>}
       {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{!reasonNeeded || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}

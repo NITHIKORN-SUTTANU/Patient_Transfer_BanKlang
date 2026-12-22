@@ -126,13 +126,10 @@ test('original admin screens manage resources, windows and driver revocation thr
     await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     const closureRow=page.getByRole('row').filter({ hasText: '26 ม.ค. 2573' })
-    await closureRow.getByRole('button', { name: 'จัดการวันปิดบริการ', exact: true }).click()
-    dialog=page.getByRole('dialog')
-    await dialog.getByRole('switch', { name: 'สถานะ', exact: true }).uncheck()
-    await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
-    await expect(dialog).toHaveCount(0)
-    await expect(closureRow.getByText('เปิดบริการอีกครั้ง', { exact: true }).first()).toBeVisible()
-    expect((await api.pool.query("SELECT active FROM patient_transfer.service_closures WHERE closed_on='2030-01-26'")).rows[0].active).toBe(false)
+    await closureRow.getByRole('button', { name: /^ลบ วันปิดบริการ/ }).click()
+    await closureRow.getByRole('button', { name: /^ยืนยันลบ วันปิดบริการ/ }).click()
+    await expect(closureRow).toHaveCount(0)
+    expect((await api.pool.query("SELECT count(*)::int AS n FROM patient_transfer.service_closures WHERE closed_on='2030-01-26'")).rows[0].n).toBe(0)
   } finally {
     if (!page.isClosed()) {
       await page.unrouteAll({ behavior: 'ignoreErrors' })

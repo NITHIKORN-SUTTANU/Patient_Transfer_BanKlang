@@ -1631,6 +1631,9 @@ export async function handleDemoApiRequest<T>(
       if (typeof body?.longitude === 'number') db.settings.longitude = body.longitude
       db.settings.revision += 1
       db.configurationRevision += 1
+    } else if (/\/closures\/[^/]+\/delete$/.test(pathname)) {
+      const date = pathname.split('/').at(-2)
+      db.closures = db.closures.filter(row => row.date !== date)
     } else if (pathname.includes('/closures')) {
       db.closures.push({
         id: `cls-demo-${db.seq++}`,

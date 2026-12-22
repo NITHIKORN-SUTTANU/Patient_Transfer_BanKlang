@@ -196,3 +196,16 @@ export async function saveClosure(client,user,body,now) {
   await audit(client,user,'SET_CLOSURE','closure',null,row?version(row):null,after,typed,now)
   return {...after,affectedCount:affected,reviewRequired:affected>0}
 }
+// FR-050: deleting a closure opens the day again. Existing bookings are not changed, and work already
+// waiting for dispatcher review because of the closure keeps that review.
+export async function deleteClosure(client,user,date,body,now) {
+  check(user.role==='admin',403,'Administrator authority required')
+  fields(body,['expectedRevision'],['expectedRevision'])
+  check(/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(`${date}T00:00:00Z`))&&new Date(`${date}T00:00:00Z`).toISOString().slice(0,10)===date,400,'Invalid closure date')
+  const {rows:[row]}=await client.query("SELECT to_char(closed_on,'YYYY-MM-DD') AS date,active,revision,reason FROM patient_transfer.service_closures WHERE closed_on=$1 FOR UPDATE",[date])
+  check(row,404,'Closure not found');revision(body,row)
+  await client.query('DELETE FROM patient_transfer.service_closures WHERE closed_on=$1',[date])
+  await client.query('UPDATE patient_transfer.service_settings SET revision=revision')
+  await audit(client,user,'DELETE_CLOSURE','closure',null,version(row),null,null,now)
+  return {deleted:true,date}
+}

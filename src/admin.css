@@ -473,7 +473,9 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-day-off-table tr.is-confirming { background: #fff6f7; }
 .admin-day-off .admin-day-off-remove { padding:4px 12px; border-radius:9px; font-size:15px; }
 .admin-day-off-confirm { display: inline-flex; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }
-.admin-day-off .admin-day-off-confirm button { min-height: 44px; padding: 4px 12px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.admin-settings .admin-closure-actions { display: inline-flex; flex-flow: row nowrap; align-items: center; gap: 8px; }
+.admin-settings .admin-closure-actions button { width: auto; min-height: 44px; padding: 4px 12px; font-size: 15px; white-space: nowrap; }
+.admin-closure-actions.admin-day-off-confirm button, .admin-day-off .admin-day-off-confirm button { min-height: 44px; padding: 4px 12px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .admin-day-off-keep { border: 1px solid #c5ded6; background: white; color: var(--color-primary); }
 .admin-day-off-remove-confirm { border: 1px solid var(--color-error); background: var(--color-error); color: white; }
 @media (max-width: 600px) {

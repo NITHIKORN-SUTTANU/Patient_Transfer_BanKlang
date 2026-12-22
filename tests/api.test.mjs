@@ -709,6 +709,28 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       } finally {await pool.query('UPDATE patient_transfer.service_settings SET contact_phone=NULL')}
       assert.equal(await config(),'0800000001')
     })
+    await t.test('FR-050 deleting a closure opens the day again, keeps waiting reviews and is audited',async()=>{
+      const day={appointmentAt:'2030-03-14T09:00:00+07:00'}
+      const existing=await intake('14',day)
+      const closed=await request('/admin/closures','admin',{date:'2030-03-14',reason:'Synthetic mistake',expectedRevision:0})
+      assert.equal(closed.affectedCount,1)
+      assert.equal((await intake('14',day,422)).details.code,'BOOKING_DATE_CLOSED')
+      const remove=(role,date,expectedRevision,status)=>request(`/admin/closures/${date}/delete`,role,{expectedRevision},status)
+      await remove('officer','2030-03-14',closed.revision,403)
+      await remove('admin','2030-03-14',closed.revision+1,409)
+      await remove('admin','2030-03-15',1,404)
+      await remove('admin','2030-02-30',1,400)
+      assert.deepEqual(await remove('admin','2030-03-14',closed.revision),{deleted:true,date:'2030-03-14'})
+      assert.ok(!(await request('/admin/service-data','admin')).closures.some(row=>row.date==='2030-03-14'))
+      await intake('14',day)
+      const kept=await request(`/bookings/${existing.id}`,'officer')
+      assert.deepEqual([kept.status,kept.scheduleReviewRequired],['REQUESTED',true])
+      const audit=(await auditEvents()).find(event=>event.action==='DELETE_CLOSURE')
+      assert.deepEqual([audit.before.date,audit.before.reason,audit.after],['2030-03-14','Synthetic mistake',null])
+      // The same date can be closed again.
+      const again=await request('/admin/closures','admin',{date:'2030-03-14',reason:'Synthetic again',expectedRevision:0})
+      await remove('admin','2030-03-14',again.revision)
+    })
     await t.test('FR-057 citizens may make only the set number of bookings per hour, even at the same moment',async()=>{
       const limit=async(bookingsPerHour,status)=>request('/admin/booking-limit','admin',{bookingsPerHour,expectedRevision:(await request('/admin/service-data','admin')).settings.revision},status)
       const revision=(await request('/admin/service-data','admin')).settings.revision
