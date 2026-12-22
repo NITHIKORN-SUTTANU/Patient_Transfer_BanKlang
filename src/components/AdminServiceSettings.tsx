@@ -89,11 +89,19 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
     setLatitude(nextLat); setLongitude(nextLng); setDraftLatitude(nextLat); setDraftLongitude(nextLng); setManualError('')
   }
   // Google Maps copies a point as one "latitude, longitude" text; pasting it fills both fields and moves the pin.
-  function pasteCoordinates(event: ClipboardEvent) {
-    const pair = /^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$/.exec(event.clipboardData.getData('text'))
-    if (!pair) return
-    event.preventDefault()
+  function fillPair(text: string) {
+    const pair = /^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*\)?\s*$/.exec(text.replace(/[\u200b-\u200f\u202a-\u202e]/g, ''))
+    if (!pair) return false
     setDraftLatitude(pair[1]); setDraftLongitude(pair[2]); checkManual(pair[1], pair[2])
+    return true
+  }
+  function pasteCoordinates(event: ClipboardEvent) {
+    if (fillPair(event.clipboardData.getData('text'))) event.preventDefault()
+  }
+  // Phone keyboards can insert copied text without a paste event, so a pair that arrives in one go is split too.
+  function changeCoordinate(next: string, previousValue: string, setDraft: (value: string) => void) {
+    if (next.length - previousValue.length > 1 && fillPair(next)) return
+    setDraft(next); setManualError('')
   }
   // Only the village pop-up has a section heading above the two cards.
   const PointHeading = kind === 'village' ? 'h4' : 'h3'
@@ -168,8 +176,8 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
         <ol className="admin-point-steps">
           <li><p>เปิด Google Maps แล้วคลิกขวา (หรือกดค้างบนมือถือ) ที่ตำแหน่ง เพื่อคัดลอกพิกัด</p>
             <a className="booking-button booking-secondary admin-button" href={googleMapsUrl} target="_blank" rel="noopener noreferrer">เปิด Google Maps<span aria-hidden="true"> ↗</span><span className="sr-only"> (เปิดแท็บใหม่)</span></a></li>
-          <li><p>วางพิกัดในช่องใดก็ได้ ระบบเติมให้ทั้งสองช่องและปักหมุดทันที</p>
-            <div className="admin-point-inputs" onPaste={pasteCoordinates}><AdminField label="ละติจูด"><input type="number" step="any" min="-90" max="90" placeholder={`เช่น ${getMunicipality().mapCenter.latitude.toFixed(4)}`} value={draftLatitude} onChange={event => {setDraftLatitude(event.target.value);setManualError('')}} /></AdminField><AdminField label="ลองจิจูด"><input type="number" step="any" min="-180" max="180" placeholder={`เช่น ${getMunicipality().mapCenter.longitude.toFixed(4)}`} value={draftLongitude} onChange={event => {setDraftLongitude(event.target.value);setManualError('')}} /></AdminField><AdminButton secondary onClick={() => checkManual()}>ตรวจสอบ</AdminButton></div></li>
+          <li><p><strong>วางครั้งเดียว</strong>ในช่องใดก็ได้ ระบบแยกให้ทั้งสองช่องและปักหมุดทันที</p>
+            <div className="admin-point-inputs" onPaste={pasteCoordinates}><AdminField label="ละติจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.latitude.toFixed(4)}`} value={draftLatitude} onChange={event => changeCoordinate(event.target.value, draftLatitude, setDraftLatitude)} /></AdminField><AdminField label="ลองจิจูด"><input type="text" inputMode="decimal" autoComplete="off" placeholder={`เช่น ${getMunicipality().mapCenter.longitude.toFixed(4)}`} value={draftLongitude} onChange={event => changeCoordinate(event.target.value, draftLongitude, setDraftLongitude)} /></AdminField><AdminButton secondary onClick={() => checkManual()}>ตรวจสอบ</AdminButton></div></li>
         </ol>
         {manualError ? <p className="admin-error" role="alert">{manualError}</p> : manualPending && <p className="admin-muted">กด ตรวจสอบ เพื่อดูตำแหน่งบนแผนที่</p>}
         <p className={`admin-point-status${point ? ' is-set' : ''}`} role="status">{point && <ServiceSymbol kind="check" />}<span>{point ? `พิกัดที่เลือก ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกตำแหน่ง'}</span></p>

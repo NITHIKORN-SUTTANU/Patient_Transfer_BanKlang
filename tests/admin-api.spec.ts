@@ -481,9 +481,14 @@ test('a village point is optional and saved from the map or typed coordinates', 
   // Google Maps copies both values as one text; pasting it fills both fields and moves the pin.
   await dialog.getByLabel('ละติจูด', { exact: true }).evaluate(input => {
     const clipboardData = new DataTransfer()
-    clipboardData.setData('text', '18.59, 99.02')
+    clipboardData.setData('text', '18.58014659626096, 99.07571189188678')
     input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
   })
+  await expect(dialog.getByLabel('ละติจูด', { exact: true })).toHaveValue('18.58014659626096')
+  await expect(dialog.getByLabel('ลองจิจูด', { exact: true })).toHaveValue('99.07571189188678')
+  // A phone keyboard inserts the same text without a paste event.
+  await dialog.getByLabel('ลองจิจูด', { exact: true }).clear()
+  await dialog.getByLabel('ลองจิจูด', { exact: true }).fill('18.59, 99.02')
   await expect(dialog.getByLabel('ลองจิจูด', { exact: true })).toHaveValue('99.02')
   await expect(dialog.getByText('พิกัดที่เลือก 18.590000, 99.020000', { exact: true })).toBeVisible()
   await expect(mapsLink).toHaveAttribute('href', searchesFor('บ้านทดสอบ ตำบลบ้านกลาง'))
