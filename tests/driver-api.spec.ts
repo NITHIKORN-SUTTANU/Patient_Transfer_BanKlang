@@ -470,6 +470,11 @@ test('FR-058 a trip home goes to the hospital first and ends at the home', async
       // Earlier time first.
       await expect(page.getByRole('group', { name: 'ช่วงเวลางานตามแผน' })).toHaveText(/เวลาที่ให้ไปรับ.*09:00.*ถึงบ้านตามแผน.*09:35/)
       await expect(page.locator('.driver-current')).toContainText('บ้านเลขที่ 9')
+      // The home is the unfamiliar leg, so its map and the phone stay on the working screen.
+      await expect(page.locator('.driver-current').getByRole('link', { name: 'โทรหาผู้ติดต่อ' })).toBeVisible()
+      await page.locator('.driver-current').getByRole('button', { name: 'ดูแผนที่บ้าน', exact: true }).click()
+      expect(await destination()).toBe('18.6,99')
+      await page.keyboard.press('Escape')
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/driver-status-home.png`, fullPage: true })
     }
   }
@@ -489,6 +494,10 @@ test('FR-058 a home without a map pin keeps the hospital map and asks the driver
   await expect(page.getByRole('button', { name: 'แผนที่โรงพยาบาล', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'แผนที่บ้าน', exact: true })).toHaveCount(0)
   await expect(page.locator('.driver-route .driver-stop').nth(2)).toContainText('ไม่มีหมุดแผนที่ของบ้าน กรุณาโทรถามทาง')
+  Object.assign(row, { status: 'PICKED_UP', startedAt: '2026-11-11T08:20:00+07:00' })
+  await enterDriver(page, '/driver/status')
+  await expect(page.locator('.driver-current')).toContainText('ไม่มีหมุดแผนที่ของบ้าน กรุณาโทรถามทาง')
+  await expect(page.locator('.driver-current').getByRole('link', { name: 'โทรหาผู้ติดต่อ' })).toBeVisible()
   await enterDriver(page)
   const card = page.locator('.driver-trip')
   await expect(card).toContainText(HOME)

@@ -870,6 +870,7 @@ test('บันทึกกิจกรรม shows trip activities with booking
   const trip = { entityType: 'booking', actor: 'เจ้าหน้าที่จัดรถทดสอบ', actorRole: 'dispatcher' }
   const first = [
     { ...trip, id: '00000000-0000-4000-8000-0000000000a1', action: 'CANCEL', recordedAt: '2026-12-21T03:00:00Z', reference: 'BK-OLD', fromStatus: 'ASSIGNED', toStatus: 'CANCELLED', endReason: 'expired' },
+    { ...trip, id: '00000000-0000-4000-8000-0000000000a6', action: 'CONFIRM_HANDOVER', recordedAt: '2026-12-21T02:30:00Z', reference: 'BK-DONE', fromStatus: 'IN_TRANSIT', toStatus: 'COMPLETED', endReason: null },
     { ...trip, id: '00000000-0000-4000-8000-0000000000a2', action: 'REPORT_INCIDENT', recordedAt: '2026-12-21T02:00:00Z', actor: 'คนขับทดสอบ', actorRole: 'driver', reference: 'BK-INC', fromStatus: 'PICKED_UP', toStatus: 'PICKED_UP', endReason: null },
     { id: '00000000-0000-4000-8000-0000000000a3', action: 'UPDATE_RESOURCE', entityType: 'vehicles', recordedAt: '2026-12-21T01:00:00Z', actor: 'ผู้ดูแลทดสอบ', actorRole: 'admin', entityId: 'vehicle-1', reason: 'เปลี่ยนป้าย', before: { name: 'รถตู้ทดสอบ', plate: 'ก1', active: true }, after: { name: 'รถตู้ทดสอบ', plate: 'ก2', active: true } },
     { id: '00000000-0000-4000-8000-0000000000a5', action: 'UPDATE_CONTACT_PHONE', entityType: 'contact_phone', recordedAt: '2026-12-21T00:30:00Z', actor: 'ผู้ดูแลทดสอบ', actorRole: 'admin', reason: 'เบอร์ใหม่', before: { contactPhone: null }, after: { contactPhone: '0812345678' } },
@@ -882,6 +883,8 @@ test('บันทึกกิจกรรม shows trip activities with booking
   await enterAdmin(page, '/admin/audit')
   const table = page.locator('table')
   await expect(table).toContainText('ปิดงานเลยวันนัด BK-OLD')
+  await expect(table).toContainText('ส่งผู้ป่วยถึงปลายทาง BK-DONE')
+  await expect(table).not.toContainText('ถึงโรงพยาบาล')
   await expect(table).toContainText('มอบหมายแล้ว → ยกเลิกแล้ว · เลยวันนัด')
   await expect(table).toContainText('รายงานเหตุขัดข้อง BK-INC')
   await expect(table).toContainText('คนขับ')

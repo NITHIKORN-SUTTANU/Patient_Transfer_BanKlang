@@ -485,6 +485,8 @@ test('FR-058 the first step asks for the direction and passes checks at 320 px',
 
 test('FR-058 a trip home asks for the collection time and the home, and says so on every page', async ({ page }) => {
   const fixture = await setup(page)
+  // A profile saved from the map carries the stored "pickup point" text; for a trip home it is the home.
+  fixture.profiles[0].pickupAddress = 'จุดรับบนแผนที่'
   await page.setViewportSize({ width: 390, height: 844 })
   await consent(page, HOME)
   await page.getByRole('button', { name: 'ใช้ข้อมูลบันทึกไว้', exact: true }).click()
@@ -511,6 +513,7 @@ test('FR-058 a trip home asks for the collection time and the home, and says so 
   const main = page.locator('#booking-main')
   await expect(main.locator('.booking-review-section').first()).toContainText(HOME)
   await expect(main).toContainText('เวลาที่ให้ไปรับที่โรงพยาบาล')
+  await expect(main).toContainText('บ้านที่เลือกบนแผนที่')
   await expect(main).not.toContainText('จุดรับ')
   await expect(main).not.toContainText('นัดหมาย')
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-home.png`, fullPage: true })

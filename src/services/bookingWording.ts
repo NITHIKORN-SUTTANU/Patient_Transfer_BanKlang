@@ -20,6 +20,13 @@ const toHome: typeof toHospital = {
 }
 /** FR-058: citizen wording by direction, kept side by side so both stay complete. */
 export const bookingWording = (direction: unknown) => tripDirection(direction) === 'TO_HOME' ? toHome : toHospital
+/** Stand-in texts for a map pin without an address, as this page or the server writes them. */
+const pinTexts = { TO_HOSPITAL: [toHospital.pinned, toHospital.typed, 'จุดรับบนแผนที่'], TO_HOME: [toHome.pinned, toHome.typed, 'บ้านบนแผนที่'] }
+/** A pin chosen or saved for the other direction reads as the right kind of place in this one. */
+export function pinLabel(label: string | undefined, direction: unknown) {
+  const other = tripDirection(direction) === 'TO_HOME' ? 'TO_HOSPITAL' : 'TO_HOME'
+  return label && pinTexts[other].includes(label) ? bookingWording(direction).pinned : label
+}
 
 const staffToHospital = {
   when: 'นัด', whenTitle: 'นัดหมาย', today: 'นัดวันนี้', tomorrow: 'นัดพรุ่งนี้', place: 'จุดรับ', placeMissing: 'ไม่มีจุดรับ', placeSection: 'จุดรับและความช่วยเหลือ', placePoint: 'มีพิกัดจุดรับ',

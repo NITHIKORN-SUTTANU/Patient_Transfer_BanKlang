@@ -9,7 +9,7 @@ import { DispatchButton, DispatchModal } from './DispatcherUI'
 // of a trip are back at the depot and ready. No position or typed reason; the message written when
 // the problem was reported is shown so the dispatcher knows what happened.
 const eventLabels: Record<string, string> = {
-  REPORT_INCIDENT: 'เหตุขัดข้อง', FAILED_PICKUP: 'รับผู้ป่วยไม่สำเร็จ', CANCEL: 'ยกเลิกงาน', ABORT: 'ยุติการเดินทาง', CONFIRM_HANDOVER: 'ส่งถึงโรงพยาบาลแล้ว',
+  REPORT_INCIDENT: 'เหตุขัดข้อง', FAILED_PICKUP: 'รับผู้ป่วยไม่สำเร็จ', CANCEL: 'ยกเลิกงาน', ABORT: 'ยุติการเดินทาง', CONFIRM_HANDOVER: 'ส่งถึงปลายทางแล้ว',
 }
 const roleLabels: Record<string, string> = { driver: 'คนขับ', dispatcher: 'เจ้าหน้าที่จัดรถ', citizen: 'ผู้จอง', admin: 'ผู้ดูแลระบบ' }
 

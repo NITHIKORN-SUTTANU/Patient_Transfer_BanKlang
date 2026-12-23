@@ -11,7 +11,7 @@ import { emptyBooking, formatPhone, PATIENT_TITLES, patientNameWithTitle, thaiDa
 import type { BookingDetails } from '../services/booking'
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import { DirectionLabel } from '../components/DirectionLabel'
-import { bookingWording } from '../services/bookingWording'
+import { bookingWording, pinLabel } from '../services/bookingWording'
 import { directionLabels, type TripDirection } from '../domain/direction'
 import { bookingStatusLabel } from '../services/dispatcherApi'
 import { bookingPages } from '../services/bookingPages'
@@ -426,7 +426,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <label className="booking-field">{words.placeAddress} *<input value={draft.pickupAddress ?? ''} autoComplete="street-address" placeholder="บ้านเลขที่ หมู่บ้าน ตำบล" aria-invalid={!!errors.pickupAddress} onChange={event => update('pickupAddress', event.target.value)} />{error('pickupAddress')}</label>
     <label className="booking-field">จุดสังเกต<input value={draft.landmark ?? ''} aria-invalid={!!errors.landmark} onChange={event => update('landmark', event.target.value)} />{error('landmark')}</label></>}
     {!addressPickup && <>{allowManualPickupCoordinates && <details className="booking-address-fallback"><summary>เลือกจุดบนแผนที่ไม่ได้? ระบุพิกัดด้วยตนเอง</summary>{(['latitude', 'longitude'] as const).map(key => <label key={key} className="booking-field">{key === 'latitude' ? 'ละติจูด' : 'ลองจิจูด'}<input type="number" step="any" value={draft.pickup?.[key] ?? ''} onChange={event => { locationRequest.current += 1; setLocatingPath(null); const value = event.target.value === '' ? undefined : Number(event.target.value); update('pickup', { x: 50, y: 50, label: words.typed, ...draft.pickup, [key]: value, accuracy: undefined }) }} /></label>)}</details>}
-    <section className="booking-pickup-value" tabIndex={errors.pickup ? -1 : undefined} aria-invalid={!!errors.pickup} aria-describedby={errors.pickup ? 'pickup-error' : undefined}><p>{words.placeChosen}</p>{(draft.pickup || !errors.pickup) && <strong>{draft.pickup?.label || words.placeMissing}</strong>}{error('pickup')}</section></>}
+    <section className="booking-pickup-value" tabIndex={errors.pickup ? -1 : undefined} aria-invalid={!!errors.pickup} aria-describedby={errors.pickup ? 'pickup-error' : undefined}><p>{words.placeChosen}</p>{(draft.pickup || !errors.pickup) && <strong>{pinLabel(draft.pickup?.label, draft.direction) || words.placeMissing}</strong>}{error('pickup')}</section></>}
 
     <div className="booking-pickup-actions"><BookingButton onClick={assistanceNext}>ถัดไป →</BookingButton><BookingButton secondary onClick={() => go('patient')}>ย้อนกลับ</BookingButton></div>
   </>
@@ -448,7 +448,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       <div><dt>การเดินทางของผู้ป่วย</dt><dd>{draft.assistance}</dd></div>
       <div><dt>ความช่วยเหลือเพิ่มเติม</dt><dd>{draft.extras.length ? <ul className="booking-review-pills">{draft.extras.map(extra => <li key={extra}><ServiceSymbol kind={extra.includes('ผู้ดูแลเดินทาง') ? 'people' : 'person'} />{extra.includes('พยุงขึ้น-ลงรถ') ? 'ช่วยพยุงขึ้น-ลงรถ' : extra.includes('ผู้ดูแลเดินทาง') ? 'มีผู้ดูแลร่วมเดินทาง' : extra}</li>)}</ul> : 'ไม่ต้องการความช่วยเหลือเพิ่มเติม'}</dd></div>
     </dl></section>
-    <section className="booking-review-section"><header><h2>{words.placeTitle}</h2>{edit('assistance', words.placeTitle)}</header><dl><div><dt>{words.placeRow}</dt><dd>{addressPickup ? draft.pickupAddress : draft.pickup?.label}</dd></div><div><dt>หมู่บ้าน</dt><dd>{catalog.villages.find(row => row.id === draft.villageId)?.name}</dd></div>{addressPickup && draft.landmark && <div><dt>จุดสังเกต</dt><dd>{draft.landmark}</dd></div>}</dl></section>
+    <section className="booking-review-section"><header><h2>{words.placeTitle}</h2>{edit('assistance', words.placeTitle)}</header><dl><div><dt>{words.placeRow}</dt><dd>{addressPickup ? draft.pickupAddress : pinLabel(draft.pickup?.label, draft.direction)}</dd></div><div><dt>หมู่บ้าน</dt><dd>{catalog.villages.find(row => row.id === draft.villageId)?.name}</dd></div>{addressPickup && draft.landmark && <div><dt>จุดสังเกต</dt><dd>{draft.landmark}</dd></div>}</dl></section>
     <label className="booking-checkbox"><input type="checkbox" checked={saveProfile} disabled={sending} onChange={event => setSaveProfile(event.target.checked)} />บันทึกข้อมูลผู้ป่วยไว้ใช้ครั้งต่อไป</label>
     {showSeparateProfileSave && saveProfile && <BookingButton secondary disabled={profileBusy || sending} onClick={() => void persistProfile()}>{profileBusy ? 'กำลังบันทึก…' : profileIdToSave ? 'อัปเดตข้อมูลผู้ป่วยที่บันทึกไว้' : 'บันทึกข้อมูลผู้ป่วย'}</BookingButton>}
     {profileError && <p role="alert" className="booking-error-box">{profileError}</p>}

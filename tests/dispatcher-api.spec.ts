@@ -779,7 +779,9 @@ test('tracking lists every held trip, including a driver held alone, each with i
   await enterDispatcher(page, '/dispatcher/tracking')
   const list = page.getByRole('region', { name: 'รอยืนยันความพร้อม' })
   await expect(list).toContainText('คนขับ คนขับเดิม')
-  await expect(list).toContainText('ส่งถึงโรงพยาบาลแล้ว')
+  // The hold does not say which way the trip went (FR-058), so nothing here may name the hospital.
+  await expect(list).toContainText('ส่งถึงปลายทางแล้ว')
+  await expect(list).not.toContainText('โรงพยาบาล')
   await list.getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
   await page.getByRole('dialog', { name: 'ยืนยันพร้อมรับงาน' }).getByRole('button', { name: 'ยืนยันพร้อมรับงาน' }).click()
   await expect.poll(() => posted).toEqual([{ resources: [{ kind: 'drivers', id: 'driver' }] }])
