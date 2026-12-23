@@ -62,7 +62,9 @@ test('daily files preserve committed history, Thai text, string cells, scope and
   const sheet=workbook.getWorksheet('ใบงานรายวัน')!
   expect(sheet.rowCount).toBe(2)
   expect(sheet.getCell('A2').value).toBe(assigned.reference)
-  expect(sheet.getCell('G2').value).toBe('0800000000')
+  // FR-058: the direction follows the reference, so the contact number moved one column.
+  expect([sheet.getCell('B1').value, sheet.getCell('B2').value]).toEqual(['ทิศทาง', 'บ้าน → โรงพยาบาล'])
+  expect(sheet.getCell('H2').value).toBe('0800000000')
   expect(JSON.stringify(sheet.getRow(2).values)).not.toContain(pending.reference)
   const pdfDownload=page.waitForEvent('download')
   await report.getByRole('button',{name:'ดาวน์โหลด PDF สำหรับพิมพ์',exact:true}).click()

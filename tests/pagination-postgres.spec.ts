@@ -181,7 +181,7 @@ test('driver loads older minimized history beyond 100; ended and out-of-shift de
     expect(second.bookings).toHaveLength(3)
     expect(second.nextCursor).toBeNull()
     // Minimized history: outcome, places and times only.
-    const allowed = ['id', 'reference', 'status', 'appointmentAt', 'villageNumber', 'villageName', 'hospitalName', 'vehicleName', 'originName', 'plannedDepartureAt', 'plannedPickupAt',
+    const allowed = ['id', 'reference', 'direction', 'status', 'appointmentAt', 'villageNumber', 'villageName', 'hospitalName', 'vehicleName', 'originName', 'plannedDepartureAt', 'plannedPickupAt',
       'plannedArrivalAt', 'startedAt', 'departedAt', 'pickedUpAt', 'handoverAt', 'endedAt', 'endReason']
     for (const row of [...first.bookings, ...second.bookings]) expect(Object.keys(row).filter(key => !allowed.includes(key))).toEqual([])
     const expected = (await f.pool.query('SELECT id FROM patient_transfer.bookings ORDER BY appointment_at DESC,id DESC')).rows.map(row => row.id)
