@@ -14,7 +14,7 @@ export async function bookingResourceOptions(client,row,user,route,now) {
   try {
     const {rows:[settings]}=await client.query('SELECT depot_location_id FROM patient_transfer.service_settings')
     // The booking's own id stands in for the vehicle and driver, which do not change the times.
-    const {input}=await buildScheduleInput(client,row,{vehicleId:row.id,driverId:row.id,originLocationId:row.depot_location_snapshot??settings?.depot_location_id},route,now)
+    const {input}=await buildScheduleInput(client,row,{vehicleId:row.id,driverId:row.id,originLocationId:row.depot_location_snapshot??settings?.depot_location_id},(from,to)=>route(from,to,{optional:true}),now)
     planned=calculateSchedule(input,context.calendar)
   } catch(error) {if(!(error instanceof ApiError||error instanceof SchedulingError)) throw error}
   // A normal handover needs no dispatcher step (FR-019), so only other open holds are noted.

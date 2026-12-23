@@ -50,7 +50,7 @@ The Node.js API connects domain logic to PostgreSQL/PostGIS. React screens retai
 4. Run `npm run dev:api`. The server binds to `127.0.0.1:3001`; `API_PORT` can change the port. It never publishes a service by itself.
 5. Log in with `POST /api/auth/login`, then send `Authorization: Bearer <token>` on authenticated requests. Tokens are not logged and only their SHA-256 hashes are stored. Staff passwords use salted scrypt.
 
-`PRIVACY_NOTICE_VERSION` selects the current notice identifier (default `development-v1`, not an approved municipal notice). `FRONTEND_ORIGIN` optionally enables CORS for one exact UI origin. Set `OSRM_URL` to an approved routing service before real scheduling. Without routing configuration, schedule/assignment requests return 503 and retain the existing booking state.
+`PRIVACY_NOTICE_VERSION` selects the current notice identifier (default `development-v1`, not an approved municipal notice). `FRONTEND_ORIGIN` optionally enables CORS for one exact UI origin. Verified routes are kept in memory for 10 minutes. Set `OSRM_URL` to an approved routing service before real scheduling. Without routing configuration, schedule/assignment requests return 503 and retain the existing booking state.
 
 There is no public synthetic citizen-login endpoint or password registration for citizens. `/api/auth/line` verifies the original LIFF ID token with LINE before issuing a citizen session. The user does not have channel IDs yet, so live LINE validation remains pending. Tests inject synthetic providers or seed synthetic sessions into temporary databases; neither is a runtime login bypass.
 

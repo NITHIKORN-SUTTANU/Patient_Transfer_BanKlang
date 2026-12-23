@@ -14,7 +14,7 @@ function estimateDrivingMinutes(from, to) {
   return { minutes, source: 'ESTIMATE' }
 }
 
-export function osrmRouting(baseUrl,{minimumIntervalMs=Number(process.env.OSRM_MIN_INTERVAL_MS??0),fetcher=globalThis.fetch,userAgent=process.env.OSRM_USER_AGENT??'PatientTransfer/0.1'}={}) {
+export function osrmRouting(baseUrl,{minimumIntervalMs=Number(process.env.OSRM_MIN_INTERVAL_MS??0),fetcher=globalThis.fetch,cacheMs=10*60000,now=Date.now,userAgent=process.env.OSRM_USER_AGENT??'PatientTransfer/0.1'}={}) {
   if (!baseUrl) return async () => { throw new ApiError(503, 'Routing unavailable; request remains pending') }
   const base = new URL(baseUrl)
   if (!['http:', 'https:'].includes(base.protocol)) throw new Error('OSRM_URL must use HTTP or HTTPS')
@@ -48,12 +48,15 @@ export function osrmRouting(baseUrl,{minimumIntervalMs=Number(process.env.OSRM_M
       throw new ApiError(503, 'Routing unavailable; existing request and assignment retained')
     }
   }
-  return async(from,to)=>{
+  const busy=()=>{console.error('[OSRM BUSY]',`${queued} requests waiting`);return new ApiError(503,'Routing busy; existing request and assignment retained')}
+  const paced=async(from,to,optional)=>{
     if(!minimumIntervalMs)return request(from,to)
-    if(queued>=8)throw new ApiError(503,'Routing busy; existing request and assignment retained')
+    // Advice (FR-061) gives way: work the dispatcher is waiting for must not queue behind it.
+    if(optional&&queued>=2)throw new ApiError(503,'Routing busy; advice continues without times')
+    if(queued>=8)throw busy()
     const entered=performance.now();queued++
     const pending=tail.then(async()=>{
-      if(performance.now()-entered>8000)throw new ApiError(503,'Routing busy; existing request and assignment retained')
+      if(performance.now()-entered>8000)throw busy()
       const remaining=minimumIntervalMs-(performance.now()-lastStart)
       if(remaining>0)await new Promise(resolve=>setTimeout(resolve,Math.ceil(remaining)))
       lastStart=performance.now()
@@ -61,5 +64,19 @@ export function osrmRouting(baseUrl,{minimumIntervalMs=Number(process.env.OSRM_M
     })
     tail=pending.catch(()=>undefined)
     try{return await pending}finally{queued--}
+  }
+  // Opening a trip, calculating and assigning ask for the same two routes within minutes, so an answer is kept
+  // briefly and simultaneous requests share it. Failures and estimates are never kept.
+  const answers=new Map()
+  return (from,to,{optional=false}={})=>{
+    const key=[from.latitude,from.longitude,to.latitude,to.longitude].join()
+    const known=answers.get(key)
+    if(known&&(known.until===null||now()<known.until))return known.answer
+    const entry={until:null,answer:paced(from,to,optional)}
+    answers.delete(key);answers.set(key,entry)
+    if(answers.size>500)answers.delete(answers.keys().next().value)
+    const forget=()=>{if(answers.get(key)===entry)answers.delete(key)}
+    entry.answer.then(result=>{if(result.source==='OSRM')entry.until=now()+cacheMs;else forget()},forget)
+    return entry.answer
   }
 }
