@@ -12,7 +12,7 @@ import type { Booking } from '../data/seed'
 import { BookingButton, BookingModal, FieldNeed } from '../components/BookingUI'
 
 import { bangkokDate } from '../services/booking'
-import { dispatchDate, dispatchDay, dispatchTime } from '../services/dispatch'
+import { dispatchDate, dispatchTime } from '../services/dispatch'
 
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import { DriverTripDetails } from '../components/DriverTripDetails'
@@ -20,6 +20,7 @@ import { DriverHistoryDetails, DriverHistoryList } from '../components/DriverHis
 
 import '../booking.css'
 import '../driver.css'
+import { DriverFutureTrips } from '../components/DriverFutureTrips'
 import { Toast } from '../components/Toast'
 import { RefreshIconButton } from '../components/RefreshIconButton'
 
@@ -85,13 +86,6 @@ export function DriverPage() {
   const today = bangkokDate(now)
   const todays = open.filter(b => bangkokDate(Date.parse(b.schedule!.departureAt)) === today || !!b.startedAt)
   const future = remote.data?.future ?? []
-  // งานวันอื่น by travel day, each day in appointment order like today's list.
-  const futureDays = [...future.reduce((days, job) => {
-    const day = bangkokDate(Date.parse(job.schedule!.departureAt))
-    return days.set(day, [...days.get(day) ?? [], job])
-  }, new Map<string, Booking[]>())].sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, list]) => [day, list.sort((a, b) => Date.parse(a.appointmentAt) - Date.parse(b.appointmentAt))] as const)
-  const tomorrow = bangkokDate(now + 24 * 3600000)
   const missed = remote.data?.missed ?? []
   const history = remote.data?.history ?? []
   const historyTrip = screen === 'history' && params.has('trip') ? history.find(trip => trip.id === params.get('trip')) : undefined
@@ -169,12 +163,7 @@ export function DriverPage() {
           {(screen === 'history' ? remote.more.history : remote.more.jobs) && <div className="driver-notice"><p>แสดงเฉพาะรายการที่โหลดแล้ว</p><BookingButton secondary disabled={remote.loading || busy} onClick={() => remote.loadMore(screen === 'history' ? 'history' : 'jobs')}>{screen === 'history' ? 'โหลดประวัติเพิ่มเติม' : 'โหลดงานเพิ่มเติม'}</BookingButton></div>}
           {screen === 'dashboard' && <><div className="driver-grid driver-today-grid"><section><div className="driver-section-heading"><h2>งานที่ต้องทำ</h2>{todays.some(b => !!b.startedAt) && <span className="driver-badge active">● กำลังดำเนินการ</span>}</div>{todays.length ? tripCard(todays.find(b => !!b.startedAt) || todays[0], true) : <div className="driver-card driver-empty"><ServiceSymbol kind="check" /><h3>ไม่มีงานรับส่งวันนี้</h3><p>งานใหม่จะแสดงที่นี่เมื่อเจ้าหน้าที่มอบหมาย</p></div>}</section>{todays.length > 1 && <section><h2>งานถัดไป</h2>{todays.filter(b => b.id !== (todays.find(b => !!b.startedAt) || todays[0]).id).map(b => tripCard(b))}</section>}</div>{missed.length > 0 && <section className="driver-missed"><h2>งานที่เลยวันนัด</h2><p className="driver-helper">ยังไม่ได้เริ่มงานและเลยวันนัดแล้ว เจ้าหน้าที่จัดรถจะปิดงานนี้ ไม่ต้องดำเนินการ</p><div className="driver-grid">{missed.map(trip => <DriverTripCard key={trip.id} state="เลยวันนัด — รอเจ้าหน้าที่ปิดงาน" reference={trip.reference} pickupAt={trip.pickupAt} date={dispatchDate(trip.pickupAt)} className="is-missed">
             <dl><div><dt>หมู่บ้าน</dt><dd>หมู่ {trip.villageNumber} {trip.villageName}</dd></div><div><dt>โรงพยาบาล</dt><dd>{trip.hospitalName}</dd></div></dl>
-          </DriverTripCard>)}</div></section>}<section className="driver-future"><h2>งานวันอื่น</h2>{future.length ? futureDays.map(([day, list], index) => <section key={day} className="driver-day" aria-labelledby={`driver-day-${day}`}>
-            <div className="driver-day-heading"><h3 id={`driver-day-${day}`}>{dispatchDay(list[0].schedule!.departureAt)}</h3>{day === tomorrow && <span className="driver-day-tomorrow">พรุ่งนี้</span>}
-              {/* The last loaded day may continue on the next page, so its count waits until everything is loaded. */}
-              {!(remote.more.future && index === futureDays.length - 1) && <span className="driver-day-count">{list.length} งาน</span>}</div>
-            <div className="driver-grid">{list.map(job => tripCard(job))}</div>
-          </section>) : <p>ไม่มีงานที่ได้รับมอบหมายในวันถัดไป</p>}
+          </DriverTripCard>)}</div></section>}<section className="driver-future"><h2>งานวันอื่น</h2>{future.length ? <DriverFutureTrips trips={future} now={now} hasMore={remote.more.future} card={job => tripCard(job)} /> : <p>ไม่มีงานที่ได้รับมอบหมายในวันถัดไป</p>}
           {remote.more.future && <BookingButton secondary disabled={remote.loading || busy} onClick={() => remote.loadMore('future')}>โหลดงานวันอื่นเพิ่มเติม</BookingButton>}
           </section></>}
           {screen === 'history' && (historyTrip
