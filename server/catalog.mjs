@@ -20,7 +20,10 @@ export async function catalog(client,user,now=new Date()) {
           AND w.starts_at<(($1::timestamptz AT TIME ZONE 'Asia/Bangkok')::date+1)::timestamp AT TIME ZONE 'Asia/Bangkok'
           AND w.ends_at>(($1::timestamptz AT TIME ZONE 'Asia/Bangkok')::date)::timestamp AT TIME ZONE 'Asia/Bangkok'`,[now])
       const ids=new Set(working.map(row=>row.id))
-      for(const driver of drivers) driver.workingToday=ids.has(driver.id)
+      // FR-060: dispatchers call a driver who has not left; citizens and other drivers never receive this list.
+      const {rows:contacts}=await client.query('SELECT id,phone FROM patient_transfer.drivers')
+      const phones=new Map(contacts.map(row=>[row.id,row.phone]))
+      for(const driver of drivers) Object.assign(driver,{workingToday:ids.has(driver.id),phone:phones.get(driver.id)??null})
     }
     Object.assign(result,{vehicles,drivers,locations,depotLocationId:settings?.depot_location_id??null,configurationRevision:Number(settings?.revision??0),closures})
     if(user.role==='dispatcher') {

@@ -630,8 +630,6 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-workspace-header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 20px; }
 .dispatch-workspace-header > div > p { margin-top: 4px; color: var(--color-muted); }
 .dispatch-workspace-header > div > .dispatch-workspace-date { margin: 0 0 4px; color: var(--color-primary); font-size: 14px; font-weight: 700; }
-.dispatch-work-alert { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 14px; min-height: 44px; padding: 8px 12px; border: 1px solid #ecc1c6; border-radius: 10px; background: #fff3f5; color: var(--color-error); }
-.dispatch-work-alert span { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .dispatch-work-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0 24px; }
 .dispatch-work-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 86px; min-width: 0; padding: 14px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); color: var(--color-primary); text-align: start; }
 .dispatch-work-card:hover, .dispatch-work-card:focus-visible { border-color: var(--color-primary); background: var(--color-accent); }
@@ -960,3 +958,25 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-calendar-trip { display: grid; justify-items: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 1023px) { .dispatch-calendar-view { grid-template-columns: minmax(0, 1fr); } .dispatch-calendar-day ul { max-height: none; } }
 @media (max-width: 480px) { .dispatch-calendar-view { padding: 14px; } .dispatch-calendar-view .booking-calendar { gap: 4px 3px; } .dispatch-calendar-view .booking-calendar small.is-waiting { padding: 0 2px; } .dispatch-calendar-day li { flex-wrap: wrap; } .dispatch-calendar-day li .dispatch-button { width: 100%; } }
+
+/* FR-060: urgent work at the top of the dashboard. The left edge shows how urgent; the text always says why. */
+.dispatch-urgent { display: grid; gap: 10px; margin-bottom: 18px; padding: 16px; border: 1px solid var(--color-warning-border); border-radius: 16px; background: var(--color-warning-bg); }
+.dispatch-urgent.is-clear { padding: 10px 14px; border-color: var(--color-accent-strong); background: var(--color-accent); }
+.dispatch-urgent.is-clear p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--color-primary); font-size: 15px; font-weight: 600; }
+.dispatch-urgent.is-clear svg { width: 20px; height: 20px; }
+.dispatch-urgent header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dispatch-urgent h2 { margin: 0; color: var(--color-ink); font-size: 18px; font-weight: 700; }
+.dispatch-urgent ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dispatch-urgent li { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--color-border); border-left: 4px solid #b45309; border-radius: 12px; background: white; }
+.dispatch-urgent li.is-incident, .dispatch-urgent li.is-departure { border-left-color: var(--color-error); }
+.dispatch-urgent li.is-review, .dispatch-urgent li.is-past { border-left-color: var(--color-muted); }
+.dispatch-urgent li > div:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.dispatch-urgent li strong { color: var(--color-ink); font-size: 15px; }
+.dispatch-urgent li.is-incident strong, .dispatch-urgent li.is-departure strong { color: var(--color-error); }
+.dispatch-urgent li span { color: var(--color-muted); font-size: 14px; }
+.dispatch-urgent-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 8px; }
+.dispatch-urgent-actions .dispatch-button { width: auto; min-height: 44px; padding: 8px 14px; font-size: 14px; }
+.dispatch-urgent-call { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--color-primary); color: white; font-size: 14px; font-weight: 600; text-decoration: none; }
+.dispatch-urgent-call svg { width: 18px; height: 18px; }
+.dispatch-urgent > .dispatch-details-link { min-height: 44px; justify-self: start; }
+@media (max-width: 767px) { .dispatch-urgent { padding: 12px; } .dispatch-urgent li { flex-direction: column; align-items: stretch; } .dispatch-urgent-actions > * { flex: 1 1 auto; justify-content: center; } }

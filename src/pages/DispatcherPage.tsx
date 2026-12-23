@@ -27,6 +27,7 @@ import { PaginationControls } from '../components/PaginationControls'
 import { copyToClipboard } from '../services/clipboard'
 import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
+import { UrgentWork } from '../components/UrgentWork'
 import { DispatchCalendarView } from '../components/DispatchCalendarView'
 import { DateFilterButton } from '../components/DateFilterButton'
 import { AssistanceBadges } from '../components/AssistanceBadges'
@@ -771,7 +772,7 @@ export function DispatcherPage() {
           <RefreshIconButton disabled={remote.loading || busy} busy={remote.loading} onClick={remote.reload} />
         </div>
       </header>
-      {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">
+      {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{/* On the dashboard ต้องทำตอนนี้ lists these trips. */}{screen !== 'dashboard' && remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">
         {undoableApproval && <div className="dispatch-notice dispatch-undo-toast">
           <div>
             <p role="status">อนุมัติคำขอ {undoableApproval.booking.reference ?? undoableApproval.booking.id} · {undoableApproval.booking.patientName} แล้ว</p>
@@ -788,9 +789,8 @@ export function DispatcherPage() {
       {screen === 'assignment' && fleetOverview}
 
       {screen === 'dashboard' && <>
-        {activeIncidentBookings.length > 0 && <Link className="dispatch-work-alert" to="/dispatcher/tracking">
-          <strong>มีเหตุขัดข้อง {activeIncidentBookings.length} งาน</strong><span>ตรวจสอบเหตุขัดข้อง →</span>
-        </Link>}
+        {remote.data && <UrgentWork bookings={state.bookings} catalog={remote.data.catalog} reviewIds={new Set(remote.data.rows.filter(row => row.scheduleReviewRequired).map(row => row.id))} now={now} disabled={busy}
+          onOpen={openDetails} onAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} onReady={setReadyHold} onExpire={openExpire} />}
         <section className="dispatch-work-actions" aria-label="ภาพรวมคำขอ">
           <button type="button" className="dispatch-work-card dispatch-work-card-priority" onClick={showRequestQueue}>
             <span className="dispatch-work-icon"><ServiceSymbol kind="list" /></span>

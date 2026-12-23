@@ -1,0 +1,37 @@
+/** FR-060: how long after the planned departure a trip that has not left is shown to the dispatcher. */
+export const DEPARTURE_GRACE_MINUTES = 10
+const MINUTE = 60_000, DAY = 24 * 60 * MINUTE
+const ENDED = ['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED'], WAITING = ['REQUESTED', 'APPROVED', 'SCHEDULED']
+
+interface Trip { id: string; apiStatus?: string; appointmentAt: string; startedAt?: string | null; incidentOpen?: boolean; resourceHold?: boolean; schedule?: { departureAt: string } }
+interface Hold { bookingId: string | null; event: { command: string } | null }
+/** Most urgent first. */
+const kinds = ['incident', 'departure', 'waiting', 'ready', 'review', 'past'] as const
+export type UrgentKind = typeof kinds[number]
+export type UrgentItem<B, H> = { kind: Exclude<UrgentKind, 'ready'>; booking: B; hold?: undefined; minutesLate?: number } | { kind: 'ready'; booking?: undefined; hold: H; minutesLate?: undefined }
+
+const bangkokDay = (ms: number) => new Date(ms + 7 * 60 * MINUTE).toISOString().slice(0, 10)
+
+/** FR-060: what needs the dispatcher now, each trip once under its most urgent reason, earliest first within a reason. */
+export function urgentWork<B extends Trip, H extends Hold>({ bookings, holds, reviewIds, now }: { bookings: B[]; holds: H[]; /** Trips to check after a settings change. */ reviewIds: ReadonlySet<string>; now: number }): UrgentItem<B, H>[] {
+  const today = bangkokDay(now), tomorrow = bangkokDay(now + DAY)
+  const items: { item: UrgentItem<B, H>; at: number }[] = []
+  for (const booking of bookings) {
+    const status = booking.apiStatus ?? ''
+    if (ENDED.includes(status)) continue
+    const appointment = Date.parse(booking.appointmentAt), day = bangkokDay(appointment)
+    const departure = booking.schedule ? Date.parse(booking.schedule.departureAt) : NaN
+    const notLeft = status === 'ASSIGNED' && bangkokDay(Number.isFinite(departure) ? departure : appointment) === today && now - departure >= DEPARTURE_GRACE_MINUTES * MINUTE
+    const waiting = WAITING.includes(status)
+    const kind = booking.incidentOpen || booking.resourceHold ? 'incident'
+      : notLeft ? 'departure'
+      : waiting && (day === today || day === tomorrow) ? 'waiting'
+      : reviewIds.has(booking.id) && !booking.startedAt && day >= today ? 'review'
+      : (waiting || status === 'ASSIGNED') && !booking.startedAt && day < today ? 'past' : null
+    if (kind) items.push({ item: { kind, booking, ...(kind === 'departure' ? { minutesLate: Math.floor((now - departure) / MINUTE) } : {}) }, at: appointment })
+  }
+  // After a normal handover the driver's next Start Trip confirms readiness (FR-019), so only other holds need the dispatcher.
+  const incidents = new Set(items.filter(({ item }) => item.kind === 'incident').map(({ item }) => item.booking!.id))
+  for (const hold of holds) if (hold.event?.command !== 'CONFIRM_HANDOVER' && !(hold.bookingId && incidents.has(hold.bookingId))) items.push({ item: { kind: 'ready', hold }, at: 0 })
+  return items.sort((a, b) => kinds.indexOf(a.item.kind) - kinds.indexOf(b.item.kind) || a.at - b.at).map(({ item }) => item)
+}

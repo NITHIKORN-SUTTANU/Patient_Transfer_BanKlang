@@ -273,7 +273,7 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   })
   await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
   await enterDispatcher(page)
-  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  await page.locator('#dispatch-queue').getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   const review = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
   await expect(review.getByRole('heading', { level: 3 })).toHaveText([row.patientName, 'นัดหมาย', 'จุดรับและความช่วยเหลือ', 'ผู้ติดต่อ'])
   await expect(review.locator('.dispatch-appointment')).toContainText('โรงพยาบาลทดสอบ')
@@ -304,7 +304,7 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   if (desktopViewport) await page.setViewportSize(desktopViewport)
   await page.keyboard.press('Escape')
   await expect(page.locator('html')).toHaveCSS('overflow-y', 'visible')
-  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  await page.locator('#dispatch-queue').getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   const approve = review.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })
   const confirmation = page.getByRole('dialog', { name: 'ยืนยันอนุมัติคำขอ' })
   const confirmApproval = confirmation.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true })
@@ -491,7 +491,7 @@ test('a typed address is approved in one press without coordinates', async ({ pa
   await page.getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
   await expect(page.locator('.dispatch-notice')).toContainText('อนุมัติคำขอ')
   expect(commands).toEqual([{ type: 'APPROVE' }])
-  await page.getByRole('button', { name: 'จัดรถ →', exact: true }).click()
+  await page.locator('#dispatch-assignment-queue').getByRole('button', { name: 'จัดรถ →', exact: true }).click()
   await expect(page.getByText('ผู้จองกรอกที่อยู่โดยไม่ปักหมุด เวลาเดินทางเป็นค่าประมาณจากหมู่บ้านที่เลือก')).toBeVisible()
 })
 
@@ -510,7 +510,7 @@ test('approval pop-up accepts optional pickup coordinates and submits once', asy
     return route.fulfill({ json: approved })
   })
   await enterDispatcher(page)
-  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  await page.locator('#dispatch-queue').getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   const popup = page.getByRole('dialog', { name: 'รายละเอียดงาน' })
   const approve = popup.getByRole('button', { name: 'อนุมัติคำขอ', exact: true })
   const latitude = popup.getByRole('spinbutton', { name: 'ละติจูด' })
@@ -572,7 +572,7 @@ test('rejection requires a reason and retains it after a stale response', async 
   })
   await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
   await enterDispatcher(page)
-  await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  await page.locator('#dispatch-queue').getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   await page.getByRole('button', { name: 'ปฏิเสธคำขอ', exact: true }).click()
   await page.getByRole('button', { name: 'ยืนยันปฏิเสธคำขอ', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('กรุณาเลือกสาเหตุที่ปฏิเสธ')
@@ -1190,4 +1190,57 @@ test('FR-059 the calendar shows which days have work waiting, and one date is sh
   expect((await new AxeBuilder({ page }).include('.dispatch-calendar-view').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
   await items.nth(1).getByRole('button', { name: 'จัดรถ →', exact: true }).click()
   await expect(page).toHaveURL(/\/dispatcher\/assignment\?booking=late$/)
+})
+
+test('FR-060 the dashboard lists what needs action now, most urgent first, with its next step', async ({ page }) => {
+  const at = (day: string, clock: string) => `2026-12-${day}T${clock}:00+07:00`
+  const trip = (id: string, patientName: string, status: string, day: string, clock: string, extra = {}) => ({ ...requestRow(), id, reference: `BK-${id}`, patientName, status, appointmentAt: at(day, clock), ...extra })
+  const crew = (day: string, clock: string) => ({ vehicleId: 'vehicle', driverId: 'driver', schedule: { ...schedule, departureAt: at(day, clock), pickupAt: at(day, clock), arrivalAt: at(day, clock) } })
+  let rows = [trip('late', 'ผู้ป่วยรอรถ', 'ASSIGNED', '01', '10:00', { ...crew('01', '08:00'), contactPhone: '0811111111' }), trip('tomorrow', 'ผู้ป่วยพรุ่งนี้', 'APPROVED', '02', '09:00'),
+    trip('new', 'ผู้ป่วยคำขอใหม่', 'REQUESTED', '02', '11:00', { direction: 'TO_HOME' }), trip('incident', 'ผู้ป่วยรถเสีย', 'PICKED_UP', '01', '09:00', { ...crew('01', '07:30'), startedAt: at('01', '07:30'), incidentOpen: true, resourceHold: true }),
+    trip('review', 'ผู้ป่วยตรวจตาราง', 'ASSIGNED', '08', '09:00', { ...crew('08', '08:00'), scheduleReviewRequired: true }), trip('past', 'ผู้ป่วยเลยนัด', 'REQUESTED', '01', '09:00', { appointmentAt: '2026-11-30T09:00:00+07:00' }),
+    trip('calm', 'ผู้ป่วยปกติ', 'ASSIGNED', '02', '10:00', crew('02', '09:00'))]
+  await page.clock.setFixedTime(new Date(at('01', '08:12')))
+  await mockDispatcherLogin(page)
+  let holds = [{ bookingId: 'ended', reference: 'BK-ended', status: 'ABORTED', since: at('01', '07:00'), vehicleIds: ['vehicle'], driverIds: [], event: { command: 'REPORT_INCIDENT', reason: 'ยางแตก', role: 'driver', name: 'คนขับทดสอบ', at: at('01', '07:00') } }]
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }],
+    vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false }], drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false, phone: '0822222222' }],
+    locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot', holds } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: rows } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  const list = page.getByRole('region', { name: 'ต้องทำตอนนี้' })
+  const items = list.getByRole('listitem')
+  await expect(list).toContainText('7 เรื่อง')
+  await expect(items).toHaveCount(5)
+  await list.getByRole('button', { name: 'ดูทั้งหมด (อีก 2)', exact: true }).click()
+  await expect(items).toHaveText([/มีเหตุขัดข้อง.*ผู้ป่วยรถเสีย/, /ยังไม่กดออกรถ · ช้า 12 นาที.*ผู้ป่วยรอรถ.*คนขับทดสอบ/, /พรุ่งนี้ยังไม่จัดรถ.*ผู้ป่วยพรุ่งนี้.*นัด 09:00 น\./, /พรุ่งนี้ยังไม่อนุมัติ.*ผู้ป่วยคำขอใหม่.*รับที่ รพ\. 11:00 น\./, /รอยืนยันความพร้อม.*รถทดสอบ/, /ตรวจตารางหลังเปลี่ยนการตั้งค่า.*ผู้ป่วยตรวจตาราง/, /เลยวันนัด.*ผู้ป่วยเลยนัด/])
+  await expect(list).not.toContainText('ผู้ป่วยปกติ')
+  await expect(items.nth(1).getByRole('link', { name: 'โทรคนขับ', exact: true })).toHaveAttribute('href', 'tel:0822222222')
+  await expect(items.nth(1).getByRole('link', { name: 'โทรผู้จอง', exact: true })).toHaveAttribute('href', 'tel:0811111111')
+  // The list replaces the separate dashboard warnings.
+  await expect(page.locator('.dispatch-work-alert')).toHaveCount(0)
+  await expect(page.getByText('มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า')).toHaveCount(0)
+  for (const [index, button, title] of [[0, 'ดูงาน →', 'ติดตามสถานะงานรับส่ง'], [3, 'ตรวจสอบ →', 'รายละเอียดงาน'], [4, 'ยืนยันพร้อม →', 'ยืนยันพร้อมรับงาน'], [6, 'ปิดงาน →', 'ยืนยันปิดงานเลยวันนัด']] as const) {
+    await items.nth(index).getByRole('button', { name: button, exact: true }).click()
+    await expect(page.getByRole('dialog', { name: title })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'มุมมองปฏิทิน', exact: true }).click()
+  await expect(list).toBeVisible()
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 850 })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/now-${width}.png`, fullPage: false })
+    if (process.env.SHOTS) await list.screenshot({ path: `${process.env.SHOTS}/nowlist-${width}.png` })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  expect((await new AxeBuilder({ page }).include('.dispatch-urgent').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  await items.nth(2).getByRole('button', { name: 'จัดรถ →', exact: true }).click()
+  await expect(page).toHaveURL(/\/dispatcher\/assignment\?booking=tomorrow$/)
+  // Nothing waiting: one quiet line.
+  rows = [rows[6]]; holds = []
+  await enterDispatcher(page)
+  await expect(list).toHaveText(/ไม่มีงานเร่งด่วน/)
+  await expect(items).toHaveCount(0)
 })
