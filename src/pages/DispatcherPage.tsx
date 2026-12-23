@@ -27,6 +27,7 @@ import { PaginationControls } from '../components/PaginationControls'
 import { copyToClipboard } from '../services/clipboard'
 import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
+import { DispatchCalendarView } from '../components/DispatchCalendarView'
 import { DateFilterButton } from '../components/DateFilterButton'
 import { AssistanceBadges } from '../components/AssistanceBadges'
 import { DirectionLabel } from '../components/DirectionLabel'
@@ -52,6 +53,8 @@ const APPROVAL_UNDO_TOAST_MS = 5_000
 // Called from the approval handler (not during render).
 const undoDeadline = () => Date.now() + APPROVAL_UNDO_TOAST_MS
 const DASHBOARD_VIEW_KEY = 'dispatcher.dashboardView'
+type DashboardView = 'board' | 'map' | 'calendar'
+const dashboardViews: [DashboardView, string][] = [['board', 'มุมมองตารางงาน'], ['map', 'มุมมองแผนที่รายวัน'], ['calendar', 'มุมมองปฏิทิน']]
 // After final assignment a booking is a trip: it is tracked and operated from one dialog.
 const isTripBooking = (booking: Booking) => !['REQUESTED', 'APPROVED', 'SCHEDULED', 'REJECTED'].includes(booking.apiStatus || '')
 const tripSteps = (booking: Booking) => ['ออกรถ', 'รับผู้ป่วย', 'นำส่ง', staffWording(booking.direction).arriveShort]
@@ -198,11 +201,12 @@ export function DispatcherPage() {
   const [monitoringPageState, setMonitoringPageState] = useState({ key: monitoringFilterKey, page: 1 })
   const monitoringPage = monitoringPageState.key === monitoringFilterKey ? monitoringPageState.page : 1
   const setMonitoringPage = (nextPage: number) => setMonitoringPageState({ key: monitoringFilterKey, page: nextPage })
-  const [dashboardView, setDashboardView] = useState<'board' | 'map'>(() => {
-    try { return localStorage.getItem(DASHBOARD_VIEW_KEY) === 'map' ? 'map' : 'board' } catch { return 'board' }
+  const [dashboardView, setDashboardView] = useState<DashboardView>(() => {
+    try { return dashboardViews.find(([view]) => view === localStorage.getItem(DASHBOARD_VIEW_KEY))?.[0] ?? 'board' } catch { return 'board' }
   })
+  const [chosenDate, setChosenDate] = useState<'ALL' | string | null>(null)
   // Remember only the dispatcher's explicit choice; shortcuts that jump to the queue do not change it.
-  function chooseDashboardView(view: 'board' | 'map') {
+  function chooseDashboardView(view: DashboardView) {
     setDashboardView(view)
     try { localStorage.setItem(DASHBOARD_VIEW_KEY, view) } catch { /* preference is optional */ }
   }
@@ -474,11 +478,9 @@ export function DispatcherPage() {
     : state.vehicles
   const totalFleetCount = fleetVehiclesForCap.length
   const activeFleetVehicles = fleetVehiclesForCap.filter(v => v.active && !v.held)
-  const focusDate = selected
-    ? bangkokDateFromMs(Date.parse(selected.appointmentAt))
-    : queue[0]
-    ? bangkokDateFromMs(Date.parse(queue[0].appointmentAt))
-    : today
+  // One date for the calendar, map and timeline (FR-059): today, or the next day with trips, until the dispatcher chooses.
+  const tripDays = state.bookings.filter(b => !['CANCELLED', 'REJECTED'].includes(b.apiStatus ?? '')).map(b => bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)))
+  const dashboardDate = chosenDate ?? tripDays.filter(day => day >= today).sort()[0] ?? today
   const fleetTrips = state.bookings.filter(b => {
     if (!b.vehicleId || !isNonTerminalBooking(b)) return false
     if (hasStartedTrip(b)) return true
@@ -812,19 +814,22 @@ export function DispatcherPage() {
         <div className="dispatch-work-view-heading">
           <h2>คิวงานรับส่ง</h2>
           <div className="dispatch-view-switcher" role="group" aria-label="รูปแบบการแสดงผลงานจัดรถ">
-            <button type="button" className={`dispatch-view-btn ${dashboardView === 'board' ? 'active' : ''}`} aria-pressed={dashboardView === 'board'} onClick={() => chooseDashboardView('board')}>มุมมองตารางงาน</button>
-            <button type="button" className={`dispatch-view-btn ${dashboardView === 'map' ? 'active' : ''}`} aria-pressed={dashboardView === 'map'} onClick={() => chooseDashboardView('map')}>มุมมองแผนที่รายวัน</button>
+            {dashboardViews.map(([view, label]) => <button type="button" key={view} className={`dispatch-view-btn ${dashboardView === view ? 'active' : ''}`} aria-pressed={dashboardView === view} onClick={() => chooseDashboardView(view)}>{label}</button>)}
           </div>
         </div>
 
         {dashboardView === 'map' ? (
           <DailyDispatchMapView
             bookings={state.bookings}
-            defaultDate={focusDate}
+            date={dashboardDate}
+            onDateChange={setChosenDate}
             onOpenDetails={openDetails}
             onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}
             depot={mapDepot}
           />
+        ) : dashboardView === 'calendar' ? (
+          <DispatchCalendarView bookings={state.bookings} closures={remote.data?.catalog.closures} day={dashboardDate === 'ALL' ? '' : dashboardDate} onDayChange={setChosenDate}
+            onOpenDetails={openDetails} onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} hasMore={remote.hasMore} now={now} />
         ) : <div className="dispatch-dashboard-queues">
           {[
             { id: 'dispatch-queue', titleId: 'queue-title', title: 'คำขอรอตรวจสอบ', description: 'ตรวจสอบข้อมูล แล้วอนุมัติหรือปฏิเสธคำขอ', jobs: queue, pagedJobs: pagedQueue, page: queuePage, onPageChange: setQueuePage, paginationLabel: 'แบ่งหน้าคำขอรอตรวจสอบ', empty: 'ไม่มีคำขอรอตรวจสอบ', status: 'pending' },
@@ -880,7 +885,7 @@ export function DispatcherPage() {
         </div>}
         {/* Shared by both views: the switch changes only how the work queue is shown. */}
         {fleetOverview}
-        <VehicleTimelineView bookings={state.bookings} vehicles={state.vehicles} catalogVehicles={remote.data?.catalog.vehicles} defaultDate={focusDate} onSelectBooking={openDetails} />
+        <VehicleTimelineView bookings={state.bookings} vehicles={state.vehicles} catalogVehicles={remote.data?.catalog.vehicles} date={dashboardDate} onDateChange={setChosenDate} onSelectBooking={openDetails} />
       </>}
       {screen === 'assignment' && (
         <div className="dispatch-assignment-grid">

@@ -65,7 +65,8 @@ const shortDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
 
 export function DailyDispatchMapView({
   bookings,
-  defaultDate,
+  date,
+  onDateChange,
   onOpenDetails,
   onGoAssign,
   depot = null,
@@ -73,7 +74,9 @@ export function DailyDispatchMapView({
   bookings: Booking[]
   /** The configured depot from the dispatcher catalog; no marker is drawn without one. */
   depot?: { name: string; latitude: number; longitude: number } | null
-  defaultDate: string
+  /** The dashboard's shared date, or ALL. */
+  date: 'ALL' | string
+  onDateChange: (date: 'ALL' | string) => void
   onOpenDetails: (booking: Booking) => void
   onGoAssign: (booking: Booking) => void
 }) {
@@ -94,22 +97,13 @@ export function DailyDispatchMapView({
       .map(([date, count]) => ({ date, count }))
   }, [bookings])
 
-  // A daily map opens on today, otherwise the nearest upcoming day with work, otherwise the overview.
-  const initialDate = useMemo(() => {
-    if (activeDates.some(item => item.date === todayDate)) return todayDate
-    return activeDates.find(item => item.date >= todayDate)?.date
-      ?? (activeDates.some(item => item.date === defaultDate) ? defaultDate : 'ALL')
-  }, [activeDates, todayDate, defaultDate])
-
-  const [dateSelection, setDateSelection] = useState<'AUTO' | 'ALL' | string>('AUTO')
   const [statusFilter, setStatusFilter] = useState<'all' | 'non_terminal'>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState(false)
 
-  const resolvedSelection = dateSelection === 'AUTO' ? initialDate : dateSelection
-  const isAllDays = resolvedSelection === 'ALL'
-  const effectiveDate = isAllDays ? '' : resolvedSelection
+  const isAllDays = date === 'ALL'
+  const effectiveDate = isAllDays ? '' : date
   const isTodayView = effectiveDate === todayDate
 
   const dateScoped = useMemo(() => bookings.filter(b => {
@@ -129,7 +123,7 @@ export function DailyDispatchMapView({
   }, [dayBookings])
 
   const mapMarkersSource = useMemo(() => dayBookings.slice(0, 60), [dayBookings])
-  const fitKey = `${resolvedSelection}|${statusFilter}`
+  const fitKey = `${date}|${statusFilter}`
 
   const selectedBooking = dayBookings.find(b => b.id === selectedId) ?? dayBookings[0] ?? null
   const selectedWindow = selectedBooking
@@ -146,7 +140,7 @@ export function DailyDispatchMapView({
   const fittedKeyRef = useRef('')
 
   const changeDate = (next: 'ALL' | string) => {
-    setDateSelection(next)
+    onDateChange(next)
     setSelectedId(null)
   }
 

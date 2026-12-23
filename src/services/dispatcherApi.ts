@@ -33,6 +33,7 @@ export interface Catalog {
   holds?: ResourceHold[];
   locations: { id: string; name: string; kind: string; latitude?: number; longitude?: number }[]; depotLocationId: string | null;
   configurationRevision?: number;
+  closures?: { date: string; reason: string }[];
 }
 export function precedingTrips(bookings: ApiBooking[], bookingId: string, vehicleId: string, driverId: string) {
   return bookings.filter(row => row.id !== bookingId && row.vehicleId === vehicleId && row.driverId === driverId &&

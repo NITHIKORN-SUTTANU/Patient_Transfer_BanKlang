@@ -80,13 +80,16 @@ export function VehicleTimelineView({
   bookings,
   vehicles,
   catalogVehicles,
-  defaultDate,
+  date,
+  onDateChange,
   onSelectBooking,
 }: {
   bookings: Booking[]
   vehicles: Vehicle[]
   catalogVehicles?: Catalog['vehicles']
-  defaultDate: string
+  /** The dashboard's shared date, or ALL. */
+  date: 'ALL' | string
+  onDateChange: (date: 'ALL' | string) => void
   onSelectBooking?: (booking: Booking) => void
 }) {
   const [todayDate] = useState(() => bangkokDateFromMs(Date.now()))
@@ -116,21 +119,8 @@ export function VehicleTimelineView({
     }
   }, [bookings])
 
-  // Default to today's date when it has scheduled trips, otherwise defaultDate (if active) or nearest active date.
-  const resolvedDefaultDate = useMemo(() => {
-    if (scheduledDates.includes(todayDate)) return todayDate
-    if (defaultDate && scheduledDates.includes(defaultDate)) return defaultDate
-    if (scheduledDates.length > 0) {
-      return scheduledDates.find(d => d >= todayDate) ?? scheduledDates[scheduledDates.length - 1]
-    }
-    if (activeDates.includes(todayDate)) return todayDate
-    if (defaultDate && activeDates.includes(defaultDate)) return defaultDate
-    return activeDates.find(d => d >= todayDate) ?? activeDates[0] ?? defaultDate ?? todayDate
-  }, [scheduledDates, activeDates, todayDate, defaultDate])
-
-  const [dateSelection, setDateSelection] = useState<'AUTO' | 'ALL' | string>('AUTO')
-  const isAllDays = dateSelection === 'ALL'
-  const selectedDate = isAllDays ? '' : dateSelection === 'AUTO' ? resolvedDefaultDate : dateSelection
+  const isAllDays = date === 'ALL'
+  const selectedDate = isAllDays ? '' : date
 
   const chipDates = useMemo(() => {
     const source = scheduledDates.length > 0 ? scheduledDates : activeDates
@@ -147,7 +137,7 @@ export function VehicleTimelineView({
     if (selectedDate && !ordered.includes(selectedDate)) {
       ordered.splice(ordered.length - 1, 1, selectedDate)
     }
-    return ordered
+    return ordered.sort()
   }, [scheduledDates, activeDates, todayDate, selectedDate])
 
   const fleetList = useMemo(() => {
@@ -235,13 +225,13 @@ export function VehicleTimelineView({
           </p>
         </div>
         <div className="dispatch-timeline-controls">
-          <DateFilterButton value={selectedDate} label="วันที่ดูไทม์ไลน์รถ" placeholder="ทุกวัน · เลือกวัน" onChange={value => setDateSelection(value || 'ALL')} />
+          <DateFilterButton value={selectedDate} label="วันที่ดูไทม์ไลน์รถ" placeholder="ทุกวัน · เลือกวัน" onChange={value => onDateChange(value || 'ALL')} />
           <div className="dispatch-timeline-date-chips" role="group" aria-label="วันที่มีงาน">
             <button
               type="button"
               className={`dispatch-date-chip dispatch-date-chip-all ${isAllDays ? 'active' : ''}`}
               aria-pressed={isAllDays}
-              onClick={() => setDateSelection('ALL')}
+              onClick={() => onDateChange('ALL')}
             >
               ทุกวัน
             </button>
@@ -254,7 +244,7 @@ export function VehicleTimelineView({
                   className={`dispatch-date-chip ${active ? 'active' : ''}`}
                   aria-pressed={active}
                   title={active ? 'แตะอีกครั้งเพื่อสลับไปดูภาพรวมทุกวัน' : `ดูไทม์ไลน์วันที่ ${dispatchDate(d)}`}
-                  onClick={() => setDateSelection(active ? 'ALL' : d)}
+                  onClick={() => onDateChange(active ? 'ALL' : d)}
                 >
                   {d === todayDate ? 'วันนี้' : `${d.slice(8, 10)}/${d.slice(5, 7)}`}
                 </button>

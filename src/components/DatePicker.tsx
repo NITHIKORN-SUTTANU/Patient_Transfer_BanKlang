@@ -10,11 +10,14 @@ const monthName = (month: string, options: Intl.DateTimeFormatOptions) => new In
 const monthLabel = (month: string) => monthName(month, { month: 'long', year: 'numeric' })
 const shiftMonth = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1)).toISOString().slice(0, 7)
 
-export type CalendarDay = { selected?: boolean; disabled?: boolean; className?: string; /** Small text under the number, such as 2 งาน. */ note?: string }
+export type CalendarDay = { selected?: boolean; disabled?: boolean; className?: string; /** Small text under the number, such as 2 งาน. */ note?: string; /** Short coloured marks under the note. */ marks?: { text: string; tone: string }[] }
 
 /** The month on show with its days; the heading opens the month and year choice for far dates. */
 export function Calendar({ initial, min = '', max = '9999-12-31', label, dayLabel = value => dayOffLabel(value), day, onPick }: { initial: string; min?: string; max?: string; label: string; dayLabel?: (value: string) => string; day: (value: string) => CalendarDay; onPick: (value: string) => void }) {
   const [month, setMonth] = useState(initial.slice(0, 7))
+  // Follow a day chosen elsewhere; browsing months in between is kept.
+  const [shown, setShown] = useState(initial)
+  if (shown !== initial) { setShown(initial); setMonth(initial.slice(0, 7)) }
   const [choosing, setChoosing] = useState(false)
   const grid = useRef<HTMLDivElement>(null)
   const today = bangkokDate()
@@ -43,12 +46,12 @@ export function Calendar({ initial, min = '', max = '9999-12-31', label, dayLabe
         {weekdays.map(name => <span className="weekday" key={name}>{name.replace('.', '')}</span>)}
         {Array.from({ length: firstDay }, (_, n) => <span key={`blank-${n}`} />)}
         {Array.from({ length: dayCount }, (_, n) => {
-          const value = `${month}-${pad(n + 1)}`, { selected = false, disabled, className = '', note } = day(value)
+          const value = `${month}-${pad(n + 1)}`, { selected = false, disabled, className = '', note, marks } = day(value)
           // The full date is the button's own text, partly for screen readers only, so what is seen and heard cannot differ.
           const [before, ...after] = dayLabel(value).split(` ${n + 1} `)
           return <button type="button" key={value} data-day={n + 1} disabled={disabled || value < min || value > max} aria-pressed={selected} aria-current={value === today ? 'date' : undefined}
             className={`${selected ? 'selected' : ''} ${className}`.trim()} onClick={() => onPick(value)}>
-            <span className="booking-calendar-day" aria-hidden="true">{weekdays[(firstDay + n) % 7]}</span><span className="sr-only">{before} </span>{n + 1}<span className="sr-only"> {after.join(` ${n + 1} `)} </span>{note && <small>{note}</small>}</button>
+            <span className="booking-calendar-day" aria-hidden="true">{weekdays[(firstDay + n) % 7]}</span><span className="sr-only">{before} </span>{n + 1}<span className="sr-only"> {after.join(` ${n + 1} `)} </span>{note && <small>{note}</small>}{marks?.map(mark => <small key={mark.tone} className={`is-${mark.tone}`}> {mark.text}</small>)}</button>
         })}
       </div>}
   </>

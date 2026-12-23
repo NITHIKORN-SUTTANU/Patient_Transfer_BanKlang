@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Dispatcher calendar view (24 December 2026, FR-059):** a third dashboard view shows trips, waiting work and closed days per day, with the chosen day's trips and next steps. Calendar, map and timeline share one date. Design: `docs/superpowers/specs/2026-12-24-dispatcher-calendar-design.md`. Checked with intercepted browser specs; no server or database change. Next idea: driver days off in the calendar (needs a server addition).
+
 - **Dispatcher dashboard map view (23 December 2026, owner request):** switching to มุมมองแผนที่รายวัน now replaces only the two queues; vehicles, drivers and the timeline stay below in both views. Checked with the intercepted dispatcher browser spec. No server or database change.
 
 - **Hospital-to-home trips live (23 December 2026, FR-058):** citizens choose **บ้าน → โรงพยาบาล** or **โรงพยาบาล → บ้าน** first. A trip home is collected at exactly the chosen time and its times are worked forward; both directions share one hourly limit; every role sees a direction label. Migration `036_trip_direction` adds the direction; the previous API passed `test:api` on the new schema. Design and plan are in `docs/superpowers/`. The owner applied migration 036, `main` was pushed, and the owner confirmed it works on the live site. Follow-up fixes: driver and dispatcher maps use the hospital's current position at once when it is corrected (planned times still wait for the dispatcher), and the remaining messages and screen-reader labels fit a trip home. No migration.
