@@ -72,9 +72,10 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
       assert.equal((await client.query('SELECT count(*)::int AS count FROM public.patient_transfer_migrations')).rows[0].count, 0)
     })
     await t.test('apply, repeat, empty rollback, and reapply succeed', async () => {
-      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo', '023_configurable_service_hours', '024_villages_without_area', '025_municipal_contact_phone', '026_notification_appointment', '027_appointment_service_hours', '028_standing_driver_hours', '029_hidden_records', '030_driver_hours_bound_appointment', '031_assign_during_readiness_hold', '032_expired_closure', '033_estimated_pickup_travel', '034_bookings_per_hour', '035_overlap_warning'])
+      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo', '023_configurable_service_hours', '024_villages_without_area', '025_municipal_contact_phone', '026_notification_appointment', '027_appointment_service_hours', '028_standing_driver_hours', '029_hidden_records', '030_driver_hours_bound_appointment', '031_assign_during_readiness_hold', '032_expired_closure', '033_estimated_pickup_travel', '034_bookings_per_hour', '035_overlap_warning', '036_trip_direction'])
       assert.deepEqual(await migrate(client), [])
-      assert.deepEqual(await migrate(client, 'status'), [{ id: '001_foundation', applied: true }, { id: '002_dispatch_changes', applied: true }, { id: '003_api_support', applied: true }, { id: '004_citizen_fields', applied: true }, { id: '005_consent_decisions', applied: true }, { id: '006_admin_accounts', applied: true }, { id: '007_admin_resources', applied: true }, { id: '008_service_administration', applied: true }, { id: '009_destination_continuation', applied: true }, { id: '010_notification_review', applied: true }, { id: '011_notification_messages', applied: true }, { id: '012_assignment_labels', applied: true }, { id: '013_dispatch_review', applied: true }, { id: '014_capacity_evidence', applied: true }, { id: '015_intake_identity', applied: true }, { id: '016_address_pickup', applied: true }, { id: '017_map_pickups_without_village', applied: true }, { id: '018_depot_trip_conflicts', applied: true }, { id: '019_vehicle_service_availability', applied: true }, { id: '020_appointment_selection_hours', applied: true }, { id: '021_srs_turnaround', applied: true }, { id: '022_approval_undo', applied: true }, { id: '023_configurable_service_hours', applied: true }, { id: '024_villages_without_area', applied: true }, { id: '025_municipal_contact_phone', applied: true }, { id: '026_notification_appointment', applied: true }, { id: '027_appointment_service_hours', applied: true }, { id: '028_standing_driver_hours', applied: true }, { id: '029_hidden_records', applied: true }, { id: '030_driver_hours_bound_appointment', applied: true }, { id: '031_assign_during_readiness_hold', applied: true }, { id: '032_expired_closure', applied: true }, { id: '033_estimated_pickup_travel', applied: true }, { id: '034_bookings_per_hour', applied: true }, { id: '035_overlap_warning', applied: true }])
+      assert.deepEqual(await migrate(client, 'status'), [{ id: '001_foundation', applied: true }, { id: '002_dispatch_changes', applied: true }, { id: '003_api_support', applied: true }, { id: '004_citizen_fields', applied: true }, { id: '005_consent_decisions', applied: true }, { id: '006_admin_accounts', applied: true }, { id: '007_admin_resources', applied: true }, { id: '008_service_administration', applied: true }, { id: '009_destination_continuation', applied: true }, { id: '010_notification_review', applied: true }, { id: '011_notification_messages', applied: true }, { id: '012_assignment_labels', applied: true }, { id: '013_dispatch_review', applied: true }, { id: '014_capacity_evidence', applied: true }, { id: '015_intake_identity', applied: true }, { id: '016_address_pickup', applied: true }, { id: '017_map_pickups_without_village', applied: true }, { id: '018_depot_trip_conflicts', applied: true }, { id: '019_vehicle_service_availability', applied: true }, { id: '020_appointment_selection_hours', applied: true }, { id: '021_srs_turnaround', applied: true }, { id: '022_approval_undo', applied: true }, { id: '023_configurable_service_hours', applied: true }, { id: '024_villages_without_area', applied: true }, { id: '025_municipal_contact_phone', applied: true }, { id: '026_notification_appointment', applied: true }, { id: '027_appointment_service_hours', applied: true }, { id: '028_standing_driver_hours', applied: true }, { id: '029_hidden_records', applied: true }, { id: '030_driver_hours_bound_appointment', applied: true }, { id: '031_assign_during_readiness_hold', applied: true }, { id: '032_expired_closure', applied: true }, { id: '033_estimated_pickup_travel', applied: true }, { id: '034_bookings_per_hour', applied: true }, { id: '035_overlap_warning', applied: true }, { id: '036_trip_direction', applied: true }])
+      assert.deepEqual(await migrate(client, 'down'), ['036_trip_direction'])
       assert.deepEqual(await migrate(client, 'down'), ['035_overlap_warning'])
       assert.deepEqual(await migrate(client, 'down'), ['034_bookings_per_hour'])
       assert.deepEqual(await migrate(client, 'down'), ['033_estimated_pickup_travel'])
@@ -111,7 +112,7 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
       assert.deepEqual(await migrate(client, 'down'), ['002_dispatch_changes'])
       assert.deepEqual(await migrate(client, 'down'), ['001_foundation'])
       assert.equal((await client.query("SELECT to_regnamespace('patient_transfer') AS schema")).rows[0].schema, null)
-      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo', '023_configurable_service_hours', '024_villages_without_area', '025_municipal_contact_phone', '026_notification_appointment', '027_appointment_service_hours', '028_standing_driver_hours', '029_hidden_records', '030_driver_hours_bound_appointment', '031_assign_during_readiness_hold', '032_expired_closure', '033_estimated_pickup_travel', '034_bookings_per_hour', '035_overlap_warning'])
+      assert.deepEqual(await migrate(client), ['001_foundation', '002_dispatch_changes', '003_api_support', '004_citizen_fields', '005_consent_decisions', '006_admin_accounts', '007_admin_resources', '008_service_administration', '009_destination_continuation', '010_notification_review', '011_notification_messages', '012_assignment_labels', '013_dispatch_review', '014_capacity_evidence', '015_intake_identity', '016_address_pickup', '017_map_pickups_without_village', '018_depot_trip_conflicts', '019_vehicle_service_availability', '020_appointment_selection_hours', '021_srs_turnaround', '022_approval_undo', '023_configurable_service_hours', '024_villages_without_area', '025_municipal_contact_phone', '026_notification_appointment', '027_appointment_service_hours', '028_standing_driver_hours', '029_hidden_records', '030_driver_hours_bound_appointment', '031_assign_during_readiness_hold', '032_expired_closure', '033_estimated_pickup_travel', '034_bookings_per_hour', '035_overlap_warning', '036_trip_direction'])
     })
     await t.test('migration history accepts the verified demo line endings and rejects unknown checksums', async () => {
       await client.query('BEGIN')
@@ -297,6 +298,8 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
     await isolated('waiting migration preserves existing schedules with zero allowance', async () => {
       const down = await readFile(new URL('../database/migrations/002_dispatch_changes.down.sql', import.meta.url), 'utf8')
       const up = await readFile(new URL('../database/migrations/002_dispatch_changes.up.sql', import.meta.url), 'utf8')
+      // Migration 036 replaced the pickup check from 002, so it is undone first.
+      await client.query(await readFile(new URL('../database/migrations/036_trip_direction.down.sql', import.meta.url), 'utf8'))
       await client.query(down)
       const { rows: [saved] } = await client.query(scheduleSql, scheduleValues(await booking(client)))
       await client.query('SET CONSTRAINTS ALL IMMEDIATE')
@@ -447,6 +450,50 @@ test('PostgreSQL/PostGIS migrations and persistence rules', async t => {
       const { rows: [session] } = await client.query('SELECT revoked_at FROM patient_transfer.auth_sessions WHERE user_id=$1', [driverUser])
       assert.ok(session.revoked_at)
       assert.equal((await client.query('SELECT access_version::int FROM patient_transfer.users WHERE id=$1', [driverUser])).rows[0].access_version, version+1)
+    })
+    await t.test('FR-058 direction migration keeps existing trips and checks trips home', async () => {
+      const down = await readFile(new URL('../database/migrations/036_trip_direction.down.sql', import.meta.url), 'utf8')
+      const day = '2030-01-15T'
+      await client.query("INSERT INTO patient_transfer.availability_windows(driver_id,starts_at,ends_at) VALUES($1,'2030-01-15T06:00:00+07:00','2030-01-15T16:00:00+07:00')", [driver])
+      const homeBooking = async clock => {
+        const id = await booking(client, `${day}${clock}:00+07:00`)
+        await client.query("UPDATE patient_transfer.bookings SET direction='TO_HOME' WHERE id=$1", [id])
+        return id
+      }
+      // Collected at the chosen time; first leg 15 minutes, waiting 10 minutes, 35 minutes to the home.
+      const homeSql = `INSERT INTO patient_transfer.schedules
+        (booking_id,vehicle_id,driver_id,origin_location_id,origin_kind,hospital_id,appointment_at,departure_at,pickup_at,arrival_at,ready_at,
+        origin_to_pickup_seconds,pickup_to_hospital_seconds,pickup_waiting_seconds,routing_source,routed_at,committed,direction)
+        SELECT $1,$2,$3,$4,'depot',$5,t,p-interval '15 minutes',p,p+interval '45 minutes',p+interval '45 minutes',900,2100,600,'synthetic-test',now(),true,$8
+        FROM (SELECT $6::timestamptz AS t,$6::timestamptz+$7::interval AS p) x RETURNING id`
+      const homeValues = (id, clock, { shift = '0 minutes', direction = 'TO_HOME' } = {}) => [id, vehicle, driver, depot, hospital, `${day}${clock}:00+07:00`, shift, direction]
+      await client.query('BEGIN')
+      try {
+        const existing = await booking(client, `${day}09:00:00+07:00`)
+        await client.query(scheduleSql, scheduleValues(existing))
+        assert.deepEqual((await client.query('SELECT b.direction,s.direction AS scheduled FROM patient_transfer.bookings b JOIN patient_transfer.schedules s ON s.booking_id=b.id WHERE b.id=$1', [existing])).rows,
+          [{ direction: 'TO_HOSPITAL', scheduled: 'TO_HOSPITAL' }])
+        await expectError(client, "UPDATE patient_transfer.bookings SET direction='HOME' WHERE id=$1", [existing], '23514', 'bookings_direction_check')
+        const home = await homeBooking('11:00')
+        await expectError(client, homeSql, homeValues(home, '11:00', { shift: '1 minute' }), '23514', 'schedules_pickup_by_direction')
+        await expectError(client, homeSql, homeValues(home, '11:00', { direction: 'TO_HOSPITAL' }), '23514')
+        const outbound = await booking(client, `${day}13:00:00+07:00`)
+        await expectError(client, homeSql, homeValues(outbound, '13:00'), '23514')
+        await client.query(homeSql, homeValues(home, '11:00'))
+        // The vehicle is at the patient's home afterwards, so nothing can be chained from "its" hospital.
+        await client.query('SAVEPOINT chained')
+        await assert.rejects(client.query(scheduleSql, scheduleValues(outbound, { previous: home, appointment: `${day}13:00:00+07:00` })), /Invalid chained resource departure/)
+        await client.query('ROLLBACK TO SAVEPOINT chained')
+        await client.query(scheduleSql, scheduleValues(outbound, { appointment: `${day}13:00:00+07:00` }))
+      } finally { await client.query('ROLLBACK') }
+      await client.query('BEGIN')
+      try {
+        await homeBooking('11:00')
+        await assert.rejects(client.query(down), /Trips home exist/)
+      } finally { await client.query('ROLLBACK') }
+      await client.query('BEGIN')
+      try { await client.query(down) } finally { await client.query('ROLLBACK') }
+      await client.query("DELETE FROM patient_transfer.availability_windows WHERE driver_id=$1 AND starts_at='2030-01-15T06:00:00+07:00'", [driver])
     })
     await t.test('concurrent transactions cannot commit overlapping vehicle or driver reservations', async () => {
       await client.query(`INSERT INTO patient_transfer.availability_windows(vehicle_id,starts_at,ends_at)
