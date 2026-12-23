@@ -1004,4 +1004,3 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 /* FR-061: the suggestion is still on its way. */
 .dispatch-finding { display: flex; align-items: center; gap: 8px; color: var(--color-primary); font-weight: 600; }
 .dispatch-finding i { flex: none; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: refresh-spin 0.9s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .dispatch-finding i { animation: none; } }

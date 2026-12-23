@@ -269,7 +269,10 @@ button[aria-busy="true"],
 /* Below the fixed header on phones and tablets. */
 @media (max-width: 1023px) { .waiting-layer { padding-top: 84px; } }
 @keyframes waiting-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .waiting-layer, .waiting-layer i { animation: none; } }
+/* With animations switched off on the computer, nothing turns: the ring fades softly so waiting still looks alive.
+   !important is needed to pass the general rule above that stops every animation. */
+@keyframes waiting-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .waiting-layer i, .dispatch-finding i { animation: waiting-pulse 1.6s ease-in-out infinite !important; } }
 
 /* Small reload icon after the "อัปเดตล่าสุด" time (components/RefreshIconButton.tsx) */
 .refresh-icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #c5ded6; border-radius: 50%; background: white; color: var(--color-primary); cursor: pointer; }

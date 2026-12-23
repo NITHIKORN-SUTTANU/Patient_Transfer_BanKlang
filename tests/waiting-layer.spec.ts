@@ -165,3 +165,15 @@ test('dispatcher: opening a trip says a vehicle and driver are being found until
   await expect(finding).toHaveCount(0)
   await expect(vehicle).toContainText('เลือกรถ')
 })
+
+for (const motion of ['no-preference', 'reduce'] as const) test(`waiting signs stay alive when the computer's animation setting is ${motion}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: motion })
+  await page.goto('/staff/login')
+  const names = await page.evaluate(() => ['waiting-layer', 'dispatch-finding'].map(name => {
+    const box = document.createElement('div'), icon = document.createElement('i')
+    box.className = name; box.append(icon); document.body.append(box)
+    return getComputedStyle(icon).animationName
+  }))
+  // Turning is movement; with animations switched off the ring fades softly instead of standing still.
+  expect(names).toEqual(motion === 'reduce' ? ['waiting-pulse', 'waiting-pulse'] : ['refresh-spin', 'refresh-spin'])
+})
