@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Hospital-to-home trips: design approved, build plan ready (23 December 2026):** the owner approved the design with two changes: both directions share one hourly limit (default one booking per hour in total), and there is no building/ward field. The 48-hour notice and 16:00 latest collection stay. Design: `docs/superpowers/specs/2026-12-23-hospital-to-home-trips-design.md`; plan: `docs/superpowers/plans/2026-12-23-hospital-to-home-trips.md`. No code, migration or SRS change has been made. Next: the owner reviews the plan and chooses how to run it.
+
 - **Straight to work after sign-in (23 December 2026, owner request):** administrators and drivers now go directly to their page after sign-in, or to the page of their role they asked for, as dispatchers already did. บัญชีเจ้าหน้าที่ remains for someone already signed in.
 
 - **One calendar for every role (23 December 2026, owner request):** `src/components/DatePicker.tsx` replaces the browser's date and month inputs (dispatcher date filters, daily and monthly export, actual end date, service closure date) and is also used by the citizen appointment picker, the driver days-off picker and the month choice of admin ประวัติการรับ–ส่ง. Buddhist years; the heading jumps to another month or year. The driver's งานวันอื่น is grouped by day with buttons for the nearest three days, a calendar of days with trips, and seven days at a time. No server change. Tests use `tests/helpers/date.ts`.
