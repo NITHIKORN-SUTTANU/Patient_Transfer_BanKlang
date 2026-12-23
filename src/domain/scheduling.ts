@@ -1,5 +1,6 @@
 import type { ResourceReservation, ServiceCalendar, TripOrigin } from './lifecycle.ts'
 import { validServiceHours } from './appointmentHours.ts'
+import { tripDirection, type TripDirection } from './direction.ts'
 
 const MINUTE = 60_000
 /** FR-019: one vehicle or driver takes at most one appointment in any hour. */
@@ -9,7 +10,11 @@ export type Mobility = 'standard' | 'wheelchair' | 'stretcher'
 export interface BookingRequest {
   tripId: string
   submittedAt: string
+  /** FR-058: the hospital appointment, or for a trip home the time to be collected at the hospital. */
   appointmentAt: string
+  /** Missing means a trip to hospital. */
+  direction?: TripDirection
+  /** The patient's home side of the trip in both directions. */
   pickupId: string
   hospitalId: string
   mobility: Mobility
@@ -24,7 +29,9 @@ export interface ScheduleInput {
   vehicleId: string
   driverId: string
   origin: TripOrigin
+  /** First leg: start point to where the patient is collected (the hospital on a trip home). */
   originToPickup: RouteLeg
+  /** Second leg, with the patient on board: to the hospital, or to the home on a trip home. */
   pickupToHospital: RouteLeg
   pickupWaitingMinutes?: number
   /** Preparation time stored with a schedule written before it was removed (23 December 2026). */
@@ -121,15 +128,19 @@ export function calculateSchedule(input: ScheduleInput, calendar: ServiceCalenda
   requireSchedule(['standard', 'wheelchair', 'stretcher'].includes(request.mobility), 'INVALID', 'Unknown mobility requirement')
   requireSchedule(['depot', 'previous_hospital', 'handoff'].includes(origin.kind), 'INVALID', 'Unknown trip origin')
   requireSchedule(origin.kind === 'previous_hospital' ? !!origin.previousTripId && origin.previousTripId !== request.tripId : !origin.previousTripId, 'CHAIN', 'Previous hospital origin requires a different preceding trip; depot origin cannot reference one')
-  requireSchedule(originToPickup.fromId === origin.locationId && originToPickup.toId === request.pickupId && pickupToHospital.fromId === request.pickupId && pickupToHospital.toId === request.hospitalId, 'INVALID', 'Route endpoints do not match the planned journey')
+  const toHome = tripDirection(request.direction) === 'TO_HOME'
+  const [collectId, deliverId] = toHome ? [request.hospitalId, request.pickupId] : [request.pickupId, request.hospitalId]
+  requireSchedule(originToPickup.fromId === origin.locationId && originToPickup.toId === collectId && pickupToHospital.fromId === collectId && pickupToHospital.toId === deliverId, 'INVALID', 'Route endpoints do not match the planned journey')
   requireSchedule([originToPickup.minutes, pickupToHospital.minutes].every(n => Number.isFinite(n) && n >= 0), 'INVALID', 'Both valid route durations are required')
   const waiting = input.pickupWaitingMinutes ?? 0
   requireSchedule(Number.isSafeInteger(waiting) && waiting >= 0, 'INVALID', 'Pickup waiting allowance must be nonnegative whole minutes')
   const submitted = time(request.submittedAt)
   const appointment = time(request.appointmentAt)
   requireSchedule(appointment - submitted >= 2 * DAY, 'LEAD_TIME', 'At least 48 hours advance notice required')
-  const arrival = appointment - 20 * MINUTE
-  const pickup = arrival - routeMilliseconds(pickupToHospital.minutes) - waiting * MINUTE
+  // To hospital: worked back from the appointment. Home (FR-058): worked forward from the collection time.
+  const carrying = routeMilliseconds(pickupToHospital.minutes) + waiting * MINUTE
+  const arrival = toHome ? appointment + carrying : appointment - 20 * MINUTE
+  const pickup = arrival - carrying
   const departure = pickup - routeMilliseconds(originToPickup.minutes)
   const ready = arrival + (input.storedTurnaroundMinutes ?? 0) * MINUTE
   const departureAt = iso(departure)
@@ -188,7 +199,9 @@ export function validateReservations(context: SchedulingContext): SchedulingIssu
     const key = kind === 'vehicles' ? 'vehicleId' : 'driverId'
     const effective = context.reservations.map(record => {
       const leg = record.continuation
-      return { ...record, schedule: { ...record.schedule, hospitalId: leg?.hospitalId ?? record.schedule.hospitalId,
+      // Where the vehicle is afterwards: after a trip home it is at the patient's home, never a chaining hospital.
+      const endId = tripDirection(record.input.request.direction) === 'TO_HOME' ? record.input.request.pickupId : record.schedule.hospitalId
+      return { ...record, schedule: { ...record.schedule, hospitalId: leg?.hospitalId ?? endId,
         readyAt: leg?.arrivalAt ?? record.schedule.arrivalAt } }
     })
     const ids = new Set(effective.map(record => record.schedule[key]))

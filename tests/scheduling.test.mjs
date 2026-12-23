@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { calculateSchedule, confirmReservation, freeResources, overlappingTrips, proposeReservation, validateReservations, reviewCalendarChange, routeMilliseconds } from '../src/domain/scheduling.ts'
+import { tripDirection } from '../src/domain/direction.ts'
 import { isAppointmentClock } from '../src/domain/appointmentHours.ts'
 import { checkCitizenSlotCapacity, computeBackwardBlockedWindow } from '../src/domain/capacity.ts'
 import { assignProductionTrip } from '../src/domain/assignment.ts'
@@ -358,4 +359,45 @@ test('FR-053: administrator-set service hours replace the 08:00-16:00 default', 
   assert.equal(isAppointmentClock('17:30'), false)
   for (const bad of [{ opensAt: '10:00', closesAt: '11:00' }, { opensAt: '16:00', closesAt: '06:00' }, { opensAt: '6:00', closesAt: '16:00' }])
     assert.throws(() => calculateSchedule(input(), { ...calendar, ...bad }), { code: 'INVALID' })
+})
+
+function homeInput(id = 'home', time = '14:00', overrides = {}) {
+  const base = input(id, time)
+  return { ...base, request: { ...base.request, direction: 'TO_HOME' },
+    originToPickup: { fromId: 'depot', toId: 'hospital', minutes: 15 },
+    pickupToHospital: { fromId: 'hospital', toId: 'pickup', minutes: 35 }, ...overrides }
+}
+test('FR-058 a missing or unknown direction means a trip to hospital', () => {
+  assert.deepEqual([undefined, null, 'HOME', 'TO_HOSPITAL', 'TO_HOME'].map(tripDirection), ['TO_HOSPITAL', 'TO_HOSPITAL', 'TO_HOSPITAL', 'TO_HOSPITAL', 'TO_HOME'])
+})
+test('FR-058 a trip home is collected at exactly the chosen time and calculated forward', () => {
+  const s = calculateSchedule(homeInput('home', '14:00', { pickupWaitingMinutes: 10 }), calendar)
+  assert.deepEqual([s.departureAt, s.pickupAt, s.arrivalAt, s.readyAt].map(v => Date.parse(v)),
+    ['13:45', '14:00', '14:45', '14:45'].map(c => Date.parse(stamp(c))))
+})
+test('FR-058 a trip home may finish after closing on the same day but not on the next day', () => {
+  assert.equal(confirmReservation(context(), homeInput('home', '16:00'), now).ok, true)
+  const late = homeInput('home', '16:00', { pickupToHospital: { fromId: 'hospital', toId: 'pickup', minutes: 481 } })
+  assert.deepEqual(codes(confirmReservation(context(), late, now)), ['HOURS'])
+})
+test('FR-058 the route of a trip home must be start, hospital, home', () => {
+  const wrong = homeInput('home', '14:00', { originToPickup: input().originToPickup, pickupToHospital: input().pickupToHospital })
+  assert.deepEqual(codes(confirmReservation(context(), wrong, now)), ['INVALID'])
+})
+test('FR-058 after a trip home the next trip starts from the depot, not the hospital', () => {
+  const ctx = reserve(context(), homeInput('first', '09:00'))
+  assert.equal(confirmReservation(ctx, input('second', '11:00'), now).ok, true)
+  const refused = confirmReservation(ctx, chained('11:00'), now)
+  assert.equal(refused.ok, false)
+  assert.ok(codes(refused).includes('LOCATION'))
+})
+test('FR-058 a trip home may start from the hospital where the previous trip ended', () => {
+  const ctx = reserve(context(), input('first', '09:00'))
+  const next = homeInput('second', '11:00', { origin: { kind: 'previous_hospital', locationId: 'hospital', previousTripId: 'first' },
+    originToPickup: { fromId: 'hospital', toId: 'hospital', minutes: 0 } })
+  assert.equal(confirmReservation(ctx, next, now).ok, true)
+})
+test('FR-058 the one-hour gap applies across directions', () => {
+  const ctx = reserve(context(), input('first', '09:00'))
+  assert.ok(codes(confirmReservation(ctx, homeInput('second', '09:30'), now)).includes('CONFLICT'))
 })
