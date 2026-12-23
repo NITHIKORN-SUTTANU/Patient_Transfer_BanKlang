@@ -398,7 +398,7 @@ export function DailyDispatchMapView({
               <dl className="dispatch-map-inspector-grid">
                 <div>
                   <dt>{selectedBooking.direction === 'TO_HOME' ? staffWording('TO_HOME').whenTitle : 'เวลานัดหมาย / เวลารับ'}</dt>
-                  <dd>{selectedBooking.direction === 'TO_HOME' ? `${dispatchTime(selectedBooking.appointmentAt)} น.` : `นัด ${dispatchTime(selectedBooking.appointmentAt)} น. · รับ ~${selectedWindow.pickupClock} น.`}</dd>
+                  <dd>{selectedBooking.direction === 'TO_HOME' ? `${dispatchTime(selectedBooking.appointmentAt)} น.` : `${staffWording(selectedBooking.direction).when} ${dispatchTime(selectedBooking.appointmentAt)} น. · รับ ~${selectedWindow.pickupClock} น.`}</dd>
                 </div>
                 <div>
                   <dt>ช่วงเวลาปิดรถ</dt>
@@ -477,7 +477,7 @@ export function DailyDispatchMapView({
                       <DirectionLabel direction={b.direction} />
                       <span className="dispatch-map-list-time">
                         {isAllDays && <span className="dispatch-timeline-day-tag">{shortDate(tripDay)}</span>}
-                        {win ? `รับ ~${win.pickupClock} น.` : `นัด ${dispatchTime(b.appointmentAt)} น.`}
+                        {win ? `รับ ~${win.pickupClock} น.` : `${staffWording(b.direction).when} ${dispatchTime(b.appointmentAt)} น.`}
                         <span className="dispatch-map-list-hospital"> · {(b.details?.hospital || 'ไม่ระบุโรงพยาบาล').replace(/^โรงพยาบาล/, 'รพ.')}</span>
                       </span>
                       <span className={`dispatch-map-list-status ${status.tone}`}>

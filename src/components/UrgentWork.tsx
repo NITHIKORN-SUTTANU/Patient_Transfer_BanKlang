@@ -22,10 +22,10 @@ export function UrgentWork({ bookings, catalog, reviewIds, now, disabled, onOpen
   const vehicle = (id?: string) => catalog.vehicles.find(item => item.id === id)?.name
   const today = bangkokDateFromMs(now)
   if (!items.length) return <section className="dispatch-urgent is-clear" aria-label="ต้องทำตอนนี้"><p><ServiceSymbol kind="check" />ไม่มีงานเร่งด่วน</p></section>
-  const reason = (kind: UrgentKind, booking?: Booking, minutesLate = 0) => kind === 'incident' ? 'มีเหตุขัดข้อง'
-    : kind === 'departure' ? `ยังไม่กดออกรถ · ช้า ${minutesLate} นาที`
-    : kind === 'waiting' ? `${bangkokDateFromMs(Date.parse(booking!.appointmentAt)) === today ? 'วันนี้' : 'พรุ่งนี้'}${booking!.apiStatus === 'REQUESTED' ? 'ยังไม่อนุมัติ' : 'ยังไม่จัดรถ'}`
-    : kind === 'ready' ? 'รอยืนยันความพร้อม' : kind === 'review' ? 'ตรวจตารางหลังเปลี่ยนการตั้งค่า' : 'เลยวันนัด'
+  const reason = (kind: Exclude<UrgentKind, 'ready'>, booking?: Booking, minutesLate = 0) => kind === 'incident' ? 'มีเหตุขัดข้อง'
+    : kind === 'departure' ? `คนขับยังไม่กดออกรถ · เลยเวลาออก ${minutesLate} นาที`
+    : kind === 'waiting' ? `${booking!.apiStatus === 'REQUESTED' ? 'คำขอสำหรับ' : 'งาน'}${bangkokDateFromMs(Date.parse(booking!.appointmentAt)) === today ? 'วันนี้' : 'พรุ่งนี้'} · ${booking!.apiStatus === 'REQUESTED' ? 'รออนุมัติ' : 'ยังไม่ได้จัดรถและคนขับ'}`
+    : kind === 'review' ? 'การตั้งค่าเปลี่ยน · ต้องตรวจเวลาเดินทางใหม่' : 'เลยวันนัดแล้ว · ยังไม่ได้ปิดงาน'
   return <section className="dispatch-urgent" aria-labelledby="dispatch-urgent-title">
     <header><h2 id="dispatch-urgent-title">ต้องทำตอนนี้</h2><span className="dispatch-queue-count">{items.length} เรื่อง</span></header>
     <ul>{(all ? items : items.slice(0, SHOWN)).map(item => {
@@ -33,7 +33,7 @@ export function UrgentWork({ bookings, catalog, reviewIds, now, disabled, onOpen
         const { hold } = item
         const held = [...hold.vehicleIds.map(vehicle), ...hold.driverIds.map(id => driver(id)?.name)].filter(Boolean).join(' · ')
         return <li key={`hold-${hold.bookingId}-${hold.since}`} className="is-ready">
-          <div><strong>{reason('ready')}</strong><span>{[held, hold.reference && `งาน ${hold.reference}`].filter(Boolean).join(' · ')}</span></div>
+          <div><strong>{[hold.vehicleIds.length > 0 && 'รถ', hold.driverIds.length > 0 && 'คนขับ'].filter(Boolean).join('และ')}รอเจ้าหน้าที่ยืนยันว่าพร้อม</strong><span>{[held, hold.reference && `งาน ${hold.reference}`].filter(Boolean).join(' · ')}</span></div>
           <div className="dispatch-urgent-actions"><DispatchButton secondary disabled={disabled} onClick={() => onReady(hold)}>ยืนยันพร้อม →</DispatchButton></div>
         </li>
       }

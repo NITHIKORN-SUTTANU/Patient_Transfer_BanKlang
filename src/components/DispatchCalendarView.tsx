@@ -35,10 +35,10 @@ export function DispatchCalendarView({ bookings, closures = [], day, onDayChange
       <Calendar initial={day || today} label="ปฏิทินงานรับส่ง" onPick={onDayChange} day={value => {
         const list = byDay.get(value) ?? [], waiting = list.filter(isWaiting).length, closed = closures.some(item => item.date === value)
         return { selected: value === day, className: closed ? list.length ? 'is-closed needs-attention' : 'is-closed' : '',
-          note: list.length ? `${list.length} งาน` : undefined, marks: [...(closed ? [{ text: 'ปิด', tone: 'closed' }] : []), ...(waiting ? [{ text: `รอ ${waiting}`, tone: 'waiting' }] : [])] }
+          note: list.length ? `${list.length} งาน` : undefined, marks: [...(closed ? [{ text: 'ปิด', tone: 'closed' }] : []), ...(waiting ? [{ text: `ค้าง ${waiting}`, tone: 'waiting' }] : [])] }
       }} />
       <div className="dispatch-calendar-foot">
-        <p className="dispatch-small">รอ = ยังไม่อนุมัติหรือยังไม่จัดรถ{hasMore && ' · นับเฉพาะรายการที่โหลดแล้ว'}</p>
+        <p className="dispatch-small">ค้าง = รออนุมัติหรือรอจัดรถ{hasMore && ' · นับเฉพาะรายการที่โหลดแล้ว'}</p>
         <DispatchButton secondary onClick={() => onDayChange(today)}>วันนี้</DispatchButton>
       </div>
     </div>
