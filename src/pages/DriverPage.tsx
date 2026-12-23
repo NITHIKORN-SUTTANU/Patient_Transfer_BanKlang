@@ -130,7 +130,7 @@ export function DriverPage() {
   // FR-021: two trips may be planned close together; tell the driver on the first one to leave early.
   function earlyNote(b: Booking) {
     const following = closeNextTrip(b, [...jobs, ...future])
-    return following && <p className="driver-early-note" role="note"><ServiceSymbol kind="clock" /><span><strong>{b.startedAt ? 'งานถัดไปใกล้มาก' : 'ควรออกรถเร็วขึ้น'}</strong> งานถัดไปนัด {dispatchTime(following.appointmentAt)} น. ต้องออกรถประมาณ {dispatchTime(following.schedule!.departureAt)} น.</span></p>
+    return following && <p className="driver-early-note" role="note"><ServiceSymbol kind="clock" /><span><strong>{b.startedAt ? 'มีงานต่อทันที' : 'ออกรถงานนี้ให้เร็วขึ้น'}</strong> ต้องออกไปรับ {following.patientName} (นัด {dispatchTime(following.appointmentAt)} น.) ประมาณ {dispatchTime(following.schedule!.departureAt)} น.</span></p>
   }
   function tripCard(b: Booking, primary = false, later = false) {
     const active = !!b.startedAt

@@ -320,11 +320,27 @@ test('the first of two close trips tells the driver to leave early; an earlier-d
     schedule: { ...fixture().schedule, departureAt: '2026-11-11T08:20:00+07:00', pickupAt: '2026-11-11T08:55:00+07:00', arrivalAt: '2026-11-11T10:40:00+07:00', readyAt: '2026-11-11T10:40:00+07:00' } }
   await setup(page, row, route => route.fulfill({ json: {} }), [second])
   const note = page.locator('.driver-early-note')
-  await expect(note).toHaveText('ควรออกรถเร็วขึ้น งานถัดไปนัด 11:00 น. ต้องออกรถประมาณ 08:20 น.')
+  await expect(note).toHaveText('ออกรถงานนี้ให้เร็วขึ้น ต้องออกไปรับ ผู้ป่วยงานที่สอง (นัด 11:00 น.) ประมาณ 08:20 น.')
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/driver-details.png` })
   await page.getByRole('link', { name: /กลับหน้าก่อนหน้า/ }).click()
   await expect(page.locator('article.driver-trip.is-primary')).toContainText('ผู้ป่วยเฉพาะงาน')
   await expect(note).toHaveCount(1)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/driver-today.png` })
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+})
+
+test('the leave-early note is about the very next trip, never one after it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date('2026-11-11T05:00:00+07:00'))
+  const trip = (id: string, patientName: string, appointment: string, departure: string, pickup: string, arrival: string) => ({ ...fixture(), id, reference: `BK-${id}`, patientName, appointmentAt: `2026-11-11T${appointment}:00+07:00`,
+    schedule: { ...fixture().schedule, departureAt: `2026-11-11T${departure}:00+07:00`, pickupAt: `2026-11-11T${pickup}:00+07:00`, arrivalAt: `2026-11-11T${arrival}:00+07:00`, readyAt: `2026-11-11T${arrival}:00+07:00` } })
+  // The third trip leaves before both others arrive; the second does not clash with the first.
+  const first = trip(fixture().id, 'ผู้ป่วยงานแรก', '09:00', '08:00', '08:10', '08:40')
+  await setup(page, first, route => route.fulfill({ json: {} }), [trip('second', 'ผู้ป่วยงานที่สอง', '10:00', '08:50', '09:10', '09:40'), trip('third', 'ผู้ป่วยงานที่สาม', '11:00', '08:16', '08:55', '10:40')])
+  await expect(page.getByText('ผู้ป่วยงานแรก').first()).toBeVisible()
+  await expect(page.locator('.driver-early-note')).toHaveCount(0)
+  await page.getByRole('link', { name: /กลับหน้าก่อนหน้า/ }).click()
+  const card = (name: string) => page.locator('article.driver-trip').filter({ has: page.locator('.driver-patient-name', { hasText: name }) })
+  await expect(card('ผู้ป่วยงานที่สอง').locator('.driver-early-note')).toHaveText('ออกรถงานนี้ให้เร็วขึ้น ต้องออกไปรับ ผู้ป่วยงานที่สาม (นัด 11:00 น.) ประมาณ 08:16 น.')
+  await expect(page.locator('.driver-early-note')).toHaveCount(1)
 })

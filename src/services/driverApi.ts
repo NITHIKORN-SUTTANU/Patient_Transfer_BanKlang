@@ -26,14 +26,15 @@ export function driverStage(booking: Booking): DriverPhase {
 export function nextDriverCommand(phase: DriverPhase) {
   return { assigned: 'START_TRIP', started: 'DEPART_ORIGIN', going_to_pickup: 'CONFIRM_PICKUP', patient_onboard: 'DEPART_FOR_HOSPITAL', going_to_hospital: 'CONFIRM_HANDOVER', delivered: '' }[phase]
 }
-/** FR-021: the crew's next trip that day whose planned departure comes before this trip reaches the hospital. */
+/** FR-021: the driver's very next trip that day, only when it must leave before this one reaches the hospital.
+ *  A clash with a trip after that is shown on the trip directly before it, so "next" never skips one. */
 export function closeNextTrip(booking: Booking, trips: Booking[]) {
   if (!booking.schedule || ['completed', 'cancelled'].includes(booking.status)) return undefined
   const day = bangkokDay(booking.schedule.departureAt)
-  return trips.filter(trip => trip.id !== booking.id && trip.schedule && !['completed', 'cancelled'].includes(trip.status) && !trip.startedAt &&
-    bangkokDay(trip.schedule.departureAt) === day && Date.parse(trip.appointmentAt) > Date.parse(booking.appointmentAt) &&
-    Date.parse(trip.schedule.departureAt) < Date.parse(booking.schedule!.arrivalAt))
+  const next = trips.filter(trip => trip.id !== booking.id && trip.schedule && !['completed', 'cancelled'].includes(trip.status) &&
+    bangkokDay(trip.schedule.departureAt) === day && Date.parse(trip.appointmentAt) > Date.parse(booking.appointmentAt))
     .sort((a, b) => Date.parse(a.appointmentAt) - Date.parse(b.appointmentAt))[0]
+  return next && !next.startedAt && Date.parse(next.schedule!.departureAt) < Date.parse(booking.schedule.arrivalAt) ? next : undefined
 }
 export function driverCommand(booking: Booking, type: string, reason?: string) {
   return staffRequest(`/bookings/${encodeURIComponent(booking.id)}/commands`, { eventId: crypto.randomUUID(), expectedRevision: booking.revision, expectedExecutionVersion: booking.executionVersion, command: { type, ...(reason ? { reason } : {}) } })
