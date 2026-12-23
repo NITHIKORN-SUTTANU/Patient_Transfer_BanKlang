@@ -1,3 +1,4 @@
+import { Loading } from './Loading'
 import { useEffect, useMemo, useState } from 'react'
 import { useMunicipality, useServiceHours } from '../services/municipality'
 import { clockMinutes } from '../domain/appointmentHours'
@@ -43,6 +44,7 @@ export function ExecutiveAnalyticsDashboard({
   const demoActive = isInteractiveDemoActive()
   const bookings = overlay.active ? overlay.bookings : []
   const [liveData, setLiveData] = useState<AdminLiveAnalytics | null>(null)
+  const [liveChecked, setLiveChecked] = useState(false)
 
   useEffect(() => {
     if (demoActive || overlay.active) return
@@ -59,10 +61,12 @@ export function ExecutiveAnalyticsDashboard({
       .catch(() => {
         if (active) setLiveData(null)
       })
+      .finally(() => { if (active) setLiveChecked(true) })
     return () => { active = false }
   }, [demoActive, overlay.active, summaryStatuses])
 
   const liveAnalytics = !demoActive && !overlay.active ? liveData : null
+  const loadingStatistics = !demoActive && !overlay.active && !liveChecked
   const hasChartData = bookings.length > 0 || (liveAnalytics !== null && liveAnalytics.total_bookings > 0)
 
   const analytics = useMemo(() => {
@@ -416,7 +420,7 @@ export function ExecutiveAnalyticsDashboard({
             )}
           </section>
         </div>
-      ) : (
+      ) : loadingStatistics ? <Loading>กำลังโหลดสถิติ…</Loading> : (
         <p className="admin-muted admin-analytics-hint">
           {demoAllowed
             ? 'ยังไม่มีข้อมูลเชิงลึกรายเที่ยวในชุดข้อมูลจำลอง — กด "โหลดข้อมูลจำลอง 320 รายการเพื่อดูแนวโน้ม" หรือนำเข้า CSV ด้านล่าง เพื่อดูกราฟรายเดือน ชั่วโมงเร่งด่วน และสถิติครบทั้ง 12 หมู่บ้าน'

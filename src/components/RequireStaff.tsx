@@ -1,3 +1,4 @@
+import { Loading } from './Loading'
 import { useEffect, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useInteractiveDemo } from '../services/interactiveDemo'
@@ -17,7 +18,7 @@ export function RequireStaff({ role, children }: { role: 'dispatcher' | 'driver'
   }, [needsDemoAutoLogin, role])
 
   if (needsDemoAutoLogin) {
-    return <div className="booking-shell"><main className="booking-screen"><p role="status">กำลังเปิดโหมดสาธิต…</p></main></div>
+    return <div className="booking-shell"><main className="booking-screen"><Loading page>กำลังเปิดโหมดสาธิต…</Loading></main></div>
   }
   if (!session.user) return <Navigate to={`/staff/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
   if (session.user.role !== role) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="ไม่มีสิทธิ์เข้าถึงหน้านี้" /><a href="/staff/login">กลับไปบัญชีเจ้าหน้าที่</a></main></div>

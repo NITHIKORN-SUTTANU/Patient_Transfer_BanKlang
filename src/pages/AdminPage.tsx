@@ -1,3 +1,4 @@
+import { Busy, Loading } from '../components/Loading'
 import { MunicipalLogo } from '../components/MunicipalLogo'
 import { DEFAULT_SERVICE_HOURS } from '../domain/appointmentHours'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
@@ -106,7 +107,7 @@ export function AdminPage() {
       <StaffSidebarProfile />
     </aside>
     <main tabIndex={-1} id="admin-main" ref={main}><header className="admin-heading"><div className="admin-heading-copy"><h1 tabIndex={-1}>{headers[screen][0]}</h1><p>{headers[screen][1]}</p></div><div className="admin-heading-actions">{remote.updatedAt && <p className="admin-updated-at"><i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.</p>}<RefreshIconButton disabled={remote.loading} busy={remote.loading} onClick={remote.reload} /></div></header>
-      {remote.loading && !remote.data && <p role="status">กำลังโหลดข้อมูล…</p>}<WaitingLayer loading={remote.loading && !!remote.data} />{remote.error && <p role="alert" className="admin-error">{remote.error}</p>}
+      {remote.loading && !remote.data && <Loading page>กำลังโหลดข้อมูล…</Loading>}<WaitingLayer loading={remote.loading && !!remote.data} />{remote.error && <p role="alert" className="admin-error">{remote.error}</p>}
       <Toast message={notice} onClose={() => setNotice('')} />
       
       <div hidden={!remote.data} aria-busy={remote.loading}>
@@ -142,7 +143,7 @@ export function AdminPage() {
       {screen === 'audit' && <section className="admin-panel"><div className="admin-filters"><AdminField label="ค้นหากิจกรรม"><input type="search" placeholder="เลขที่งาน ชื่อ หรือกิจกรรม" value={search} onChange={e => setSearch(e.target.value)} /></AdminField><AdminField label="ประเภทกิจกรรม"><select value={category} onChange={e => setCategory(e.target.value)}><option value="">ทุกประเภทกิจกรรม</option>{[['trips', 'งานรับส่ง'], ['accounts', 'บัญชี'], ['vehicles', 'รถ'], ['drivers', 'คนขับ'], ['settings', 'การตั้งค่า']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></AdminField></div><div className="admin-filter-summary"><p role="status">แสดง {auditRows.length} จาก {events.length} รายการที่โหลดแล้ว</p>{(search.trim() || category) && <button type="button" className="admin-text-button" onClick={() => { setSearch(''); setCategory('') }}>ล้างตัวกรอง</button>}</div><Table label="ตารางบันทึกกิจกรรม" className="admin-audit-table" headings={['เวลา', 'กิจกรรม', 'ผู้ดำเนินการ']} empty={!auditRows.length}>{auditRows.flatMap((e, index) => [
         ...(index && dispatchDay(auditRows[index - 1].at) === dispatchDay(e.at) ? [] : [<tr key={`day-${e.id}`} className="admin-trip-day"><td colSpan={3}>{dispatchDay(e.at)}</td></tr>]),
         <tr key={e.id}><td>{dispatchTime(e.at)} น.</td><td><button type="button" className="admin-text-button" onClick={() => setAuditId(e.id)}>{e.action} {e.recordId}</button>{e.trip ? tripChange(e.trip) && <small>{tripChange(e.trip)}</small> : e.reason && <small>{e.reason}</small>}</td><td>{e.actor}{e.actorRole && <small>{e.actorRole}</small>}</td></tr>,
-      ])}</Table>{remote.auditMore && <AdminButton secondary disabled={remote.loading} onClick={remote.loadMoreAudit}>{remote.loading ? 'กำลังโหลด…' : 'โหลดกิจกรรมก่อนหน้าเพิ่ม'}</AdminButton>}</section>}
+      ])}</Table>{remote.auditMore && <AdminButton secondary disabled={remote.loading} onClick={remote.loadMoreAudit}>{remote.loading ? <Busy>กำลังโหลด…</Busy> : 'โหลดกิจกรรมก่อนหน้าเพิ่ม'}</AdminButton>}</section>}
       </div></main>
     {editor?.category === 'accounts' && <AdminAccountForm previous={editor.previous as AdminAccount | undefined} accounts={accounts} onClose={() => setEditor(null)} onSaved={saved} />}
     {(editor?.category === 'vehicles' || editor?.category === 'drivers') && remote.data && <AdminResourceForm kind={editor.category} previous={editingResource} catalog={remote.data.catalog} accounts={accounts} onOpenDaysOff={editor.category === 'drivers' && editingResource ? () => { const id = editingResource.id; setEditor(null); setWindowEditor({ id }) } : undefined} onClose={() => setEditor(null)} onSaved={saved} />}

@@ -265,13 +265,19 @@ button[aria-busy="true"],
    Taps are held at once; the message fades in shortly after, so quick replies do not flash. */
 .waiting-layer { position: fixed; inset: var(--demo-bar-height, 0px) 0 0; z-index: 29; display: grid; justify-items: center; align-items: start; padding: max(20px, env(safe-area-inset-top)) 16px 16px; background: rgb(255 255 255 / 45%); cursor: progress; animation: waiting-in 160ms ease-out 150ms backwards; }
 .waiting-layer p { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 12px 20px; border-radius: 999px; background: var(--color-primary); color: white; font-size: 16px; font-weight: 600; box-shadow: 0 8px 24px rgb(19 45 44 / 28%); }
-.waiting-layer i { width: 18px; height: 18px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: refresh-spin 0.9s linear infinite; }
 /* Below the fixed header on phones and tablets. */
 @media (max-width: 1023px) { .waiting-layer { padding-top: 84px; } }
 @keyframes waiting-in { from { opacity: 0; } }
-/* Owner request: this small ring also turns when animations are switched off on the computer; a still ring looks
-   broken. !important is needed to pass the general rule above that stops every animation. */
-@media (prefers-reduced-motion: reduce) { .waiting-layer i, .dispatch-finding i { animation: refresh-spin 0.9s linear infinite !important; } }
+
+/* The one loading sign of the system (components/Loading.tsx): a turning ring and a text saying what is going on.
+   Owner request: rings also turn when animations are switched off on the computer; a still ring looks broken.
+   !important is needed to pass the general rule above that stops every animation. */
+.loading-ring { display: inline-block; flex: none; box-sizing: border-box; width: 1.1em; height: 1.1em; border: 0.14em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: refresh-spin 0.9s linear infinite; }
+.loading-inline { display: inline-flex; align-items: center; justify-content: center; gap: 0.55em; }
+.loading-sign { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; margin: 8px 0; color: var(--color-primary); font-size: 16px; font-weight: 600; line-height: 1.5; }
+.loading-sign.is-page { justify-content: center; width: 100%; min-height: 180px; margin: 0; font-size: 18px; }
+.loading-sign.is-page .loading-ring { width: 26px; height: 26px; border-width: 3px; }
+@media (prefers-reduced-motion: reduce) { .loading-ring, .refresh-icon-button[aria-busy="true"] svg { animation: refresh-spin 0.9s linear infinite !important; } }
 
 /* Small reload icon after the "อัปเดตล่าสุด" time (components/RefreshIconButton.tsx) */
 .refresh-icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #c5ded6; border-radius: 50%; background: white; color: var(--color-primary); cursor: pointer; }
@@ -281,4 +287,3 @@ button[aria-busy="true"],
 .refresh-icon-button[aria-busy="true"] svg { animation: refresh-spin 0.9s linear infinite; }
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 @media (pointer: coarse) { .refresh-icon-button { width: 44px; height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .refresh-icon-button[aria-busy="true"] svg { animation: none; } }

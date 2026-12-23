@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { accountRoleLabels } from '../data/actors'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -36,7 +37,7 @@ export function AdminDeleteDialog({ title, name, consequence, hint, onConfirm, o
       <p className="admin-muted">{hint}</p>
       <AdminField label="เหตุผลในการลบ" need="required"><textarea data-initial-focus required aria-invalid={!!error && !note.trim()} maxLength={1000} disabled={busy} value={note} onChange={event => { setNote(event.target.value); setError('') }} /></AdminField>
       {error && <p role="alert" className="admin-error">{error}</p>}
-      <div className="admin-form-actions"><AdminButton secondary disabled={busy} onClick={onClose}>ยกเลิก</AdminButton><AdminButton danger disabled={busy} onClick={() => void confirm()}>{!busy && <ServiceSymbol kind="trash" />}{busy ? 'กำลังลบ…' : title}</AdminButton></div>
+      <div className="admin-form-actions"><AdminButton secondary disabled={busy} onClick={onClose}>ยกเลิก</AdminButton><AdminButton danger disabled={busy} onClick={() => void confirm()}>{!busy && <ServiceSymbol kind="trash" />}{busy ? <Busy>กำลังลบ…</Busy> : title}</AdminButton></div>
     </div>
   </BookingModal>
 }
@@ -120,7 +121,7 @@ export function AdminForm({ editor, state, onClose, onSaved }: { editor: AdminEd
           {(!editor.settingsSection || editor.settingsSection === 'center') && <AdminField label="ตำแหน่งศูนย์รถเทศบาล"><input required maxLength={200} value={settings.center} onChange={e => setSettings({ ...settings, center: e.target.value })} /></AdminField>}
           {editor.settingsSection === 'center' && <section className="admin-parking-location" aria-label="ตำแหน่งจุดจอดรถร่วม">
             <p className="admin-muted">จุดจอดรถร่วมสำหรับรถทุกคัน เลือกตำแหน่งจริงเพื่อใช้เป็นจุดเริ่มเดินทาง</p>
-            <AdminButton secondary disabled={locating} onClick={locateParking}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
+            <AdminButton secondary disabled={locating} onClick={locateParking}>{locating ? <Busy>กำลังค้นหาตำแหน่ง…</Busy> : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
             {locationError && <p className="admin-error" role="alert">{locationError}</p>}
             <PickupMap locationName="จุดจอดรถ" value={settings.parking ? { ...settings.parking, x: 50, y: 50, label: settings.center } : null} onChange={selectParking} />
             <p className="admin-muted">{settings.parking ? `พิกัดจุดจอดรถ ${settings.parking.latitude.toFixed(6)}, ${settings.parking.longitude.toFixed(6)}` : 'ยังไม่ได้เลือกจุดจอดรถ'}</p>

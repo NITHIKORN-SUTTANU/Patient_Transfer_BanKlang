@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import {useRef,useState} from 'react'
 import {staffDownload} from '../services/staffSession'
 import {dispatcherError} from '../services/dispatcherApi'
@@ -25,7 +26,7 @@ export function MonthlyReportExport({initialMonth}:{initialMonth?:string}={}) {
  }
  return <><button type="button" className="dispatch-report-link" aria-haspopup="dialog" onClick={()=>{if(initialMonth)setMonth(initialMonth);setNotice('');setError('');setOpen(true)}}>ส่งออกรายงานสรุปรายเดือน</button>
   {open&&<DispatchModal title="ส่งออกรายงานสรุปรายเดือน" kind="dispatch-report-modal" onClose={()=>{if(!pending.current)setOpen(false)}} footer={<>
-   <DispatchButton disabled={busy||!month} onClick={()=>void download()}>{busy?'กำลังสร้างรายงาน…':'ดาวน์โหลดรายงานรายเดือน (.xlsx)'}</DispatchButton>
+   <DispatchButton disabled={busy||!month} onClick={()=>void download()}>{busy?<Busy>กำลังสร้างรายงาน…</Busy>:'ดาวน์โหลดรายงานรายเดือน (.xlsx)'}</DispatchButton>
   </>}>
   <p>รวมทุกคำขอตามเดือนนัดหมายเวลาไทย ไม่มีชื่อผู้ป่วย เบอร์ติดต่อ หรือจุดรับ</p>
   <DateField kind="month" label="เดือนนัดหมายสำหรับรายงาน" value={month} disabled={busy} onChange={value=>{setMonth(value);setNotice('')}} />

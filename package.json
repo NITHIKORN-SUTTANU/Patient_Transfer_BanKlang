@@ -13,7 +13,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test:e2e": "playwright test",
-    "test:domain": "node --experimental-strip-types --test tests/lifecycle.test.mjs tests/scheduling.test.mjs tests/dispatch.test.mjs tests/urgent-work.test.mjs tests/resource-options.test.mjs",
+    "test:domain": "node --experimental-strip-types --test tests/lifecycle.test.mjs tests/scheduling.test.mjs tests/dispatch.test.mjs tests/urgent-work.test.mjs tests/resource-options.test.mjs tests/loading-signs.test.mjs",
     "test:preflight": "node --test tests/production-preflight.test.mjs tests/municipality.test.mjs",
     "preflight:production": "node --env-file=.env.production server/production-preflight.mjs",
     "db:start": "docker compose up --detach --wait database",

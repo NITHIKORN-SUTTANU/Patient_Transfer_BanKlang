@@ -1,3 +1,4 @@
+import { Busy, Loading } from '../components/Loading'
 import { formatMunicipalPhone } from '../utils/municipalPhone'
 import { PickupMap } from '../components/LocationMap'
 import { BookingSummaryCard } from '../components/BookingSummaryCard'
@@ -51,7 +52,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   const [listRange, setListRange] = useState({ owner: '', pages: 1 })
   const [hasMore, setHasMore] = useState(false)
   const [consent, setConsent] = useState<{ id: string; version: string; owner: string } | null>(null)
-  const [consentBusy, setConsentBusy] = useState(false)
+  const [consentBusy, setConsentBusy] = useState<'' | 'accept' | 'decline'>('')
   const [consentError, setConsentError] = useState('')
   const [cancelling, setCancelling] = useState(false)
   const [saveProfile, setSaveProfile] = useState(false)
@@ -68,6 +69,8 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   const [picker, setPicker] = useState<'date' | 'time' | null>(null)
   // FR-057: which hours of the chosen day are fully booked. The server checks again at submission.
   const [slots, setSlots] = useState<{ date: string; fullHours: number[] }>({ date: '', fullHours: [] })
+  const [slotsChecked, setSlotsChecked] = useState('')
+  const checkingHours = !!draft.date && slotsChecked !== draft.date && slots.date !== draft.date
   const fullHours = slots.date === draft.date ? slots.fullHours : []
   const chosenHourFull = !!draft.time && fullHours.includes(Number(draft.time.slice(0, 2)))
   const [cancelError, setCancelError] = useState('')
@@ -121,7 +124,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     if (!session.user || screen !== 'patient' || !draft.date) return
     let active = true
     citizenRequest<{ date: string; fullHours: number[] }>(`/booking-slots?date=${draft.date}`)
-      .then(result => { if (active && Array.isArray(result.fullHours)) setSlots(result) }).catch(() => undefined)
+      .then(result => { if (active && Array.isArray(result.fullHours)) setSlots(result) }).catch(() => undefined).finally(() => { if (active) setSlotsChecked(draft.date) })
     return () => { active = false }
   // Refresh when the picker opens, so an hour taken meanwhile shows as full.
   }, [session.user, screen, draft.date, picker])
@@ -286,7 +289,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   }
   async function decideConsent(accepted: boolean) {
     if (consentBusy || !session.config || !session.user) return
-    setConsentBusy(true); setConsentError('')
+    setConsentBusy(accepted ? 'accept' : 'decline'); setConsentError('')
     try {
       const config = await refreshCitizenConfig()
       if (!config || config.noticeVersion !== session.config.noticeVersion || config.noticeText !== session.config.noticeText) {
@@ -296,7 +299,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       if (accepted) { setConsent({ id: result.id, version: config.noticeVersion, owner: session.user.id }); go('patient') }
       else { setConsent(null); update('acknowledged', false); setConsentDeclined(true) }
     } catch (error) { setConsentError(citizenError(error)) }
-    finally { setConsentBusy(false) }
+    finally { setConsentBusy('') }
   }
   async function persistProfile() {
     if (profileBusy || !currentConsent) return
@@ -331,13 +334,13 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   let content: ReactNode
   const municipalContact = session.config?.contactPhone && <a className="booking-home-link" href={`tel:${session.config.contactPhone}`}>ติดต่อเทศบาล {formatMunicipalPhone(session.config.contactPhone)}</a>
   const contactFooter = <footer className="booking-contact-footer"><EmergencyLink />{municipalContact}</footer>
-  if (!session.user || session.busy) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="จองรถรับส่งผู้ป่วย" /><p role="status">{session.busy ? 'กำลังยืนยันตัวตนผ่าน LINE…' : session.error}</p>{!session.busy && <BookingButton onClick={() => void initializeCitizen(true)}>ลองเชื่อมต่อ LINE อีกครั้ง</BookingButton>}{contactFooter}</main></div>
+  if (!session.user || session.busy) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="จองรถรับส่งผู้ป่วย" />{session.busy ? <Loading page>กำลังยืนยันตัวตนผ่าน LINE…</Loading> : <p role="status">{session.error}</p>}{!session.busy && <BookingButton onClick={() => void initializeCitizen(true)}>ลองเชื่อมต่อ LINE อีกครั้ง</BookingButton>}{contactFooter}</main></div>
   if (['privacy', 'patient', 'assistance', 'pickup', 'review'].includes(screen) && !draft.direction) return <Navigate to="/booking/direction" replace />
   if (['patient', 'assistance', 'pickup', 'review'].includes(screen) && !currentConsent) return <Navigate to="/booking/privacy" replace />
   if (['submitted', 'status', 'cancel'].includes(screen) && !saved && !loading && !loadError) return <Navigate to="/booking/bookings" replace />
   // Home reminds the citizen of unfinished bookings, nearest appointment first, so they need not know to open the list.
   const activeHomeBookings = screen === '' ? citizenListGroups(state.bookings).find(group => group.title === 'การจองที่กำลังดำเนินการ')?.bookings ?? [] : []
-  if (loading || loadError) content = <><BookingHeader title="รายการจองรถ" /><p role={loadError ? 'alert' : 'status'}>{loadError || 'กำลังโหลดข้อมูล…'}</p>{(showManualRefresh || loadError) && <BookingButton disabled={loading} onClick={refresh}>{showManualRefresh ? 'โหลดข้อมูลล่าสุด' : 'ลองอีกครั้ง'}</BookingButton>}</>
+  if (loading || loadError) content = <><BookingHeader title="รายการจองรถ" />{loadError ? <p role="alert">{loadError}</p> : <Loading page>กำลังโหลดข้อมูล…</Loading>}{(showManualRefresh || loadError) && <BookingButton disabled={loading} onClick={refresh}>{showManualRefresh ? 'โหลดข้อมูลล่าสุด' : 'ลองอีกครั้ง'}</BookingButton>}</>
   else if (screen === '') content = <>
     <BookingHeader title="จองรถรับส่งผู้ป่วย" />
     <section className="booking-hero"><div className="booking-hero-icons"><BookingIcon name="medical" /><BookingIcon name="ambulance" /><BookingIcon name="pin" /></div><h2>ไปโรงพยาบาลหรือกลับบ้าน</h2><p>จองง่ายใน 3 ขั้นตอน</p></section>
@@ -371,8 +374,8 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <button type="button" className="booking-text-link" onClick={() => setPrivacyOpen(true)}>อ่านประกาศความเป็นส่วนตัว</button><label className="booking-checkbox"><input type="checkbox" checked={draft.acknowledged} onChange={e => update('acknowledged', e.target.checked)} /><span>รับทราบการใช้ข้อมูล<span className="booking-consent-detail">ยินยอมให้ใช้เพื่อจัดรถรับส่ง</span></span></label>
     {!session.config?.noticeText.trim() && <p role="alert" className="booking-error-box">ประกาศความเป็นส่วนตัวยังไม่พร้อม กรุณาติดต่อเทศบาล</p>}
     {consentError && <p role="alert" className="booking-error-box">{consentError}</p>}
-    <BookingButton disabled={!draft.acknowledged || consentBusy || !session.config?.noticeText.trim()} onClick={() => void decideConsent(true)}>รับทราบและถัดไป</BookingButton>
-    <BookingButton secondary disabled={consentBusy} onClick={() => void decideConsent(false)}>ไม่ยินยอมใช้ข้อมูล</BookingButton>
+    <BookingButton disabled={!draft.acknowledged || !!consentBusy || !session.config?.noticeText.trim()} onClick={() => void decideConsent(true)}>{consentBusy === 'accept' ? <Busy>กำลังบันทึก…</Busy> : 'รับทราบและถัดไป'}</BookingButton>
+    <BookingButton secondary disabled={!!consentBusy} onClick={() => void decideConsent(false)}>{consentBusy === 'decline' ? <Busy>กำลังบันทึก…</Busy> : 'ไม่ยินยอมใช้ข้อมูล'}</BookingButton>
   </>
   else if (screen === 'patient') content = <>
     <BookingHeader title="ข้อมูลผู้ป่วย" /><BookingProgress step={1} place={words.place} />
@@ -419,7 +422,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <label className="booking-field">หมู่บ้านในเขตบริการ *<select value={draft.villageId ?? ''} aria-invalid={!!errors.villageId} onChange={event => update('villageId', event.target.value)}><option value="">เลือกหมู่บ้าน</option>{catalog.villages.map(village => <option key={village.id} value={village.id}>หมู่ {village.number} · {village.name}</option>)}</select>{error('villageId')}</label>
     {!addressPickup && <div className="booking-location-controls">
       <PickupMap value={draft.pickup} onChange={selectPoint} locationName={words.place} locationControl={
-        <BookingButton secondary className="booking-location-button" aria-pressed={gpsActive} disabled={locating} onClick={useCurrentLocation}>{locating ? 'กำลังค้นหาตำแหน่ง…' : gpsActive ? '✓ ใช้ตำแหน่งปัจจุบันแล้ว' : 'ใช้ตำแหน่งปัจจุบัน'}</BookingButton>
+        <BookingButton secondary className="booking-location-button" aria-pressed={gpsActive} disabled={locating} onClick={useCurrentLocation}>{locating ? <Busy>กำลังค้นหาตำแหน่ง…</Busy> : gpsActive ? '✓ ใช้ตำแหน่งปัจจุบันแล้ว' : 'ใช้ตำแหน่งปัจจุบัน'}</BookingButton>
       } />
     </div>}
     {addressPickup && <>
@@ -450,11 +453,11 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     </dl></section>
     <section className="booking-review-section"><header><h2>{words.placeTitle}</h2>{edit('assistance', words.placeTitle)}</header><dl><div><dt>{words.placeRow}</dt><dd>{addressPickup ? draft.pickupAddress : pinLabel(draft.pickup?.label, draft.direction)}</dd></div><div><dt>หมู่บ้าน</dt><dd>{catalog.villages.find(row => row.id === draft.villageId)?.name}</dd></div>{addressPickup && draft.landmark && <div><dt>จุดสังเกต</dt><dd>{draft.landmark}</dd></div>}</dl></section>
     <label className="booking-checkbox"><input type="checkbox" checked={saveProfile} disabled={sending} onChange={event => setSaveProfile(event.target.checked)} />บันทึกข้อมูลผู้ป่วยไว้ใช้ครั้งต่อไป</label>
-    {showSeparateProfileSave && saveProfile && <BookingButton secondary disabled={profileBusy || sending} onClick={() => void persistProfile()}>{profileBusy ? 'กำลังบันทึก…' : profileIdToSave ? 'อัปเดตข้อมูลผู้ป่วยที่บันทึกไว้' : 'บันทึกข้อมูลผู้ป่วย'}</BookingButton>}
+    {showSeparateProfileSave && saveProfile && <BookingButton secondary disabled={profileBusy || sending} onClick={() => void persistProfile()}>{profileBusy ? <Busy>กำลังบันทึก…</Busy> : profileIdToSave ? 'อัปเดตข้อมูลผู้ป่วยที่บันทึกไว้' : 'บันทึกข้อมูลผู้ป่วย'}</BookingButton>}
     {profileError && <p role="alert" className="booking-error-box">{profileError}</p>}
     {saveError && <p role="alert" className="booking-error-box">{saveError}</p>}
     {intakeUncertain && <p role="status">กำลังตรวจสอบคำขอก่อนหน้า การลองอีกครั้งจะใช้คำขอเดิมเพื่อป้องกันรายการซ้ำ</p>}
-    <BookingButton disabled={profileBusy || sending} onClick={() => void submit()}>{sending ? 'กำลังส่งคำขอ…' : saveError ? 'ลองส่งคำขออีกครั้ง' : 'ยืนยันและส่งคำขอ'}</BookingButton><BookingButton secondary disabled={profileBusy || sending || intakeUncertain} onClick={() => go('assistance')}>ย้อนกลับ</BookingButton>
+    <BookingButton disabled={profileBusy || sending} onClick={() => void submit()}>{sending ? <Busy>กำลังส่งคำขอ…</Busy> : saveError ? 'ลองส่งคำขออีกครั้ง' : 'ยืนยันและส่งคำขอ'}</BookingButton><BookingButton secondary disabled={profileBusy || sending || intakeUncertain} onClick={() => go('assistance')}>ย้อนกลับ</BookingButton>
   </>
   else if (screen === 'submitted' && saved) content = <>
     <BookingHeader title="ส่งคำขอแล้ว" />
@@ -480,7 +483,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     {!citizenCanCancel() && <p className="booking-error-box" role="alert">ไม่สามารถยกเลิกได้ กรุณาติดต่อเทศบาล</p>}
     {cancelError && <p className="booking-error-box" role="alert">{cancelError}</p>}
     {showManualRefresh && <BookingButton secondary disabled={cancelling} onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
-    <BookingButton danger disabled={!citizenCanCancel() || cancelling} onClick={() => void cancelOwn()}>{cancelling ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิกการจอง'}</BookingButton>
+    <BookingButton danger disabled={!citizenCanCancel() || cancelling} onClick={() => void cancelOwn()}>{cancelling ? <Busy>กำลังยกเลิก…</Busy> : 'ยืนยันยกเลิกการจอง'}</BookingButton>
     <BookingButton secondary disabled={cancelling} onClick={() => go(`status/${saved.id}`)}>กลับไปดูรายละเอียด</BookingButton>
   </>
   else if (screen === 'status' && saved) content = <>
@@ -506,9 +509,9 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       <p className="booking-cancel-target"><strong>{saved.patientName}</strong><span>{dispatchDate(saved.appointmentAt)} · {dispatchTime(saved.appointmentAt)} น.</span><span>{saved.details?.hospital || 'นัดหมายโรงพยาบาล'}</span></p>
       {cancelError && <p className="booking-error-box" role="alert">{cancelError}</p>}
       <BookingButton secondary data-initial-focus disabled={cancelling} onClick={() => setCancelConfirmId(null)}>กลับ</BookingButton>
-      <BookingButton danger disabled={loading || cancelling || !citizenCanCancel()} onClick={() => void cancelOwn()}>{cancelling ? 'กำลังยกเลิก…' : 'ยืนยันยกเลิกการจอง'}</BookingButton>
+      <BookingButton danger disabled={loading || cancelling || !citizenCanCancel()} onClick={() => void cancelOwn()}>{cancelling ? <Busy>กำลังยกเลิก…</Busy> : 'ยืนยันยกเลิกการจอง'}</BookingButton>
     </BookingModal>}
-    {picker && <AppointmentPicker kind={picker} direction={draft.direction} date={draft.date} time={draft.time} fullHours={fullHours} onClose={() => setPicker(null)} onConfirm={value => { update(picker, value); setPicker(null) }} />}
+    {picker && <AppointmentPicker kind={picker} direction={draft.direction} date={draft.date} time={draft.time} fullHours={fullHours} checkingHours={checkingHours} onClose={() => setPicker(null)} onConfirm={value => { update(picker, value); setPicker(null) }} />}
     {consentDeclined && <BookingModal title="ติดต่อเทศบาลเพื่อจองทางโทรศัพท์" onClose={() => setConsentDeclined(false)} footer={<>
       {session.config?.contactPhone ? <a className="booking-button booking-link-button" href={`tel:${session.config.contactPhone}`}>โทรติดต่อเทศบาล {formatMunicipalPhone(session.config.contactPhone)}</a> : <p>ยังไม่ได้ตั้งค่าหมายเลขเทศบาล กรุณาติดต่อผ่าน LINE OA</p>}
       <Link className="booking-button booking-secondary booking-link-button" to="/booking" onClick={() => { setConsentDeclined(false); setErrors({}) }}>← กลับหน้าหลัก</Link>

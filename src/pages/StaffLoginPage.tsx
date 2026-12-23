@@ -1,3 +1,4 @@
+import { Busy } from '../components/Loading'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { BookingButton, BookingHeader } from '../components/BookingUI'
@@ -68,7 +69,7 @@ export function StaffLoginPage() {
         {capsLock && <span id="staff-caps-hint" className="staff-caps-hint">Caps Lock เปิดอยู่</span>}
       </div>
       {session.error && <p role="alert" className="booking-error-box">{session.error}</p>}
-      <BookingButton type="submit" disabled={session.busy}>{session.busy ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</BookingButton>
+      <BookingButton type="submit" disabled={session.busy}>{session.busy ? <Busy>กำลังเข้าสู่ระบบ…</Busy> : 'เข้าสู่ระบบ'}</BookingButton>
     </form>}
     {session.error && session.user && <p role="alert" className="booking-error-box">{session.error}</p>}
     {session.user && <footer className="staff-account-footer">

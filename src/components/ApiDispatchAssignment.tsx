@@ -1,3 +1,4 @@
+import { Busy, Loading } from './Loading'
 import { adviseOptions, suggested, type ResourceAdvice } from '../services/resourceAdvice'
 import type { ResourceOption } from '../domain/resourceOptions'
 import { FieldNeed } from './BookingUI'
@@ -117,7 +118,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     finally { pending.current = false; setBusy(false); onBusyChange?.(false) }
   }
   const actions = <>
-    <DispatchButton disabled={busy} onClick={() => void submit()}>{busy ? 'กำลังตรวจสอบ…' : overlap ? 'มอบหมาย' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตาราง'}</DispatchButton>
+    <DispatchButton disabled={busy} onClick={() => void submit()}>{busy ? <Busy>กำลังตรวจสอบ…</Busy> : overlap ? 'มอบหมาย' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตาราง'}</DispatchButton>
     <DispatchButton secondary disabled={busy} onClick={() => setConfirm(false)}>{overlap ? 'เลือกใหม่' : 'กลับไปตรวจสอบ'}</DispatchButton>
   </>
   return <section className="dispatch-panel dispatch-assignment-form dispatch-api-assignment">
@@ -141,7 +142,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
         <ResourcePicker label="รถรับส่ง" placeholder={finding && canSuggest ? 'กำลังหารถ…' : 'เลือกรถ'} value={vehicleId} options={adviseOptions(catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active })), advice?.vehicles, booking.mobility, vehicleId)} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
         <ResourcePicker label="คนขับ" placeholder={finding && canSuggest ? 'กำลังหาคนขับ…' : 'เลือกคนขับ'} value={driverId} options={adviseOptions(catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active })), advice?.drivers, booking.mobility, driverId)} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />
       </div>
-      {finding && <p role="status" className="dispatch-small dispatch-finding"><i aria-hidden="true" />{canSuggest ? 'กำลังหารถและคนขับที่เหมาะสม… เลือกเองได้โดยไม่ต้องรอ' : 'กำลังตรวจสอบความพร้อมของรถและคนขับ…'}</p>}
+      {finding && (canSuggest ? <Loading>กำลังหารถและคนขับที่เหมาะสม… เลือกเองได้โดยไม่ต้องรอ</Loading> : <Loading>กำลังตรวจสอบความพร้อมของรถและคนขับ…</Loading>)}
       {advice && !modifying && [['รถ', advice.vehicles], ['คนขับ', advice.drivers]].map(([name, list]) => !suggested(list as ResourceOption[]) && <p key={name as string} className="dispatch-small">ไม่มี{name as string}ที่ว่างและเหมาะสมในเวลานี้ กรุณาเลือกจากรายการ</p>)}
       {advice && !advice.timesKnown && <p className="dispatch-small">คำนวณเส้นทางไม่ได้ชั่วคราว รายการนี้ยังไม่บอกเวลาที่ทับกับงานอื่น</p>}
       <div className="dispatch-assignment-fields">
@@ -164,13 +165,13 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     </div>}
     {booking.latitude == null && <p className="dispatch-small">ผู้จองกรอกที่อยู่โดยไม่ปักหมุด เวลาเดินทางเป็นค่าประมาณจากหมู่บ้านที่เลือก</p>}
     <div className="dispatch-assignment-actions">
-      {acceptConfiguration && <><DispatchButton secondary disabled={busy || !vehicleId || !driverId || !scheduleOriginId} onClick={() => void preview()}>คำนวณข้อเสนอใหม่โดยยังไม่เปลี่ยนตาราง</DispatchButton>{currentPreview && <p className="dispatch-small">ข้อเสนอคำนวณจากเส้นทางที่ตรวจสอบแล้ว กรุณาตรวจเวลาข้างต้นก่อนยืนยัน</p>}</>}
+      {acceptConfiguration && <><DispatchButton secondary disabled={busy || !vehicleId || !driverId || !scheduleOriginId} onClick={() => void preview()}>{busy ? <Busy>กำลังคำนวณ…</Busy> : 'คำนวณข้อเสนอใหม่โดยยังไม่เปลี่ยนตาราง'}</DispatchButton>{currentPreview && <p className="dispatch-small">ข้อเสนอคำนวณจากเส้นทางที่ตรวจสอบแล้ว กรุณาตรวจเวลาข้างต้นก่อนยืนยัน</p>}</>}
       {error && !confirm && <p role="alert" className="dispatch-alert">{error}</p>}
       {!checking && blockedReason && <p className="dispatch-small dispatch-action-hint" id={actionHintId}>{blockedReason}</p>}
       <DispatchButton aria-describedby={!checking && blockedReason ? actionHintId : undefined} disabled={checking || Boolean(blockedReason)} onClick={() => {
         if (checkingSchedule) void submit()
         else { setError(''); setOverlap(null); setConfirm(true) }
-      }}>{checkingSchedule ? checking ? 'กำลังคำนวณ…' : 'คำนวณเวลาเดินทาง' : modifying ? 'ตรวจสอบและยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยัน' : 'ตรวจสอบและยืนยันตาราง'}</DispatchButton>
+      }}>{checkingSchedule ? checking ? <Busy>กำลังคำนวณ…</Busy> : 'คำนวณเวลาเดินทาง' : modifying ? 'ตรวจสอบและยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยัน' : 'ตรวจสอบและยืนยันตาราง'}</DispatchButton>
     </div>
     <p className="dispatch-small dispatch-route-credit">ข้อมูลเส้นทาง © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> / OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">แก้ไขแผนที่</a></p>
     {confirm && <DispatchModal title={overlap ? 'เวลางานทับซ้อนกัน' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตารางเวลา'} onClose={() => { if (!pending.current) setConfirm(false) }} kind={overlap ? 'dispatch-overlap-modal' : ''} footer={overlap ? <div className="dispatch-dialog-actions">{actions}</div> : undefined}>{!overlap && <p>{modifying ? 'ระบบจะตรวจความพร้อมใหม่และเก็บประวัติตารางเดิม หากไม่ผ่านจะคงตารางเดิมไว้' : assigning ? 'ระบบจะตรวจความพร้อมล่าสุดและจองรถกับคนขับเมื่อสำเร็จ' : 'ระบบจะคำนวณเส้นทางและยืนยันตาราง โดยยังไม่จองรถหรือคนขับ'}</p>}{overlap && <ScheduleOverlapNotice overlap={overlap} patientName={booking.patientName} appointmentAt={booking.appointmentAt} direction={booking.direction} catalog={catalog} />}{error && <p role="alert" className="dispatch-alert">{error}</p>}{!overlap && actions}</DispatchModal>}

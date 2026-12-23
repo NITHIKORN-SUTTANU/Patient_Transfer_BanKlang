@@ -118,7 +118,7 @@ test('admin: reloading after a change holds the screen until the new data is sho
   await page.route('**/api/catalog', async route => { if (slow) await loading.wait; return route.fulfill({ json: { ...catalog, villages: [], closures: [], settings: null } }) })
   await page.route('**/api/admin/accounts', route => route.fulfill({ json: { accounts: [] } }))
   await page.route('**/api/admin/audit**', route => route.fulfill({ json: { events: [], nextCursor: null } }))
-  await page.route('**/api/admin/summary', route => route.fulfill({ json: { statuses: {}, activeVehicles: 0, activeDrivers: 0 } }))
+  await page.route('**/api/admin/summary', route => route.fulfill({ json: { statuses: [], activeVehicles: 0, activeDrivers: 0 } }))
   await page.route('**/api/admin/availability', route => route.fulfill({ json: { windows: [], daysOff: [] } }))
   await enterAdmin(page, '/admin/vehicles')
   await expect(layer(page)).toHaveCount(0)
@@ -166,14 +166,94 @@ test('dispatcher: opening a trip says a vehicle and driver are being found until
   await expect(vehicle).toContainText('เลือกรถ')
 })
 
-for (const motion of ['no-preference', 'reduce'] as const) test(`waiting signs turn when the computer's animation setting is ${motion}`, async ({ page }) => {
+for (const motion of ['no-preference', 'reduce'] as const) test(`the loading ring turns when the computer's animation setting is ${motion}`, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: motion })
   await page.goto('/staff/login')
-  const names = await page.evaluate(() => ['waiting-layer', 'dispatch-finding'].map(name => {
-    const box = document.createElement('div'), icon = document.createElement('i')
-    box.className = name; box.append(icon); document.body.append(box)
-    return getComputedStyle(icon).animationName
-  }))
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })).toBeVisible()
   // Owner request: the small ring turns on every computer, also with animations switched off.
-  expect(names).toEqual(['refresh-spin', 'refresh-spin'])
+  expect(await page.evaluate(() => {
+    const icon = document.createElement('i')
+    icon.className = 'loading-ring'; document.body.append(icon)
+    return getComputedStyle(icon).animationName
+  })).toBe('refresh-spin')
+})
+
+const ring = '.loading-ring'
+async function adminApi(page: Page) {
+  await mockDispatcherLogin(page, 'admin')
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...catalog, villages: [], closures: [], settings: null } }))
+  await page.route('**/api/admin/accounts', route => route.fulfill({ json: { accounts: [] } }))
+  await page.route('**/api/admin/audit**', route => route.fulfill({ json: { events: [], nextCursor: null } }))
+  await page.route('**/api/admin/summary', route => route.fulfill({ json: { statuses: [], activeVehicles: 0, activeDrivers: 0 } }))
+  await page.route('**/api/admin/availability', route => route.fulfill({ json: { windows: [], daysOff: [] } }))
+  await page.route('**/api/admin/service-data', route => route.fulfill({ json: { hospitals: [], villages: [], settings: null, closures: [], pendingReviewCount: 0 } }))
+}
+
+test('the first page says the system is opening before the program has arrived', async ({ page }) => {
+  const program = gate()
+  await page.route('**/src/main.tsx**', async route => { await program.wait; await route.continue() })
+  await page.goto('/staff/login', { waitUntil: 'commit' })
+  await expect(page.getByRole('status')).toHaveText('กำลังเปิดระบบ…')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/load-open.png` })
+  program.open()
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })).toBeVisible()
+  await expect(page.getByText('กำลังเปิดระบบ…')).toHaveCount(0)
+})
+
+test('dispatcher: the daily map says it is loading, and a failed map does not keep the sign', async ({ page }) => {
+  const tiles = gate()
+  await mockDispatcherLogin(page)
+  await page.route('https://**', async route => { await tiles.wait; await route.abort() })
+  await page.route('**/api/catalog', route => route.fulfill({ json: catalog }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [booking()] } }))
+  await enterDispatcher(page)
+  await page.getByRole('button', { name: 'มุมมองแผนที่รายวัน', exact: true }).click()
+  const sign = page.getByRole('status').filter({ hasText: 'กำลังโหลดแผนที่…' })
+  await expect(sign.locator(ring)).toBeVisible()
+  if (process.env.SHOTS) await page.locator('.dispatch-map-stage').screenshot({ path: `${process.env.SHOTS}/load-map.png` })
+  tiles.open()
+  await expect(sign).toHaveCount(0)
+})
+
+test('signing in, the first load, statistics and signing out each say what is going on', async ({ page }) => {
+  const login = gate(), first = gate(), statistics = gate(), logout = gate()
+  await adminApi(page)
+  await page.route('**/api/auth/login', async route => { await login.wait; return route.fulfill({ json: { token: 'synthetic-token' } }) })
+  await page.route('**/api/auth/logout', async route => { await logout.wait; return route.fulfill({ json: {} }) })
+  await page.route('**/api/admin/accounts', async route => { await first.wait; return route.fulfill({ json: { accounts: [] } }) })
+  await page.route('**/api/admin/analytics', async route => { await statistics.wait; return route.fulfill({ status: 500, json: { error: 'x' } }) })
+  await page.goto('/staff/login?next=%2Fadmin')
+  await page.getByLabel('ชื่อผู้ใช้').fill('staff')
+  await page.getByLabel('รหัสผ่าน').fill('synthetic-password')
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'กำลังเข้าสู่ระบบ…', exact: true }).locator(ring)).toBeVisible()
+  login.open()
+  const loading = page.getByRole('status').filter({ hasText: 'กำลังโหลดข้อมูล…' })
+  await expect(loading.locator(ring)).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/load-admin.png` })
+  first.open()
+  await expect(loading).toHaveCount(0)
+  const stats = page.getByRole('status').filter({ hasText: 'กำลังโหลดสถิติ…' })
+  await expect(stats.locator(ring)).toBeVisible()
+  statistics.open()
+  await expect(stats).toHaveCount(0)
+  await page.getByRole('button', { name: 'ออกจากระบบ', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'กำลังออกจากระบบ…', exact: true }).locator(ring)).toBeVisible()
+  logout.open()
+  await expect(page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true })).toBeVisible()
+})
+
+test('dispatcher: only the chosen report button says the file is being made', async ({ page }) => {
+  const file = gate()
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: catalog }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [] } }))
+  await page.route('**/api/reports/daily', async route => { await file.wait; return route.fulfill({ status: 503, json: { error: 'x' } }) })
+  await enterDispatcher(page, '/dispatcher/tracking')
+  await page.getByRole('button', { name: 'ส่งออกใบงานรายวัน', exact: true }).click()
+  await page.getByRole('button', { name: 'ดาวน์โหลด PDF สำหรับพิมพ์', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'กำลังสร้างไฟล์ PDF…', exact: true }).locator(ring)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ดาวน์โหลด Excel (.xlsx)', exact: true })).toBeDisabled()
+  file.open()
+  await expect(page.getByRole('button', { name: 'ดาวน์โหลด PDF สำหรับพิมพ์', exact: true })).toBeEnabled()
 })

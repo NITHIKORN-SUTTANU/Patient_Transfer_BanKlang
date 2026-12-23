@@ -1,3 +1,4 @@
+import { Busy, Loading } from './Loading'
 import { useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, FormEvent } from 'react'
 import { staffRequest } from '../services/staffSession'
@@ -63,7 +64,7 @@ export function AdminServiceSettings({ onChanged, refreshKey, visible = true, st
   const sections: [Section, string, number?][] = [['general', 'ทั่วไป'], ['hospitals', 'โรงพยาบาล', data?.hospitals.length], ['villages', 'หมู่บ้าน', data?.villages.length], ['closures', 'วันปิดบริการ', data?.closures.length], ['fixed', 'เงื่อนไขคงที่']]
   return <section className="admin-panel admin-settings">
     <div className="admin-tabs" role="group" aria-label="หมวดการตั้งค่า">{sections.map(([id, label, count]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}{!!count && <span className="admin-tab-count">{count}</span>}{id === 'villages' && missing.length > 0 && <span className="admin-point-unsaved">ต้องตั้งค่า {missing.length}</span>}</button>)}</div>
-    {loading && !data && <p role="status">กำลังโหลดการตั้งค่า…</p>}{error && <p role="alert" className="admin-error">{error}</p>}<Toast message={notice} onClose={() => setNotice('')} />
+    {loading && !data && <Loading>กำลังโหลดการตั้งค่า…</Loading>}{error && <p role="alert" className="admin-error">{error}</p>}<Toast message={notice} onClose={() => setNotice('')} />
     {tab === 'fixed' ? <><h2>เงื่อนไขคงที่</h2><p className="admin-muted">กำหนดไว้ในระบบ แก้ไขไม่ได้จากหน้านี้</p>
       <dl className="admin-audit-facts admin-fixed-rules"><div><dt>จองล่วงหน้า</dt><dd>อย่างน้อย 48 ชั่วโมง ไม่จำกัดระยะจองสูงสุด</dd></div><div><dt>ถึงโรงพยาบาลก่อนนัด</dt><dd>20 นาที</dd></div><div><dt>จุดเริ่มต้นของรถ</dt><dd>ศูนย์รถ 1 จุด</dd></div><div><dt>เวลานัด</dt><dd>ต้องอยู่ในเวลาให้บริการ (ตั้งค่าได้ในแท็บทั่วไป) รถอาจออกก่อนเวลาเปิดหรือกลับหลังเวลาปิดได้ภายในวันเดียวกัน</dd></div></dl></> : data && <>
       {data.pendingReviewCount > 0 && <p className="admin-warning">ข้อเสนอที่รอเจ้าหน้าที่จัดรถตรวจสอบ {data.pendingReviewCount} รายการ ตารางเดิมยังมีผล</p>}
@@ -88,7 +89,7 @@ export function AdminServiceSettings({ onChanged, refreshKey, visible = true, st
       {tab === 'closures' && <>
       <div className="admin-panel-heading"><h2>วันปิดบริการ</h2><AdminButton onClick={() => setEditor({kind:'closure'})}>+ เพิ่มวันปิดบริการ</AdminButton></div>
       <ServiceTable label="ตารางวันปิดบริการ" headings={['วันที่','สถานะ','เหตุผล','ดำเนินการ']}>{!data.closures.length && <tr><td colSpan={4} className="admin-empty">ยังไม่มีวันปิดบริการ</td></tr>}{data.closures.map(row => {const label = dispatchDate(`${row.date}T00:00:00+07:00`);return <tr key={row.date}><th scope="row">{label}</th><td>{row.active ? 'ปิดบริการ' : 'เปิดบริการอีกครั้ง'}</td><td>{row.reason}</td><td>{removing === row.date ? <span className="admin-closure-actions admin-day-off-confirm">
-        <button type="button" className="admin-day-off-remove-confirm" disabled={deleting} aria-label={`ยืนยันลบ วันปิดบริการ ${label}`} onClick={() => void deleteClosure(row, label)}>{deleting ? 'กำลังลบ…' : 'ยืนยันลบ'}</button>
+        <button type="button" className="admin-day-off-remove-confirm" disabled={deleting} aria-label={`ยืนยันลบ วันปิดบริการ ${label}`} onClick={() => void deleteClosure(row, label)}>{deleting ? <Busy>กำลังลบ…</Busy> : 'ยืนยันลบ'}</button>
         <button type="button" className="admin-day-off-keep" disabled={deleting} onClick={() => setRemoving('')}>เก็บไว้</button>
       </span> : <span className="admin-closure-actions">
         {row.active && <AdminButton secondary aria-label={`แก้ไขเหตุผล ${label}`} onClick={() => setEditor({kind:'closure',previous:row})}>แก้ไขเหตุผล</AdminButton>}
@@ -286,7 +287,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
       <section className={`admin-point-card admin-method${method === 'map' ? ' is-open' : ''}`} aria-labelledby="map-point-title">
         {methodHeading('map', 'map-point-title', 'วิธีที่ 2 · เลือกบนแผนที่นี้', 'ค้นหา เลื่อนแผนที่ หรือใช้ตำแหน่งปัจจุบัน')}
         {method === 'map' && <div className="admin-method-body" id="map-point-title-body">
-          <AdminButton secondary disabled={locating} onClick={locate}>{locating ? 'กำลังค้นหาตำแหน่ง…' : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
+          <AdminButton secondary disabled={locating} onClick={locate}>{locating ? <Busy>กำลังค้นหาตำแหน่ง…</Busy> : 'ใช้ตำแหน่งปัจจุบัน'}</AdminButton>
           {locationError && <p className="admin-error" role="alert">{locationError}</p>}
           <PickupMap locationName={pointName} value={point} onChange={selectPoint} />
           {pointResult}
@@ -298,7 +299,7 @@ function ServiceForm({ editor, onClose, onSaved }: {editor: Editor; onClose: () 
       {error && <p role="alert" className="admin-error">{error}</p>}
       {dirty && <p className="admin-unsaved" role="status"><ServiceSymbol kind="alert" /><span>ยังไม่ได้บันทึก{!reasonNeeded || reason.trim() ? ' กดบันทึกเพื่อใช้ข้อมูลนี้' : ' ใส่เหตุผล แล้วกดบันทึก'}</span></p>}
       {reasonNeeded && <AdminField label="เหตุผลในการเปลี่ยนแปลง" need="required"><input required maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></AdminField>}
-      <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? 'กำลังบันทึก…' : 'บันทึก'}</AdminButton></div>
+      <div className="admin-form-actions"><AdminButton secondary onClick={requestClose}>ยกเลิก</AdminButton><AdminButton type="submit">{busy ? <Busy>กำลังบันทึก…</Busy> : 'บันทึก'}</AdminButton></div>
     </div>
   </fieldset></form></BookingModal>
     {unsavedDialog}

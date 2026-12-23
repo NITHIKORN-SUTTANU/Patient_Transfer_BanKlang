@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { useEffect, useRef, useState } from 'react'
 import { BookingButton } from './BookingUI'
 
@@ -35,7 +36,7 @@ export function DriverNavigation({ latitude, longitude, target }: { latitude: nu
   }
   if (!valid) return <p role="alert">พิกัด{target}ไม่ถูกต้อง กรุณาติดต่อผู้จองเพื่อยืนยัน{target}</p>
   return <section aria-label={`นำทางไป${target}`}>
-    <BookingButton secondary className="driver-button driver-origin-toggle" aria-pressed={!!origin} disabled={loading} onClick={locate}>{loading ? 'กำลังค้นหาจุดเริ่มต้น…' : origin ? <><span aria-hidden="true">✓</span><span>ใช้ตำแหน่งของคุณแล้ว · <span className="driver-origin-cancel">ยกเลิก</span></span></> : 'ใช้ตำแหน่งของฉันเป็นจุดเริ่มต้น'}</BookingButton>
+    <BookingButton secondary className="driver-button driver-origin-toggle" aria-pressed={!!origin} disabled={loading} onClick={locate}>{loading ? <Busy>กำลังค้นหาจุดเริ่มต้น…</Busy> : origin ? <><span aria-hidden="true">✓</span><span>ใช้ตำแหน่งของคุณแล้ว · <span className="driver-origin-cancel">ยกเลิก</span></span></> : 'ใช้ตำแหน่งของฉันเป็นจุดเริ่มต้น'}</BookingButton>
     {message && <p role="status" className="driver-helper">{message}</p>}
     <a className="booking-button driver-button" href={`https://www.google.com/maps/dir/?${params}`} target="_blank" rel="noopener noreferrer">นำทางด้วย Google Maps</a>
     <p className="driver-helper">หาก Google Maps ไม่พบตำแหน่งของคุณ ให้เลือกจุดเริ่มต้น · การนำทางแบบเสียงให้เปิดในแอป Google Maps บนโทรศัพท์</p>

@@ -1,3 +1,4 @@
+import { Busy, Loading } from '../components/Loading'
 import { FieldNeed } from '../components/BookingUI'
 import { MunicipalLogo } from '../components/MunicipalLogo'
 import { useMunicipality } from '../services/municipality'
@@ -780,14 +781,14 @@ export function DispatcherPage() {
           <RefreshIconButton disabled={remote.loading || busy} busy={remote.loading} onClick={remote.reload} />
         </div>
       </header>
-      {remote.loading && !remote.data && <p role="status">กำลังโหลดข้อมูล…</p>}<WaitingLayer saving={quickSaving} loading={remote.loading && !!remote.data} />{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{/* On the dashboard ต้องทำตอนนี้ lists these trips. */}{screen !== 'dashboard' && remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">
+      {remote.loading && !remote.data && <Loading page>กำลังโหลดข้อมูล…</Loading>}<WaitingLayer saving={quickSaving} loading={remote.loading && !!remote.data} />{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{/* On the dashboard ต้องทำตอนนี้ lists these trips. */}{screen !== 'dashboard' && remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">
         {undoableApproval && <div className="dispatch-notice dispatch-undo-toast">
           <div>
             <p role="status">อนุมัติคำขอ {undoableApproval.booking.reference ?? undoableApproval.booking.id} · {undoableApproval.booking.patientName} แล้ว</p>
             <span className="dispatch-undo-caption">{undoing ? 'กำลังเลิกทำ…' : `เลิกทำได้อีก ${undoSecondsLeft} วินาที`}</span>
             <span className={`dispatch-undo-progress${undoing ? ' is-undoing' : ''}`} aria-hidden="true"><i style={undoing ? undefined : { animationDuration: `${APPROVAL_UNDO_TOAST_MS}ms` }} /></span>
           </div>
-          <button ref={undoButton} type="button" className="dispatch-undo-button" disabled={undoing} aria-busy={undoing} onClick={() => void undoApproval()}>{undoing && <span className="dispatch-undo-spinner" aria-hidden="true" />}เลิกทำ</button>
+          <button ref={undoButton} type="button" className="dispatch-undo-button" disabled={undoing} aria-busy={undoing} onClick={() => void undoApproval()}>{undoing && <i className="loading-ring" aria-hidden="true" />}เลิกทำ</button>
         </div>}
         {visibleNotice && <div className="dispatch-notice"><div><p role="status">{visibleNotice.message}</p>{visibleNotice.assignmentId && <Link className="dispatch-details-link" to={`/dispatcher/assignment?booking=${encodeURIComponent(visibleNotice.assignmentId)}`} onClick={() => setNotice(null)}>จัดตารางสำหรับคำขอนี้ →</Link>}</div><button aria-label="ปิดข้อความ" type="button" onClick={() => setNotice(null)}>×</button></div>}
       </div>}
@@ -1027,7 +1028,7 @@ export function DispatcherPage() {
     {expiring && <DispatchModal title="ยืนยันปิดงานเลยวันนัด" kind="dispatch-release-modal" onClose={() => { if (!busy) setExpiring(null) }}
       footer={<div className="dispatch-dialog-actions">
         <DispatchButton secondary data-initial-focus disabled={busy} onClick={() => setExpiring(null)}>กลับ</DispatchButton>
-        <DispatchButton danger disabled={busy} onClick={() => void closeExpired()}>{busy ? 'กำลังปิดงาน…' : 'ยืนยันปิดงาน'}</DispatchButton>
+        <DispatchButton danger disabled={busy} onClick={() => void closeExpired()}>{busy ? <Busy>กำลังปิดงาน…</Busy> : 'ยืนยันปิดงาน'}</DispatchButton>
       </div>}
     >
       <div className="dispatch-ready-body">
@@ -1090,7 +1091,7 @@ export function DispatcherPage() {
       title="ยืนยันอนุมัติคำขอ" onClose={returnToApprovalDetails}
       footer={<div className="dispatch-dialog-actions">
         <DispatchButton secondary data-initial-focus disabled={busy} onClick={returnToApprovalDetails}>กลับไปตรวจสอบ</DispatchButton>
-        <DispatchButton disabled={busy || remote.loading || modalBooking.status !== 'pending'} onClick={() => void decide('approved')}>{busy ? 'กำลังอนุมัติ…' : 'ยืนยันอนุมัติ'}</DispatchButton>
+        <DispatchButton disabled={busy || remote.loading || modalBooking.status !== 'pending'} onClick={() => void decide('approved')}>{busy ? <Busy>กำลังอนุมัติ…</Busy> : 'ยืนยันอนุมัติ'}</DispatchButton>
       </div>}
     >
       <p>{modalBooking.patientName}</p>

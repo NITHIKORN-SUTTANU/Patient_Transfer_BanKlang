@@ -1,3 +1,4 @@
+import { Busy, Loading } from './Loading'
 import {useEffect,useRef,useState} from 'react'
 import {staffRequest} from '../services/staffSession'
 import {dispatcherError} from '../services/dispatcherApi'
@@ -39,7 +40,7 @@ export function NotificationFailures({admin=false,onPendingChange,id,defaultOpen
     <p>{admin?'แสดงเฉพาะปัญหาการเชื่อมต่อและการตั้งค่า ไม่มีข้อมูลผู้ป่วยหรือรายการจอง':'เจ้าหน้าที่จัดรถต้องรับตรวจสอบรายการที่หยุดลองใหม่ บันทึกผลและขั้นตอนถัดไป เช่น ติดต่อผู้ขอผ่านช่องทางที่ได้รับอนุญาต'}</p>
     <p>การบันทึกผลตรวจสอบไม่ใช่การยืนยันว่าผู้รับอ่านข้อความ และไม่ส่งข้อความซ้ำหรือเปลี่ยนสถานะงาน</p>
     <BookingButton secondary disabled={loading} onClick={reload}>โหลดรายการส่งข้อความล่าสุด</BookingButton>
-    {loading&&<p role="status">กำลังโหลดรายการส่งข้อความ…</p>}{error&&<p role="alert">{error}</p>}
+    {loading&&<Loading>กำลังโหลดรายการส่งข้อความ…</Loading>}{error&&<p role="alert">{error}</p>}
     {queue?.service&&<p>{queue.service.configured?'ตั้งค่าการส่ง LINE แล้ว':'ยังไม่ได้ตั้งค่าการส่ง LINE'} · {queue.service.deliveryEnabled?'อนุญาตให้ worker ส่งข้อความ':'ยังไม่อนุญาตให้ส่งข้อความจริง'}</p>}
     {queue?.service?.linksConfigured===false&&<p>ยังไม่ได้ตั้งค่าลิงก์ HTTPS ของระบบที่อนุมัติแล้ว</p>}
     {queue&&!loading&&<><p>แสดง {queue.failures.length} จาก {queue.total} รายการส่งไม่สำเร็จ</p>{queue.failures.map(row=><FailureReview key={`${row.id}:${row.revision}`} row={row} path={path} onSaved={reload} />)}
@@ -63,7 +64,7 @@ function FailureReview({row,path,onSaved}:{row:Failure;path:string;onSaved:()=>v
     {row.eventId!==undefined&&<details><summary>ข้อมูลอ้างอิงสำหรับตรวจสอบ</summary><p>เหตุการณ์ {row.eventId??'ไม่มีรหัสเหตุการณ์เดิม'} · ผู้รับ ({row.recipientRole}) {row.recipientId}</p></details>}
     {row.reviewerName&&<p>ผู้รับตรวจสอบ {row.reviewerName}{row.reviewerActive?'':' (สิทธิ์เดิมไม่ใช้งานแล้ว)'}</p>}
     {row.reviewedAt?<p>บันทึกผลตรวจสอบแล้ว · {row.reviewNote}</p>:row.terminal&&<fieldset disabled={busy}>
-      {row.isMine?<><label className="booking-field">ผลตรวจสอบและขั้นตอนถัดไป<textarea maxLength={1000} required value={note} onChange={event=>setNote(event.target.value)} /></label><BookingButton disabled={!note.trim()} onClick={()=>void send('review')}>บันทึกผลตรวจสอบ</BookingButton></>:<BookingButton disabled={!!row.reviewerName&&row.reviewerActive} onClick={()=>void send('claim')}>รับตรวจสอบรายการนี้</BookingButton>}
+      {row.isMine?<><label className="booking-field">ผลตรวจสอบและขั้นตอนถัดไป<textarea maxLength={1000} required value={note} onChange={event=>setNote(event.target.value)} /></label><BookingButton disabled={!note.trim()} onClick={()=>void send('review')}>{busy?<Busy>กำลังบันทึก…</Busy>:'บันทึกผลตรวจสอบ'}</BookingButton></>:<BookingButton disabled={!!row.reviewerName&&row.reviewerActive} onClick={()=>void send('claim')}>{busy?<Busy>กำลังบันทึก…</Busy>:'รับตรวจสอบรายการนี้'}</BookingButton>}
     </fieldset>}{error&&<p role="alert">{error}</p>}
   </section>
 }

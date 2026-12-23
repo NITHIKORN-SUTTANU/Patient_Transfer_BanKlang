@@ -1,3 +1,4 @@
+import { Loading } from './Loading'
 import type { TripDirection } from '../domain/direction'
 import { hourlySlots } from '../domain/appointmentHours'
 import { useServiceHours } from '../services/municipality'
@@ -7,7 +8,7 @@ import { Calendar } from './DatePicker'
 import { BookingButton, BookingModal } from './BookingUI'
 import { bookingWording } from '../services/bookingWording'
 
-export function AppointmentPicker({ kind, date, time, direction, fullHours = [], onConfirm, onClose }: { kind: 'date' | 'time'; /** FR-058: a trip home picks the collection time, not an appointment. */ direction?: TripDirection; date: string; time: string; /** FR-057: hours of `date` with no place left. */ fullHours?: number[]; onConfirm: (value: string) => void; onClose: () => void }) {
+export function AppointmentPicker({ kind, date, time, direction, fullHours = [], checkingHours = false, onConfirm, onClose }: { kind: 'date' | 'time'; /** FR-058: a trip home picks the collection time, not an appointment. */ direction?: TripDirection; date: string; time: string; /** FR-057: hours of `date` with no place left. */ fullHours?: number[]; /** The full hours of `date` are still on their way. */ checkingHours?: boolean; onConfirm: (value: string) => void; onClose: () => void }) {
   const words = bookingWording(direction)
   const hours = useServiceHours()
   const slots = hourlySlots(hours), lastSlot = slots[slots.length - 1]
@@ -35,6 +36,7 @@ export function AppointmentPicker({ kind, date, time, direction, fullHours = [],
   return <BookingModal title={kind === 'date' ? words.pickDate : words.pickTime} className="booking-appointment-picker" onClose={onClose} footer={<><p className="booking-picker-value" aria-live="polite">{kind === 'date' ? thaiDate(selectedDate, true) : selectedTime ? `${selectedTime} น.` : 'ยังไม่ได้เลือกเวลา'}</p><div className="booking-modal-actions"><BookingButton secondary onClick={onClose}>ยกเลิก</BookingButton><BookingButton disabled={invalid} onClick={confirm}>{kind === 'date' ? 'ยืนยันวันที่' : 'ยืนยันเวลา'}</BookingButton></div></>}>
     <p className="booking-picker-hint">{kind === 'date' ? 'เลือกวันและเวลาให้ห่างอย่างน้อย 48 ชม.' : `${words.timeRange} ${slots[0]}–${lastSlot} น.`}</p>
     {kind === 'date' ? <Calendar initial={date || minimum} min={minimum} label={direction === 'TO_HOME' ? words.date : 'วันที่นัดหมาย'} dayLabel={value => dayOffLabel(value, true)} day={value => ({ selected: selectedDate === value })} onPick={setSelectedDate} /> : <>
+      {checkingHours && <Loading>กำลังตรวจสอบเวลาที่ว่าง…</Loading>}
       <div className="booking-time-slots" role="group" aria-label={words.time}>{slots.map(slot => <button type="button" key={slot} disabled={!isFree(slot)} aria-pressed={selectedTime === slot} onClick={() => setPickedTime(slot)}><span>{slot}</span>{isFull(slot) ? <small className="is-full">เต็ม</small> : tooSoon(slot) && <small>ไม่ถึง 48 ชม.</small>}</button>)}</div>
       {slots.some(isFree) ? direction !== 'TO_HOME' && <p className="booking-slot-note">ถ้านัดไม่ตรงชั่วโมง ให้เลือกเวลาก่อนนัด เช่น นัด 09:30 เลือก 09:00</p> : <p role="alert" className="booking-error-box booking-slot-note">วันนี้ไม่มีเวลาว่างแล้ว กรุณาเลือกวันอื่น</p>}
     </>}

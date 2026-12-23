@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { useEffect, useState } from 'react'
 import { staffRequest } from '../services/staffSession'
 import { adminError } from '../services/adminApi'
@@ -99,7 +100,7 @@ export function AdminTripList({ refreshKey, onOpenOverview }: { refreshKey: numb
         <optgroup label="รวมหลายสถานะ">{groups.filter(group => group.value.includes(',')).map(group => <option key={group.value} value={group.value}>{group.label}</option>)}</optgroup>
         <optgroup label="เฉพาะสถานะ">{statuses.map(value => <option key={value} value={value}>{statusText(value)}{counts ? ` (${counts[value] ?? 0})` : ''}</option>)}</optgroup>
       </select></AdminField>
-      <div className="admin-filter-summary"><p role="status">{loading && !loadingMore ? 'กำลังโหลด…' : error ? '' : `แสดง ${trips.length}${matching === undefined ? '' : ` จาก ${matching}`} รายการ`}</p>{status && <button type="button" className="admin-text-button" onClick={() => setStatus('')}>ล้างตัวกรอง</button>}</div>
+      <div className="admin-filter-summary"><p role="status">{loading && !loadingMore ? <Busy>กำลังโหลด…</Busy> : error ? '' : `แสดง ${trips.length}${matching === undefined ? '' : ` จาก ${matching}`} รายการ`}</p>{status && <button type="button" className="admin-text-button" onClick={() => setStatus('')}>ล้างตัวกรอง</button>}</div>
     </div>
     {error && <p role="alert" className="admin-error">{error}</p>}
     <ServiceTable label="ตารางรายการรับ–ส่ง" className="admin-trip-table" headings={['เลขอ้างอิง', 'เวลานัด / เวลารับ', 'เที่ยวเดินทาง', 'รถ / คนขับ', 'สถานะ']}>
@@ -113,9 +114,9 @@ export function AdminTripList({ refreshKey, onOpenOverview }: { refreshKey: numb
           <td>{trip.vehicleName ? <>{trip.vehicleName}{trip.vehiclePlate ? ` (${trip.vehiclePlate})` : ''}<small>{trip.driverName}</small></> : <span className="admin-trip-none">{ended.includes(trip.status) ? 'ไม่ได้จัดรถ' : 'ยังไม่มอบหมาย'}</span>}</td>
           <td><span className={`admin-status-pill ${tone(trip.status)}`}>{shortStatus(trip)}</span>{trip.endReason ? <small>{endReasonText[trip.endReason] ?? trip.endReason}</small> : trip.handoverAt ? <small>ส่งถึง {dispatchTime(trip.handoverAt)} น.</small> : null}</td>
         </tr>),
-      ]) : <tr><td colSpan={5} className="admin-empty">{loading ? 'กำลังโหลด…' : error ? 'ยังแสดงรายการไม่ได้' : status ? `ไม่มีรายการสถานะนี้ใน${monthLabel} ลองล้างตัวกรอง` : `ไม่มีการรับ–ส่งใน${monthLabel} ลองเลือกเดือนอื่น`}</td></tr>}
+      ]) : <tr><td colSpan={5} className="admin-empty">{loading ? <Busy>กำลังโหลดรายการรับ–ส่ง…</Busy> : error ? 'ยังแสดงรายการไม่ได้' : status ? `ไม่มีรายการสถานะนี้ใน${monthLabel} ลองล้างตัวกรอง` : `ไม่มีการรับ–ส่งใน${monthLabel} ลองเลือกเดือนอื่น`}</td></tr>}
     </ServiceTable>
-    {cursor && <AdminButton secondary disabled={loading} onClick={() => void loadMore()}>{loading ? 'กำลังโหลด…' : 'แสดงเพิ่ม'}</AdminButton>}
+    {cursor && <AdminButton secondary disabled={loading} onClick={() => void loadMore()}>{loading ? <Busy>กำลังโหลด…</Busy> : 'แสดงเพิ่ม'}</AdminButton>}
     <div className="admin-history-link-note"><span className="admin-muted">ไม่แสดงชื่อผู้ป่วย เบอร์ติดต่อ จุดรับ หรือหมายเหตุ · กราฟแนวโน้มอยู่ในหน้าภาพรวม</span><AdminButton secondary onClick={onOpenOverview}>ไปหน้าภาพรวมระบบ →</AdminButton></div>
   </section>
 }

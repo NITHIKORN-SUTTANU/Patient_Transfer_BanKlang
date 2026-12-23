@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { useEffect, useId, useRef, useState } from 'react'
 
 type Place = { geometry: { coordinates: [number, number] }; properties: Record<string, string> }
@@ -63,6 +64,6 @@ export function PlaceSearch({ latitude, longitude, onSelect }: { latitude: numbe
       if (event.key === 'Enter') { event.preventDefault(); if (expanded && results.length) select(results[active >= 0 ? active : 0]) }
     }} /></label>
     {expanded && <ul id={listId} role="listbox" className="pickup-map-results" aria-label="สถานที่แนะนำ">{results.map((place, index) => <li role="option" id={`${listId}-${index}`} key={index} aria-selected={active === index} onPointerDown={event => event.preventDefault()} onClick={() => select(place)}>{placeName(place)}</li>)}</ul>}
-    <p id={`${listId}-status`} role="status" className="pickup-search-status">{expanded ? searching ? 'กำลังค้นหาสถานที่แนะนำ…' : error || (results.length ? `พบ ${results.length} สถานที่ · เลือกสถานที่จากรายการ` : '') : 'พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อดูสถานที่แนะนำ'}</p>
+    <p id={`${listId}-status`} role="status" className="pickup-search-status">{expanded ? searching ? <Busy>กำลังค้นหาสถานที่แนะนำ…</Busy> : error || (results.length ? `พบ ${results.length} สถานที่ · เลือกสถานที่จากรายการ` : '') : 'พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อดูสถานที่แนะนำ'}</p>
   </div>
 }

@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { PlaceSearch } from './PlaceSearch'
 import { ServiceSymbol } from './ServiceSymbol'
 import { useEffect, useRef, useState } from 'react'
@@ -149,7 +150,7 @@ export function PickupMap({ value, onChange, locationName = 'จุดรับ'
     }}>
       <div ref={container} className="pickup-map-canvas" />
       {locationControl && <div className="pickup-map-location-control">{locationControl}</div>}
-      {loading && !failed && <div className="pickup-map-loading" role="status">กำลังโหลดแผนที่…</div>}
+      {loading && !failed && <div className="pickup-map-loading" role="status"><Busy>กำลังโหลดแผนที่…</Busy></div>}
       {onChange && <span className="pickup-map-center" aria-hidden="true">●</span>}
       {onChange && !locationControl && <span className="pickup-map-hint">เลื่อนแผนที่ให้หมุดตรง{locationName}</span>}
       {failed && <div className="pickup-map-retry"><div className="pickup-map-retry-card"><span className="pickup-map-retry-icon"><ServiceSymbol kind="pin" /></span><p className="pickup-map-retry-title">โหลดแผนที่ไม่สำเร็จ</p><p className="pickup-map-retry-description">กรุณาตรวจสอบอินเทอร์เน็ต แล้วลองอีกครั้ง</p><button type="button" className="booking-button" onClick={() => { automaticRetries.current = 0; setMessage('กำลังโหลดแผนที่…'); setFailed(false); setLoading(true); setAttempt(previous => previous + 1) }}>ลองโหลดแผนที่อีกครั้ง</button></div><p role="status" className="pickup-map-error-caption">{onChange ? 'หรือค้นหาชื่อสถานที่ด้านบน' : message}</p></div>}

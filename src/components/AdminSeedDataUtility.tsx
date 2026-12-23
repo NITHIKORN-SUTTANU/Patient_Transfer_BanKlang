@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { useRef, useState } from 'react'
 import { BAN_KLANG_VILLAGES, generateRealisticSeedBookings } from '../data/realisticSeed'
 import { ApiError } from '../services/api'
@@ -170,7 +171,7 @@ export function AdminSeedDataUtility({ onChanged }: { onChanged?: () => void }) 
         </div>
         <div className="admin-seed-buttons">
           <AdminButton disabled={busy} onClick={() => void handleLoad320()}>
-            {busy ? 'กำลังประมวลผล…' : 'โหลดข้อมูลตัวอย่าง 320 รายการ'}
+            {busy ? <Busy>กำลังประมวลผล…</Busy> : 'โหลดข้อมูลตัวอย่าง 320 รายการ'}
           </AdminButton>
           <AdminButton secondary disabled={busy} onClick={handleDownloadSampleCsv}>
             ดาวน์โหลด CSV ตัวอย่าง
@@ -256,7 +257,7 @@ export function AdminSeedDataUtility({ onChanged }: { onChanged?: () => void }) 
           <div className="admin-form-actions">
             <AdminButton secondary disabled={busy} onClick={() => setConfirmReset(false)}>ยกเลิก</AdminButton>
             <AdminButton disabled={busy} onClick={() => void handleReset()}>
-              {busy ? 'กำลังล้างข้อมูล…' : 'ยืนยันล้างข้อมูลจำลอง'}
+              {busy ? <Busy>กำลังล้างข้อมูล…</Busy> : 'ยืนยันล้างข้อมูลจำลอง'}
             </AdminButton>
           </div>
         </BookingModal>

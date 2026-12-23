@@ -1,3 +1,4 @@
+import { Loading } from './Loading'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMunicipality } from '../services/municipality'
 import type { Booking } from '../data/seed'
@@ -101,6 +102,7 @@ export function DailyDispatchMapView({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState(false)
+  const [mapLoading, setMapLoading] = useState(true)
 
   const isAllDays = date === 'ALL'
   const effectiveDate = isAllDays ? '' : date
@@ -148,6 +150,7 @@ export function DailyDispatchMapView({
     const container = mapContainerRef.current
     if (!container) return
     let cancelled = false
+    let timer = 0
 
     async function initMap() {
       try {
@@ -177,14 +180,20 @@ export function DailyDispatchMapView({
         map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right')
         mapRef.current = map
         setMapReady(true)
+        // Tiles arrive after the map opens; a failed or slow tile must not keep the sign on the map.
+        const shown = () => { window.clearTimeout(timer); if (!cancelled) setMapLoading(false) }
+        timer = window.setTimeout(shown, 12000)
+        map.once('load', shown)
+        map.once('error', shown)
       } catch {
-        if (!cancelled) setMapError(true)
+        if (!cancelled) { setMapError(true); setMapLoading(false) }
       }
     }
 
     void initMap()
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
       markersRef.current.forEach(m => m.remove())
       markersRef.current = []
       mapRef.current?.remove()
@@ -361,6 +370,7 @@ export function DailyDispatchMapView({
               role="region"
               aria-label={`แผนที่บ้านผู้ป่วยรายวัน${municipality.areaName}`}
             />
+            {mapLoading && <div className="dispatch-map-loading"><Loading>กำลังโหลดแผนที่…</Loading></div>}
             <ul className="dispatch-map-legend" aria-label="คำอธิบายสีหมุด">
               {LEGEND.map(item => (
                 <li key={item.tone} className={`dispatch-legend-item ${item.tone} ${toneCounts[item.tone] === 0 ? 'is-empty' : ''}`}>

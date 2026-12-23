@@ -6,9 +6,15 @@
     <meta name="theme-color" content="#075e57" />
     <meta name="description" content="บริการจองรถรับส่งผู้ป่วยของเทศบาล" />
     <title>บริการรถรับส่งผู้ป่วย</title>
+    <style>
+      /* Shown until the program has arrived; React replaces it. Same look as components/Loading.tsx. */
+      #opening { display: flex; justify-content: center; align-items: center; gap: 12px; min-height: 100vh; margin: 0; color: #075e57; font: 600 18px "Noto Sans Thai", "Leelawadee UI", Thonburi, sans-serif; }
+      #opening i { box-sizing: border-box; width: 26px; height: 26px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: opening-spin 0.9s linear infinite !important; }
+      @keyframes opening-spin { to { transform: rotate(360deg); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p id="opening" role="status"><i aria-hidden="true"></i>กำลังเปิดระบบ…</p></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

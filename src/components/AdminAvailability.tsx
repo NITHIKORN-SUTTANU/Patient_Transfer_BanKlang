@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { ServiceSymbol } from './ServiceSymbol'
 import { useRef, useState } from 'react'
 import type { AdminResource, DayOff } from '../services/adminApi'
@@ -88,7 +89,7 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onBack, on
             <td className="col-count">{group.dates.length} วัน</td>
             <td>{group.reason || '—'}</td>
             <td className="col-action">{confirming ? <span className="admin-day-off-confirm">
-              <button type="button" className="admin-day-off-remove-confirm" disabled={busy} aria-label={`ยืนยันลบวันหยุด ${group.label}`} onClick={() => void removeDayOff(group)}>{busy ? 'กำลังลบ…' : 'ยืนยันลบ'}</button>
+              <button type="button" className="admin-day-off-remove-confirm" disabled={busy} aria-label={`ยืนยันลบวันหยุด ${group.label}`} onClick={() => void removeDayOff(group)}>{busy ? <Busy>กำลังลบ…</Busy> : 'ยืนยันลบ'}</button>
               <button type="button" className="admin-day-off-keep" disabled={busy} onClick={() => setRemoving('')}>เก็บไว้</button>
             </span> : <button type="button" className="admin-danger-outline admin-day-off-remove" disabled={busy} aria-label={`ลบวันหยุด ${group.label}`} onClick={() => setRemoving(group.key)}><ServiceSymbol kind="trash" />ลบ</button>}</td>
           </tr>

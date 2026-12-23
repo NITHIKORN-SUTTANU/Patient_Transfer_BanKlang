@@ -578,3 +578,37 @@ test('FR-058 server refusals of a trip home speak of the collection time and the
     await expect(alert).toHaveText(text)
   }
 })
+
+test('citizen: opening, consent and free hours each say what is going on with a turning ring', async ({ page }) => {
+  await setup(page)
+  const waits: Record<string, () => void> = {}
+  // Replies wait until the test lets them go; later routes are asked first.
+  for (const path of ['auth/me', 'profiles', 'consents', 'booking-slots']) {
+    const wait = new Promise<void>(resolve => { waits[path] = resolve })
+    await page.route(`**/api/${path}**`, async route => { await wait; await route.fallback() })
+  }
+  const sign = (text: string) => page.getByRole('status').filter({ hasText: text }).locator('.loading-ring')
+  await page.goto('/booking')
+  await expect(sign('กำลังยืนยันตัวตนผ่าน LINE…')).toBeVisible()
+  waits['auth/me']()
+  await expect(sign('กำลังโหลดข้อมูล…')).toBeVisible()
+  if (process.env.SHOTS) { await page.setViewportSize({ width: 375, height: 700 }); await page.screenshot({ path: `${process.env.SHOTS}/load-citizen.png` }) }
+  waits.profiles()
+  await page.getByRole('button', { name: 'เริ่มจองรถ →', exact: true }).click()
+  await chooseDirection(page)
+  await page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ }).check()
+  await page.getByRole('button', { name: 'รับทราบและถัดไป', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'กำลังบันทึก…', exact: true }).locator('.loading-ring')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ไม่ยินยอมใช้ข้อมูล', exact: true })).toBeDisabled()
+  waits.consents()
+  await page.locator('.booking-input-trigger').nth(0).click()
+  await page.getByRole('button', { name: /15 มกราคม/ }).click()
+  await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
+  await page.locator('.booking-input-trigger').nth(1).click()
+  const checking = page.getByRole('dialog').getByRole('status').filter({ hasText: 'กำลังตรวจสอบเวลาที่ว่าง…' })
+  await expect(checking.locator('.loading-ring')).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/load-hours.png` })
+  await axeClean(page)
+  waits['booking-slots']()
+  await expect(checking).toHaveCount(0)
+})

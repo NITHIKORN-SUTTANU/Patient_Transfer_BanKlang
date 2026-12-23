@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { FieldNeed } from './BookingUI'
 import { useRef, useState } from 'react'
 import type { ApiBooking, Catalog, ResourceHold } from '../services/dispatcherApi'
@@ -59,7 +60,7 @@ export function DispatcherOperations({ booking, catalog, bookings, onSaved, onBu
       {action === 'ABORT' && <><p className="dispatch-alert">ผลลัพธ์นี้คือ ABORTED ไม่ใช่ส่ง{booking.direction === 'TO_HOME' ? 'ถึงบ้าน' : 'ถึงโรงพยาบาล'} และยังไม่ปล่อยความพร้อมรถหรือคนขับ</p><div className="dispatch-ended-at"><DateField label="วันที่จบการเดินทางจริง" required value={endedDate} onChange={setEndedDate} /><TimeField variant="booking" label="เวลาจบการเดินทางจริง (เวลาไทย)" required value={endedTime} onChange={setEndedTime} /></div><label className="booking-field">สถานที่จบการเดินทาง<input required maxLength={1000} value={location} onChange={event => setLocation(event.target.value)} /></label><label className="booking-field">การส่งมอบผู้ป่วยหรือแผนรับช่วงต่อ<textarea required maxLength={1000} value={disposition} onChange={event => setDisposition(event.target.value)} /></label></>}
       {action === 'CORRECT_MILESTONE' && <p>แก้เฉพาะสถานะที่บันทึกผิดหนึ่งขั้น ไม่ย้อนการรับผู้ป่วยจริง และไม่ลบประวัติเดิม</p>}
       <label className="booking-checkbox"><input required type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /><span>ตรวจสอบสถานการณ์จริงและยืนยันการดำเนินการนี้แล้ว</span></label></fieldset>
-      {error && <p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton type="submit" disabled={busy || !reason.trim() || !confirmed}>{busy ? 'กำลังบันทึก…' : 'ยืนยันการดำเนินการ'}</DispatchButton>
+      {error && <p role="alert" className="dispatch-alert">{error}</p>}<DispatchButton type="submit" disabled={busy || !reason.trim() || !confirmed}>{busy ? <Busy>กำลังบันทึก…</Busy> : 'ยืนยันการดำเนินการ'}</DispatchButton>
     </form>}
   </section>
 }

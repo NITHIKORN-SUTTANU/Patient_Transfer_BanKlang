@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { useRef, useState } from 'react'
 import type { Catalog, ResourceHold } from '../services/dispatcherApi'
 import { combinedStatusLabels, readyError } from '../services/dispatcherApi'
@@ -48,7 +49,7 @@ export function ResourceReadyDialog({ hold, catalog, onClose, onSaved }: { hold:
   return <DispatchModal title="ยืนยันพร้อมรับงาน" kind="dispatch-release-modal" onClose={() => { if (!pending.current) onClose() }}
     footer={<div className="dispatch-dialog-actions">
       <DispatchButton secondary disabled={busy} onClick={onClose}>ยกเลิก</DispatchButton>
-      <DispatchButton disabled={busy} onClick={() => void confirm()}>{busy ? 'กำลังบันทึก…' : 'ยืนยันพร้อมรับงาน'}</DispatchButton>
+      <DispatchButton disabled={busy} onClick={() => void confirm()}>{busy ? <Busy>กำลังบันทึก…</Busy> : 'ยืนยันพร้อมรับงาน'}</DispatchButton>
     </div>}>
     <div className="dispatch-ready-body">
     <p className="dispatch-ready-question">{names.length > 1 ? 'รถและคนขับต่อไปนี้พร้อมรับงานต่อ?' : `${names[0]} พร้อมรับงานต่อ?`}</p>

@@ -466,10 +466,10 @@ test('quick approval can be undone from the toast with the approved revision', a
   const undo = page.locator('.dispatch-undo-toast')
   await expect(undo).toContainText('เลิกทำได้อีก')
   await undo.getByRole('button', { name: 'เลิกทำ', exact: true }).click()
-  // While the undo is in flight the bar loads backward and the button shows a reverse spinner.
+  // While the undo is in flight the bar loads backward and the button shows the loading ring.
   await expect(undo).toContainText('กำลังเลิกทำ…')
   await expect(undo.locator('.dispatch-undo-progress.is-undoing')).toBeVisible()
-  await expect(undo.locator('.dispatch-undo-spinner')).toBeVisible()
+  await expect(undo.locator('.loading-ring')).toBeVisible()
   await expect(undo.getByRole('button', { name: 'เลิกทำ', exact: true })).toBeDisabled()
   releaseUndo()
   await expect(page.locator('.dispatch-notice').getByRole('status')).toContainText('เลิกทำการอนุมัติ')

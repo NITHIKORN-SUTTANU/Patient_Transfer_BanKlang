@@ -1,3 +1,4 @@
+import { Busy } from './Loading'
 import { useState } from 'react'
 import { AdminField } from './AdminForms'
 import { Calendar } from './DatePicker'
@@ -15,7 +16,7 @@ export function DayOffPicker({ today, last, existing, busy, error, onClose, onCo
   const ready = selected.length > 0 && !!reason.trim() && !busy
   return <BookingModal title="เลือกวันหยุด" className="booking-appointment-picker admin-day-off-modal" onClose={() => { if (!busy) onClose() }} footer={<>
     <p className="booking-picker-value" aria-live="polite">{selected.length ? `เลือกแล้ว ${selected.length} วัน` : 'ยังไม่ได้เลือกวัน'}</p>
-    <div className="booking-modal-actions"><BookingButton secondary disabled={busy} onClick={onClose}>ยกเลิก</BookingButton><BookingButton disabled={!ready} onClick={() => onConfirm(selected, reason.trim())}>{busy ? 'กำลังบันทึก…' : 'บันทึกวันหยุด'}</BookingButton></div>
+    <div className="booking-modal-actions"><BookingButton secondary disabled={busy} onClick={onClose}>ยกเลิก</BookingButton><BookingButton disabled={!ready} onClick={() => onConfirm(selected, reason.trim())}>{busy ? <Busy>กำลังบันทึก…</Busy> : 'บันทึกวันหยุด'}</BookingButton></div>
   </>}>
     <p className="booking-picker-hint">แตะได้หลายวัน แตะซ้ำเพื่อยกเลิก เลือกได้ถึง {dayOffLabel(last)}</p>
     <Calendar initial={today} min={today} max={last} label="วันหยุด" onPick={toggle} dayLabel={value => `${dayOffLabel(value)}${existing.includes(value) ? ' (เป็นวันหยุดแล้ว)' : ''}`}
