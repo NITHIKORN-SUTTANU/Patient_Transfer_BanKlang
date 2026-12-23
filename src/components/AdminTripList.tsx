@@ -4,6 +4,7 @@ import { adminError } from '../services/adminApi'
 import { dispatchDay, dispatchTime } from '../services/dispatch'
 import { statusLabels } from '../services/dispatcherApi'
 import { AdminButton, AdminField } from './AdminForms'
+import { DateField } from './DatePicker'
 import { ServiceTable } from './ServiceTable'
 import { MonthlyReportExport } from './MonthlyReportExport'
 
@@ -82,8 +83,7 @@ export function AdminTripList({ refreshKey, onOpenOverview }: { refreshKey: numb
     </div>
     <div className="admin-trips-month" role="group" aria-label="เลือกเดือนตามวันนัด">
       <button type="button" className="admin-trips-step" aria-label="เดือนก่อนหน้า" disabled={month <= `${FIRST_YEAR}-01`} onClick={() => setMonth(shiftMonth(month, -1))}><span aria-hidden="true">‹</span></button>
-      <AdminField label="เดือนนัด"><select value={month.slice(5)} onChange={event => setMonth(`${month.slice(0, 5)}${event.target.value}`)}>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, '0')}>{name}</option>)}</select></AdminField>
-      <AdminField label="ปี พ.ศ."><select value={year} onChange={event => setMonth(`${event.target.value}${month.slice(4)}`)}>{Array.from({ length: lastYear - FIRST_YEAR + 1 }, (_, index) => FIRST_YEAR + index).map(value => <option key={value} value={value}>{value + 543}</option>)}</select></AdminField>
+      <DateField kind="month" variant="admin" label="เดือนนัด" value={month} min={`${FIRST_YEAR}-01`} max={`${lastYear}-12`} onChange={setMonth} />
       <button type="button" className="admin-trips-step" aria-label="เดือนถัดไป" disabled={month >= `${lastYear}-12`} onClick={() => setMonth(shiftMonth(month, 1))}><span aria-hidden="true">›</span></button>
       {month !== thisMonth() && <button type="button" className="admin-text-button" onClick={() => setMonth(thisMonth())}>กลับมาเดือนนี้</button>}
     </div>

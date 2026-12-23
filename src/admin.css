@@ -20,8 +20,8 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 .admin-trips-heading .dispatch-report-link { display:inline-flex; align-items:center; padding:8px 16px; border:1px solid var(--color-primary); border-radius:10px; background:#fff; font:inherit; font-weight:700; text-decoration:none; cursor:pointer; }
 .admin-trips-heading .dispatch-report-link:hover { background:#eef8f4; }
 .admin-trips-month { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; margin:18px 0; }
-.admin-trips-month .admin-field:nth-of-type(1) { width:190px; }
-.admin-trips-month .admin-field:nth-of-type(2) { width:120px; }
+.admin-trips-month .admin-field { width:240px; }
+.admin-trips-month .date-field-trigger > span:last-child { display:none; } /* The next-month arrow is right beside it. */
 .admin-trips-step { width:48px; height:52px; border:1px solid var(--color-primary); border-radius:12px; background:#fff; color:var(--color-primary); font-size:26px; line-height:1; cursor:pointer; }
 .admin-trips-step:hover:not(:disabled) { background:#eef8f4; }
 .admin-trips-step:disabled { opacity:.4; cursor:not-allowed; }
@@ -54,13 +54,12 @@ details.admin-panel[open] > :not(summary) + :not(summary) { margin-top: 12px; }
 }
 @media (max-width: 767px) {
   .admin-trips-heading .dispatch-report-link { width:100%; justify-content:center; }
-  .admin-trips-month { display:grid; grid-template-columns:44px minmax(0, 1fr) minmax(76px, .75fr) 44px; gap:6px; }
+  .admin-trips-month { display:grid; grid-template-columns:44px minmax(0, 1fr) 44px; gap:6px; }
   .admin-trips-step { width:44px; }
-  .admin-trips-month .admin-field:nth-of-type(n) { width:auto; min-width:0; }
+  .admin-trips-month .admin-field { width:auto; min-width:0; }
   .admin-trips-month .admin-text-button { grid-column:1 / -1; justify-self:center; }
   .admin-trips .admin-trips-totals { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
   .admin-trips .admin-trips-totals .admin-metric-filter { min-height:80px; }
-  .admin-trips-month select { padding-inline:10px; }
   .admin-trips-filter { align-items:stretch; flex-direction:column; }
   .admin-trips-filter .admin-field { width:100%; }
 }

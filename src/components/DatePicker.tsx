@@ -80,7 +80,7 @@ export function DatePickerModal({ title, value, initial, min, max, day, children
 }
 
 /** A form field that opens the calendar, or the month choice with `kind="month"`. Styled like TimeField. */
-export function DateField({ kind = 'date', label, value, onChange, required = false, disabled = false, variant = 'booking' }: { kind?: 'date' | 'month'; label: string; value: string; onChange: (value: string) => void; required?: boolean; disabled?: boolean; variant?: 'admin' | 'booking' }) {
+export function DateField({ kind = 'date', label, value, min, max, onChange, required = false, disabled = false, variant = 'booking' }: { kind?: 'date' | 'month'; label: string; value: string; min?: string; max?: string; onChange: (value: string) => void; required?: boolean; disabled?: boolean; variant?: 'admin' | 'booking' }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
@@ -93,7 +93,7 @@ export function DateField({ kind = 'date', label, value, onChange, required = fa
       </button>
       {required && <input className="time-field-required" tabIndex={-1} aria-hidden="true" required value={value} onChange={() => undefined} onFocus={() => setOpen(true)} />}
     </span>
-    {open && (kind === 'date' ? <DatePickerModal title={label} value={value} onPick={pick} onClose={close} /> :
-      <BookingModal title={label} className="booking-appointment-picker" onClose={close} footer={<div className="booking-modal-actions"><BookingButton secondary onClick={close}>ยกเลิก</BookingButton></div>}><MonthGrid value={value || bangkokDate().slice(0, 7)} onPick={pick} /></BookingModal>)}
+    {open && (kind === 'date' ? <DatePickerModal title={label} value={value} min={min} max={max} onPick={pick} onClose={close} /> :
+      <BookingModal title={label} className="booking-appointment-picker" onClose={close} footer={<div className="booking-modal-actions"><BookingButton secondary onClick={close}>ยกเลิก</BookingButton></div>}><MonthGrid value={value || bangkokDate().slice(0, 7)} min={min} max={max} onPick={pick} /></BookingModal>)}
   </div>
 }

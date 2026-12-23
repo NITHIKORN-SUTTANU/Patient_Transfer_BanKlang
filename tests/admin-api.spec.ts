@@ -1,4 +1,4 @@
-import { dateButton, monthText } from './helpers/date.ts'
+import { dateButton, monthText, pickMonth } from './helpers/date.ts'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { enterAdmin, enterDispatcher, mockDispatcherLogin } from './helpers/dispatcher'
@@ -851,8 +851,8 @@ test('history lists each trip by month and status without patient details (secti
   await expect.poll(() => asked.length).toBeGreaterThan(before)
   // Stepping back crosses the year, and the export opens on the month being viewed.
   const year = Number(asked.at(-1)!.get('month')!.slice(0, 4))
-  await page.getByRole('combobox', { name: 'เดือนนัด', exact: true }).selectOption('01')
-  await page.getByRole('combobox', { name: 'ปี พ.ศ.', exact: true }).selectOption({ label: String(year + 544) })
+  if (process.env.SHOTS) for (const width of [1280, 320]) { await page.setViewportSize({ width, height: 800 }); await page.locator('.admin-trips').screenshot({ path: `${process.env.SHOTS}/trips-${width}.png` }) }
+  await pickMonth(page.locator('.admin-trips-month'), 'เดือนนัด', `${year + 1}-01`)
   await page.getByRole('button', { name: 'เดือนก่อนหน้า', exact: true }).click()
   await expect.poll(() => asked.at(-1)!.get('month')).toBe(`${year}-12`)
   await page.getByRole('button', { name: 'ส่งออกรายงานสรุปรายเดือน', exact: true }).click()
