@@ -32,7 +32,17 @@ function statusIcon(booking: Booking) {
   return ({ pending: 'clock', approved: 'check', rejected: 'close', in_transit: 'route', completed: 'check', cancelled: 'close' } as const)[booking.status]
 }
 
-export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Booking; statusLabel: string; to?: string }) {
+/** A past trip in the list: only what tells trips apart. The full card opens from it. */
+export function BookingHistoryCard({ booking, statusLabel, to }: { booking: Booking; statusLabel: string; to: string }) {
+  return <Link to={to} className={`booking-summary-card is-history ${booking.status}`}>
+    <span className="booking-history-top"><strong>{dispatchDate(booking.appointmentAt)} · {dispatchTime(booking.appointmentAt)} น.</strong><span className={`booking-summary-stage-text ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`}>{statusLabel}</span></span>
+    <span className="booking-history-person">{booking.patientName}</span>
+    <span className="booking-history-place"><DirectionLabel direction={booking.direction} /><span>{booking.details?.hospital || 'โรงพยาบาลที่เลือก'}</span></span>
+    <span className="booking-history-open" aria-hidden="true">›</span>
+  </Link>
+}
+
+export function BookingSummaryCard({ booking, statusLabel, to, nearDate }: { booking: Booking; statusLabel: string; to?: string; /** วันนี้, พรุ่งนี้ or อีก N วัน, beside the date. */ nearDate?: string }) {
   const [showPickupMap, setShowPickupMap] = useState(false)
   const words = bookingWording(booking.direction)
   const pickup = booking.details?.pickup
@@ -58,7 +68,7 @@ export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Book
       <span className={`booking-summary-stage-icon ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`} aria-hidden="true"><ServiceSymbol kind={statusIcon(booking)} /></span>
     </div>
     <DirectionLabel direction={booking.direction} large />
-    <div className="booking-summary-appointment"><span className="booking-small">{words.summaryTime}</span><div><strong>{dispatchDate(booking.appointmentAt)}</strong><strong>{dispatchTime(booking.appointmentAt)} น.</strong></div></div>
+    <div className="booking-summary-appointment"><span className="booking-small">{words.summaryTime}</span>{nearDate && <span className="booking-near-date">{nearDate}</span>}<div><strong>{dispatchDate(booking.appointmentAt)}</strong><strong>{dispatchTime(booking.appointmentAt)} น.</strong></div></div>
     <p className="booking-summary-hospital">{booking.details?.hospital || 'โรงพยาบาลที่เลือก'}</p>
     {booking.details?.assistance && <div className="booking-summary-mobility" aria-label={`การเคลื่อนย้าย: ${booking.details.assistance}`}><ServiceSymbol kind={mobilityIcon(booking.details.assistance)} /><span>{booking.details.assistance}</span></div>}
     {!!booking.details?.extras.length && <div className="booking-summary-extra-assistance"><span>ช่วยเหลือเพิ่มเติม</span><ul>{booking.details.extras.map(extra => <li key={extra}><ServiceSymbol kind={extra.includes('ผู้ดูแลเดินทาง') ? 'people' : 'person'} />{additionalAssistanceLabel(extra)}</li>)}</ul></div>}

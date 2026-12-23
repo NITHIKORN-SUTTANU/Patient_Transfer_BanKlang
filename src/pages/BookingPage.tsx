@@ -1,8 +1,9 @@
 import { Busy, Loading } from '../components/Loading'
 import { formatMunicipalPhone } from '../utils/municipalPhone'
 import { PickupMap } from '../components/LocationMap'
-import { BookingSummaryCard } from '../components/BookingSummaryCard'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { BookingHistoryCard, BookingSummaryCard } from '../components/BookingSummaryCard'
+import { groupByMonth, HISTORY_FIRST, nearDateLabel } from '../services/citizenBookingList'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { BookingTripTimeline } from '../components/BookingTripTimeline'
@@ -50,6 +51,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   const [loadError, setLoadError] = useState('')
   const [version, setVersion] = useState(0)
   const [listRange, setListRange] = useState({ owner: '', pages: 1 })
+  const [allHistory, setAllHistory] = useState(false)
   const [hasMore, setHasMore] = useState(false)
   const [consent, setConsent] = useState<{ id: string; version: string; owner: string } | null>(null)
   const [consentBusy, setConsentBusy] = useState<'' | 'accept' | 'decline'>('')
@@ -287,6 +289,11 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     setLocatingPath(null)
     update('pickup', { x: 50, y: 50, latitude, longitude, label: label || words.pinned })
   }
+  function showAllHistory() {
+    setAllHistory(true)
+    // The button is gone now; continue from the first trip it revealed.
+    requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.booking-summary-card.is-history')[HISTORY_FIRST]?.focus())
+  }
   async function decideConsent(accepted: boolean) {
     if (consentBusy || !session.config || !session.user) return
     setConsentBusy(accepted ? 'accept' : 'decline'); setConsentError('')
@@ -472,8 +479,14 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     {showManualRefresh && <BookingButton secondary onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
     {state.bookings.length ? <>{hasMore && <p className="booking-list-loaded">{state.bookings.length} รายการที่โหลดแล้ว</p>}{citizenListGroups(state.bookings).map(group => <section key={group.title} className="booking-list-group" aria-label={group.title}>
       <div className="booking-list-title"><h2>{group.title}</h2><span>{group.bookings.length} รายการ</span></div>
-      {group.bookings.map(b => <BookingSummaryCard key={b.id} booking={b} statusLabel={bookingStatusLabel(b)} to={`/booking/status/${b.id}`} />)}
-    </section>)}{hasMore && <BookingButton secondary disabled={loading} onClick={() => { rememberScroll(); setListRange({ owner: session.user!.id, pages: pages + 1 }) }}>โหลดรายการเพิ่มเติม</BookingButton>}</> : <><section className="booking-empty"><span aria-hidden="true">▱</span><h2>ยังไม่มีรายการจอง</h2><p>เริ่มส่งคำขอจองรถได้เลย</p></section><BookingButton onClick={start}>เริ่มจองรถ</BookingButton></>}
+      {group.title === 'ประวัติการจอง' ? <>
+        {groupByMonth(allHistory ? group.bookings : group.bookings.slice(0, HISTORY_FIRST)).map(month => <Fragment key={month.month}>
+          <h3 className="booking-history-month">{month.title}</h3>
+          {month.bookings.map(b => <BookingHistoryCard key={b.id} booking={b} statusLabel={bookingStatusLabel(b)} to={`/booking/status/${b.id}`} />)}
+        </Fragment>)}
+        {!allHistory && group.bookings.length > HISTORY_FIRST && <BookingButton secondary onClick={showAllHistory}>ดูประวัติเพิ่มอีก {group.bookings.length - HISTORY_FIRST} รายการ</BookingButton>}
+      </> : group.bookings.map(b => <BookingSummaryCard key={b.id} booking={b} statusLabel={bookingStatusLabel(b)} nearDate={nearDateLabel(b.appointmentAt)} to={`/booking/status/${b.id}`} />)}
+    </section>)}{hasMore && <BookingButton secondary disabled={loading} onClick={() => { rememberScroll(); setAllHistory(true); setListRange({ owner: session.user!.id, pages: pages + 1 }) }}>โหลดรายการเพิ่มเติม</BookingButton>}</> : <><section className="booking-empty"><span aria-hidden="true">▱</span><h2>ยังไม่มีรายการจอง</h2><p>เริ่มส่งคำขอจองรถได้เลย</p></section><BookingButton onClick={start}>เริ่มจองรถ</BookingButton></>}
   </>
   else if (screen === 'cancel' && saved) content = <>
     <BookingHeader title="ยกเลิกการจอง" />

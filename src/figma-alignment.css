@@ -574,3 +574,13 @@ aside.dispatch-sidebar nav a.active:hover, .navigation-drawer nav a.active:hover
 /* Date picker: each day at least 44px wide on a 375px phone. */
 .booking-appointment-picker .booking-calendar { column-gap:0; }
 @media (max-width:420px) { .booking-appointment-picker .booking-modal-inner { padding-inline:14px; } }
+
+/* Citizen booking list: near dates on current trips, small past trips by month. */
+.booking-near-date { display:inline-block; margin-left:10px; padding:2px 12px; border-radius:999px; background:var(--color-primary); color:white; font-size:16px; font-weight:700; line-height:1.5; white-space:nowrap; }
+.booking-history-month { margin-top:6px; color:var(--color-muted); font-size:17px; font-weight:600; }
+.booking-summary-card.is-history { position:relative; gap:6px; padding:14px 40px 14px 16px; }
+.booking-history-top { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 12px; }
+.booking-history-top strong { color:var(--color-ink); font-size:18px; font-weight:600; }
+.booking-history-person { overflow-wrap:anywhere; color:var(--color-ink); font-size:16px; }
+.booking-history-place { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; color:var(--color-muted); font-size:16px; }
+.booking-history-open { position:absolute; top:50%; right:16px; color:var(--color-primary); font-size:24px; line-height:1; transform:translateY(-50%); }

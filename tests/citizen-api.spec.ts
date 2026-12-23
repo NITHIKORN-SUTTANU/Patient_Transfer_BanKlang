@@ -612,3 +612,37 @@ test('citizen: opening, consent and free hours each say what is going on with a 
   waits['booking-slots']()
   await expect(checking).toHaveCount(0)
 })
+
+test('my bookings: near dates are labelled, history is grouped by month and long history starts short', async ({ page }) => {
+  const { rows } = await setup(page)
+  await page.clock.setFixedTime(new Date('2026-12-24T03:00:00Z'))
+  const add = (id: string, status: string, appointmentAt: string) => (rows as object[]).push({ id, reference: `BK-${id}`, status, appointmentAt, patientName: `ผู้ป่วย ${id}`,
+    hospitalId: 'hospital', mobility: 'wheelchair', assistance: [], bookingFor: 'self', contactPhone: '0800000000', pickupAddress: 'จุดรับ', revision: 1, executionVersion: 0, startedAt: null, schedule: null })
+  add('far', 'APPROVED', '2027-01-20T03:00:00Z'); add('week', 'REQUESTED', '2026-12-31T03:00:00Z'); add('tomorrow', 'APPROVED', '2026-12-25T03:00:00Z')
+  // 00:30 on 24 December in Thailand is still the 23rd in UTC.
+  add('today', 'APPROVED', '2026-12-23T17:30:00Z')
+  add('dec2', 'COMPLETED', '2026-12-18T03:00:00Z'); add('dec1', 'CANCELLED', '2026-12-11T03:00:00Z')
+  for (const day of ['30', '27', '20', '13', '06']) add(`nov${day}`, 'COMPLETED', `2026-11-${day}T03:00:00Z`)
+  add('nov-edge', 'COMPLETED', '2026-10-31T17:30:00Z')
+  await page.goto('/booking/bookings')
+  const current = page.getByRole('region', { name: 'การจองที่กำลังดำเนินการ' }), history = page.getByRole('region', { name: 'ประวัติการจอง' })
+  await expect(current.getByRole('link')).toHaveCount(4)
+  await expect(current.locator('.booking-near-date')).toHaveText(['วันนี้', 'พรุ่งนี้', 'อีก 7 วัน'])
+  await expect(history.locator('.booking-near-date')).toHaveCount(0)
+  await expect(history).toContainText('8 รายการ')
+  await expect(history.getByRole('heading', { level: 3 })).toHaveText(['ธันวาคม 2569', 'พฤศจิกายน 2569'])
+  await expect(history.getByRole('link')).toHaveCount(5)
+  await expect(history.getByRole('link').nth(1)).toContainText('ยกเลิก')
+  const shots = async (name: string) => { if (process.env.SHOTS) for (const width of [375, 320]) { await page.setViewportSize({ width, height: 800 }); await page.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png`, fullPage: true }) } }
+  await shots('list')
+  await page.setViewportSize({ width: 320, height: 800 }); await noSidewaysScroll(page); await axeClean(page)
+  await history.getByRole('button', { name: 'ดูประวัติเพิ่มอีก 3 รายการ', exact: true }).click()
+  await expect(history.getByRole('link')).toHaveCount(8)
+  await expect(history.getByRole('link').nth(5)).toBeFocused()
+  // The 31 October UTC trip is 1 November in Thailand.
+  await expect(history.getByRole('heading', { level: 3 })).toHaveCount(2)
+  await history.getByRole('link').nth(7).click()
+  await expect(page).toHaveURL(/status\/nov-edge$/)
+  await page.goBack()
+  await expect(history.getByRole('link')).toHaveCount(8)
+})
