@@ -95,8 +95,8 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     finally { pending.current = false; setBusy(false); onBusyChange?.(false) }
   }
   const actions = <>
-    <DispatchButton disabled={busy} onClick={() => void submit()}>{busy ? 'กำลังตรวจสอบ…' : overlap ? 'มอบหมายต่อ' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตาราง'}</DispatchButton>
-    <DispatchButton secondary disabled={busy} onClick={() => setConfirm(false)}>{overlap ? 'เลือกรถหรือคนขับใหม่' : 'กลับไปตรวจสอบ'}</DispatchButton>
+    <DispatchButton disabled={busy} onClick={() => void submit()}>{busy ? 'กำลังตรวจสอบ…' : overlap ? 'มอบหมาย' : modifying ? 'ยืนยันการเปลี่ยนแปลง' : assigning ? 'ยืนยันการมอบหมาย' : 'ยืนยันตาราง'}</DispatchButton>
+    <DispatchButton secondary disabled={busy} onClick={() => setConfirm(false)}>{overlap ? 'เลือกใหม่' : 'กลับไปตรวจสอบ'}</DispatchButton>
   </>
   return <section className="dispatch-panel dispatch-assignment-form dispatch-api-assignment">
     <header className="dispatch-selected-job">

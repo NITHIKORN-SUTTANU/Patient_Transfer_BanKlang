@@ -1,4 +1,3 @@
-import { Fragment } from 'react'
 import type { Catalog, ScheduleOverlap } from '../services/dispatcherApi'
 import { vehicleLabel } from '../services/vehicleLabel'
 import { dispatchTime } from '../services/dispatch'
@@ -19,43 +18,20 @@ export function ScheduleOverlapNotice({ overlap, patientName, appointmentAt, cat
     const minutes = next ? Math.ceil((Date.parse(trip.arrivalAt) - Date.parse(next.departureAt)) / 60000) : 0
     return next && minutes > 0 ? [{ trip, next, minutes }] : []
   })
+  const free = [...(vehicle ? vehicles : []), ...(driver ? drivers.map(name => `คนขับ ${name}`) : [])]
+  // Changing only one of the two does not remove the clash, so say which one has no replacement.
+  const missing = [...(vehicle && !vehicles.length ? ['รถ'] : []), ...(driver && !drivers.length ? ['คนขับ'] : [])]
   return <div className="dispatch-overlap">
-    <p className="dispatch-overlap-lead" role="alert">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3.5 22 20.5H2Z" /><path d="M12 10v4.5M12 17.5v.01" /></svg>
-      <span>{shared}นี้ต้องออกรถงานถัดไป ก่อนงานแรกถึงโรงพยาบาล</span>
-    </p>
+    <p role="alert">{overlap.trips.length === 1 && clashes.length === 1
+      ? <>{shared}นี้มีงานนัด {dispatchTime(overlap.trips[0].appointmentAt)} น. อยู่แล้ว <strong>เวลาทับกัน {clashes[0].minutes} นาที</strong></>
+      : <>{shared}นี้มีงานอื่นอยู่แล้ว <strong>เวลาทับกัน</strong></>}</p>
     <ol className="dispatch-overlap-trips">
-      {trips.map(trip => {
-        const late = clashes.find(clash => clash.trip.id === trip.id)
-        const early = clashes.some(clash => clash.next.id === trip.id)
-        return <li key={trip.id}>
-          <div className="dispatch-overlap-trip">
-            <p><strong>นัด {dispatchTime(trip.appointmentAt)} น.</strong><span>{trip.patientName}</span>{trip.current && <em>งานนี้</em>}</p>
-            <dl>
-              <div className={early ? 'is-clash' : undefined}><dt>ออกรถ</dt><dd>{dispatchTime(trip.departureAt)}</dd></div>
-              <div><dt>ไปรับ</dt><dd>{dispatchTime(trip.pickupAt)}</dd></div>
-              <div className={late ? 'is-clash' : undefined}><dt>ถึง รพ.</dt><dd>{dispatchTime(trip.arrivalAt)}</dd></div>
-            </dl>
-          </div>
-          {late && <p className="dispatch-overlap-gap">ทับซ้อนกัน {late.minutes} นาที</p>}
-        </li>
-      })}
+      {trips.map(trip => <li key={trip.id}>
+        <span><strong>นัด {dispatchTime(trip.appointmentAt)} น.</strong>{trip.current && <em>งานนี้</em>}<small>{trip.patientName}</small></span>
+        <span className="dispatch-overlap-time"><small>ออกรถ–ถึง รพ.</small>{dispatchTime(trip.departureAt)}–{dispatchTime(trip.arrivalAt)}</span>
+      </li>)}
     </ol>
-    <section>
-      <h3>ถ้ามอบหมายต่อ</h3>
-      <ul>
-        {clashes.map(({ trip, minutes }) => <Fragment key={trip.id}>
-          <li>ออกรถงานนัด {dispatchTime(trip.appointmentAt)} น. เร็วขึ้นมากกว่า {minutes} นาที <span className="dispatch-overlap-note">(ยังไม่รวมเวลาขับไปเริ่มงานถัดไป)</span></li>
-          <li>โทรแจ้ง {trip.patientName} ว่าจะไปรับเร็วขึ้น</li>
-        </Fragment>)}
-      </ul>
-    </section>
-    <section>
-      <h3>ถ้าเลือกใหม่ มีที่ว่าง</h3>
-      <dl className="dispatch-overlap-free">
-        {vehicle && <div><dt>รถ</dt><dd>{vehicles.length ? vehicles.join(', ') : 'ไม่มีคันอื่นว่าง'}</dd></div>}
-        {driver && <div><dt>คนขับ</dt><dd>{drivers.length ? drivers.join(', ') : 'ไม่มีคนอื่นว่าง'}</dd></div>}
-      </dl>
-    </section>
+    <p><strong>ถ้ามอบหมาย</strong> ให้ออกรถงานนัด {clashes.map(({ trip }) => `${dispatchTime(trip.appointmentAt)} น.`).join(' และ ')} เร็วขึ้น และโทรแจ้งผู้ป่วย</p>
+    <p>{free.length > 0 && <><strong>ที่ว่างอยู่</strong> {free.join(', ')}{missing.length > 0 && ' · '}</>}{missing.length > 0 && `ไม่มี${missing.join('และ')}อื่นว่าง`}</p>
   </div>
 }
