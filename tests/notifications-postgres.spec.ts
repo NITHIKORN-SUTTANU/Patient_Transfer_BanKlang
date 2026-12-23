@@ -30,7 +30,7 @@ async function fixture() {
     await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill(admin?'synthetic-admin':'synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)
     await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click()
-    if (admin) await page.getByRole('link', { name: 'เปิดหน้าผู้ดูแลระบบ', exact: true }).click(); else await page.locator('#dispatcher-main').waitFor()
+    if (admin) await page.locator('#admin-main').waitFor(); else await page.locator('#dispatcher-main').waitFor()
     if(admin) { await page.getByRole('link',{name:'การตั้งค่าระบบ',exact:true}).first().click(); await page.locator('summary').filter({hasText:'ปัญหาการส่งข้อความ'}).click() }
   }
   return {...f,booking,event,notification,row,open}

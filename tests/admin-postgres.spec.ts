@@ -21,7 +21,7 @@ test('original admin screens manage resources, windows and driver revocation thr
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-admin')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-    await page.getByRole('link', { name: 'เปิดหน้าผู้ดูแลระบบ', exact: true }).click()
+    await page.locator('#admin-main').waitFor()
     await page.getByRole('button', { name: '+ เพิ่มรถ', exact: true }).click()
     let dialog = page.getByRole('dialog')
     await dialog.getByLabel('ชื่อรถ', { exact: true }).fill('รถทดสอบจริง')

@@ -47,7 +47,7 @@ async function openLink(page:Page,f:Fixture,path:string,username:string) {
  await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill(username)
  await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)
  await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click()
- if (username.includes('driver')) await page.getByRole('link', { name: 'เปิดหน้าคนขับ', exact: true }).click(); else await page.locator('#dispatcher-main').waitFor()
+ if (username.includes('driver')) await page.locator('#driver-main').waitFor(); else await page.locator('#dispatcher-main').waitFor()
 }
 
 test('request, proposed schedule and final assignment capture minimized recipients/timing and stable retry text',async()=>{

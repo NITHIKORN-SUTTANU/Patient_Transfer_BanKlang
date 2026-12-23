@@ -46,7 +46,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
       await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill(username)
       await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
       await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-      if (username.includes('driver')) await page.getByRole('link', { name: 'เปิดหน้าคนขับ', exact: true }).click(); else await page.locator('#dispatcher-main').waitFor()
+      if (username.includes('driver')) await page.locator('#driver-main').waitFor(); else await page.locator('#dispatcher-main').waitFor()
       await expect(page.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
     }
     await open(oldDriver, 'synthetic-driver', `/driver/details?booking=${original.id}`)
@@ -184,7 +184,7 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
       await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill(username)
       await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
       await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-      if (username.includes('driver')) await page.getByRole('link', { name: 'เปิดหน้าคนขับ', exact: true }).click(); else await page.locator('#dispatcher-main').waitFor()
+      if (username.includes('driver')) await page.locator('#driver-main').waitFor(); else await page.locator('#dispatcher-main').waitFor()
       await expect(page.getByText('กำลังโหลดข้อมูล…', { exact: true })).toHaveCount(0)
     }
     await wire(citizen)

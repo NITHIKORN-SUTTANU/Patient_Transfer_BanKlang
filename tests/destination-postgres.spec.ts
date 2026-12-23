@@ -85,7 +85,7 @@ test('dispatcher changes an onboard destination through original screens; driver
     await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill('synthetic-driver')
     await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)
     await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click()
-    await page.getByRole('link',{name:'เปิดหน้าคนขับ',exact:true}).click()
+    await page.locator('#driver-main').waitFor()
     await expect(page.getByText(f.hospital.name,{exact:true})).toBeVisible()
     await expect(page.getByRole('region',{name:'ปลายทางและเวลาที่ปรับแล้ว',exact:true})).toBeVisible()
     f.control.now=row.destinationRevision!.arrivalAt

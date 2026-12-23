@@ -1,3 +1,4 @@
+import { mockDispatcherLogin } from './helpers/dispatcher.ts'
 import { test, expect } from '@playwright/test'
 
 test('staff identity comes from API; invalid login, revocation and logout never use demo identity', async ({ page }) => {
@@ -82,3 +83,17 @@ test('sign-in validates in Thai, toggles password visibility and refocuses the p
   await expect(password).toBeFocused()
   expect(attempts).toBe(1)
 })
+
+for (const [role, home, asked] of [['admin', '/admin', '/admin/history'], ['dispatcher', '/dispatcher', '/dispatcher/tracking'], ['driver', '/driver', '/driver/history']] as const) {
+  test(`${role} goes straight to their own page after sign-in, or to the page they asked for`, async ({ page }) => {
+    await page.route('**/api/**', route => route.fulfill({ json: {} }))
+    await mockDispatcherLogin(page, role)
+    for (const [next, expected] of [['', home], [asked, asked], [role === 'admin' ? '/driver' : '/admin', home], ['https://example.com', home]]) {
+      await page.goto(`/staff/login${next && `?next=${encodeURIComponent(next)}`}`)
+      await page.getByLabel('ชื่อผู้ใช้').fill('staff')
+      await page.getByLabel('รหัสผ่าน').fill('synthetic-password')
+      await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
+      await expect.poll(() => new URL(page.url()).pathname).toBe(expected)
+    }
+  })
+}

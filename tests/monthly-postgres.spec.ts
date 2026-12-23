@@ -29,7 +29,7 @@ test('monthly cohort includes pending/proposed/ended work; admin and dispatcher 
   await page.goto('/staff/login?next=%2Fadmin%2Fhistory')
   await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill('synthetic-admin');await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)
   await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click()
-  await page.getByRole('link',{name:'เปิดหน้าผู้ดูแลระบบ',exact:true}).click()
+  await page.locator('#admin-main').waitFor()
   const reportLink=page.getByRole('button',{name:'ส่งออกรายงานสรุปรายเดือน',exact:true})
   await reportLink.click()
   const report=page.getByRole('dialog',{name:'ส่งออกรายงานสรุปรายเดือน',exact:true})

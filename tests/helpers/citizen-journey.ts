@@ -24,7 +24,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill(`synthetic-${role}`)
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-    if (role === 'driver') await page.getByRole('link', { name: 'เปิดหน้าคนขับ', exact: true }).click(); else await page.locator('#dispatcher-main').waitFor()
+    if (role === 'driver') await page.locator('#driver-main').waitFor(); else await page.locator('#dispatcher-main').waitFor()
     return page
   }
   async function state() {

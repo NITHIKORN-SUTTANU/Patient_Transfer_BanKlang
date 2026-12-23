@@ -44,7 +44,7 @@ test('original driver reconciles a lost committed handover response into minimiz
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-driver')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-    await page.getByRole('link', { name: 'เปิดหน้าคนขับ', exact: true }).click()
+    await page.locator('#driver-main').waitFor()
     await page.getByRole('button', { name: 'ส่งถึงโรงพยาบาลแล้ว', exact: true }).click()
     const failed = page.waitForEvent('requestfailed', { predicate: r => r.url().endsWith('/commands') && r.method() === 'POST' })
     await page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
@@ -125,7 +125,7 @@ test('original driver reconciles committed Start Trip and departure after lost b
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-driver')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-    await page.getByRole('link', { name: 'เปิดหน้าคนขับ', exact: true }).click()
+    await page.locator('#driver-main').waitFor()
     for (const [index, stage] of [
       { type: 'START_TRIP', label: 'เริ่มงาน', before: 'ได้รับมอบหมาย', after: 'เริ่มงานแล้ว · ยังไม่ออกจากต้นทาง', status: 'ASSIGNED' },
       { type: 'DEPART_ORIGIN', label: 'ออกจากต้นทางไปรับผู้ป่วย', before: 'เริ่มงานแล้ว · ยังไม่ออกจากต้นทาง', after: 'กำลังไปรับผู้ป่วย', status: 'PICKING_UP' },
@@ -199,7 +199,7 @@ test('original driver screen departs for hospital as soon as the patient is on b
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-driver')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-    await page.getByRole('link', { name: 'เปิดหน้าคนขับ', exact: true }).click()
+    await page.locator('#driver-main').waitFor()
     await page.getByRole('button', { name: 'รับผู้ป่วยขึ้นรถแล้ว', exact: true }).click()
     let response = page.waitForResponse(r => r.url().endsWith('/commands') && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()

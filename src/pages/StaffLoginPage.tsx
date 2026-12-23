@@ -5,16 +5,19 @@ import { MunicipalLogo } from '../components/MunicipalLogo'
 import { staffSession, useStaffSession } from '../services/staffSession'
 import '../booking.css'
 
+const homes = {
+  admin: { home: '/admin', pages: /^\/admin(?:\/(?:accounts|vehicles|drivers|history|settings|audit))?(?:\?.*)?$/ },
+  dispatcher: { home: '/dispatcher', pages: /^\/dispatcher(?:\/(?:assignment|tracking))?(?:\?.*)?$/ },
+  driver: { home: '/driver', pages: /^\/driver(?:\/(?:details|status|history|failed-pickup|incident))?(?:\?.*)?$/ },
+}
+/** The page asked for before sign-in when it belongs to the role, otherwise the role's first page. */
+const destinationFor = (role: keyof typeof homes, next: string | null) => next && homes[role].pages.test(next) ? next : homes[role].home
+
 export function StaffLoginPage() {
   const session = useStaffSession()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const next = params.get('next')
-  const destination = session.user?.role === 'driver'
-    ? next && /^\/driver(?:\/(?:details|status|history|failed-pickup|incident))?(?:\?.*)?$/.test(next) ? next : '/driver'
-    : session.user?.role === 'admin'
-      ? next && /^\/admin(?:\/(?:accounts|vehicles|drivers|history|settings|audit))?(?:\?.*)?$/.test(next) ? next : '/admin'
-      : next && /^\/dispatcher(?:\/(?:assignment|tracking))?(?:\?.*)?$/.test(next) ? next : '/dispatcher'
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({})
@@ -35,7 +38,7 @@ export function StaffLoginPage() {
     if (!validate()) return
     try {
       const user = await staffSession.login(username.trim(), password)
-      if (user?.role === 'dispatcher') navigate(destination, { replace: true })
+      if (user) navigate(destinationFor(user.role, next), { replace: true })
     } finally { setPassword('') }
   }
   const capsHint = capsLock ? 'staff-caps-hint' : undefined
@@ -44,9 +47,9 @@ export function StaffLoginPage() {
     <BookingHeader title={session.user ? 'บัญชีเจ้าหน้าที่' : 'เข้าสู่ระบบเจ้าหน้าที่'} />
     {session.user ? <>
       <h2>{session.user.name}</h2><p>{roles[session.user.role]}</p>
-      {session.user.role === 'dispatcher' && <Link className="booking-button" to={destination}>เปิดหน้าจัดรถ</Link>}
-      {session.user.role === 'driver' && <Link className="booking-button" to={destination}>เปิดหน้าคนขับ</Link>}
-      {session.user.role === 'admin' && <Link className="booking-button" to={destination}>เปิดหน้าผู้ดูแลระบบ</Link>}
+      {session.user.role === 'dispatcher' && <Link className="booking-button" to={destinationFor(session.user.role, next)}>เปิดหน้าจัดรถ</Link>}
+      {session.user.role === 'driver' && <Link className="booking-button" to={destinationFor(session.user.role, next)}>เปิดหน้าคนขับ</Link>}
+      {session.user.role === 'admin' && <Link className="booking-button" to={destinationFor(session.user.role, next)}>เปิดหน้าผู้ดูแลระบบ</Link>}
     </> : <form className="staff-login-form" noValidate onSubmit={event => { event.preventDefault(); void signIn() }}>
       <div className="booking-field staff-password-field">
         <label htmlFor="staff-username">ชื่อผู้ใช้</label>

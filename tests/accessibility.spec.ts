@@ -104,8 +104,7 @@ async function eachScreen(page: Page, group: { role: Role; routes: string[] }, c
     await page.getByLabel('ชื่อผู้ใช้').fill('staff')
     await page.getByLabel('รหัสผ่าน').fill('synthetic-password')
     await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
-    const open = page.getByRole('link', { name: group.role === 'driver' ? 'เปิดหน้าคนขับ' : 'เปิดหน้าผู้ดูแลระบบ' })
-    if (group.role !== 'dispatcher') await open.click()
+    await page.locator(`#${group.role}-main`).waitFor()
   }
   for (const route of [first, ...rest]) {
     await test.step(`${group.role} ${route}`, async () => {
