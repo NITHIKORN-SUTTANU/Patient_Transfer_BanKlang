@@ -1391,3 +1391,51 @@ test('FR-059 the calendar shows how many drivers can work when someone is off, a
   await page.evaluate(() => window.scrollTo(0, 0))
   expect((await new AxeBuilder({ page }).include('.dispatch-calendar-view').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
 })
+
+for (const view of ['map', 'calendar'] as const) test(`อนุมัติทันที works from the ${view} view, says why it failed, and leads on to assigning`, async ({ page }) => {
+  const row = { ...requestRow(), patientName: 'ผู้ป่วยรออนุมัติ', appointmentAt: '2026-12-14T10:00:00+07:00' }
+  const overdue = { ...requestRow(), id: 'overdue', patientName: 'ผู้ป่วยเลยวัน', appointmentAt: '2026-12-08T10:00:00+07:00' }
+  const commands: string[] = []
+  let status = 'REQUESTED', revision = row.revision, fail = true
+  await page.clock.setFixedTime(new Date('2026-12-10T01:00:00Z'))
+  await page.route('https://**', route => route.abort())
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: [{ ...row, status, revision }, overdue] } })
+    const { command } = route.request().postDataJSON()
+    commands.push(command.type)
+    if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: 'x' } }) }
+    status = command.type === 'APPROVE' ? 'APPROVED' : 'REQUESTED'; revision += 1
+    return route.fulfill({ json: { ...row, status, revision } })
+  })
+  await enterDispatcher(page)
+  const choose = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  const area = page.locator(view === 'map' ? '.dispatch-map-popup-card' : '.dispatch-calendar-day')
+  // Every view shares one date, so the day is picked in the calendar.
+  const show = async (day: number, name: string) => {
+    await choose('มุมมองปฏิทิน')
+    await page.getByRole('group', { name: 'ปฏิทินงานรับส่ง' }).locator(`[data-day="${day}"]`).click()
+    if (view === 'map') await choose('มุมมองแผนที่รายวัน')
+    await expect(area).toContainText(name)
+  }
+  await show(8, 'ผู้ป่วยเลยวัน')
+  await expect(area.getByRole('button', { name: 'อนุมัติทันที', exact: true })).toHaveCount(0)
+  await show(14, 'ผู้ป่วยรออนุมัติ')
+  const approve = area.getByRole('button', { name: 'อนุมัติทันที', exact: true })
+  await approve.click()
+  await expect(area.getByRole('alert')).toBeVisible()
+  await approve.click()
+  await expect(page.locator('.dispatch-undo-toast')).toContainText('เลิกทำได้อีก')
+  await expect(approve).toHaveCount(0)
+  await expect(area.getByRole('button', { name: /^จัดรถ/ })).toBeVisible()
+  await page.locator('.dispatch-undo-toast').getByRole('button', { name: 'เลิกทำ', exact: true }).click()
+  await expect(approve).toBeVisible()
+  expect(commands).toEqual(['APPROVE', 'APPROVE', 'UNDO_APPROVE'])
+  if (process.env.SHOTS) for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await approve.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `${process.env.SHOTS}/approve-${view}-${width}.png` })
+  }
+})

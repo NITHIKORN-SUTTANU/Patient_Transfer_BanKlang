@@ -8,7 +8,8 @@ import {
   isNonTerminalBooking,
   normalizeMobilityCode,
 } from '../domain/capacity'
-import { tripStatusLabel } from '../services/dispatcherApi'
+import { isPastAppointment, tripStatusLabel } from '../services/dispatcherApi'
+import type { QuickApproval } from './DispatchCalendarView'
 import { DirectionLabel } from './DirectionLabel'
 import { staffWording } from '../services/bookingWording'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
@@ -70,6 +71,8 @@ export function DailyDispatchMapView({
   onDateChange,
   onOpenDetails,
   onGoAssign,
+  approval,
+  now,
   depot = null,
 }: {
   bookings: Booking[]
@@ -80,6 +83,8 @@ export function DailyDispatchMapView({
   onDateChange: (date: 'ALL' | string) => void
   onOpenDetails: (booking: Booking) => void
   onGoAssign: (booking: Booking) => void
+  approval: QuickApproval
+  now: number
 }) {
   const [todayDate] = useState(() => bangkokDateFromMs(Date.now()))
   const municipality = useMunicipality()
@@ -299,6 +304,7 @@ export function DailyDispatchMapView({
   const selectedMobility = selectedBooking ? normalizeMobilityCode(selectedBooking.details?.assistance) : 'standard'
   const selectedStatus = selectedBooking ? pinStatus(selectedBooking) : null
   const canAssign = Boolean(selectedBooking && selectedBooking.status === 'approved' && !selectedBooking.schedule)
+  const canApprove = selectedBooking?.status === 'pending' && !isPastAppointment(selectedBooking, now)
 
   return (
     <section className="dispatch-panel dispatch-map-view" aria-labelledby="daily-map-view-title">
@@ -430,7 +436,7 @@ export function DailyDispatchMapView({
                   </dd>
                 </div>
               </dl>
-              <div className={`dispatch-map-popup-actions ${canAssign ? 'has-assign' : ''}`}>
+              <div className={`dispatch-map-popup-actions ${canAssign || canApprove ? 'has-assign' : ''}`}>
                 <button
                   type="button"
                   className="booking-button booking-secondary dispatch-map-action-btn"
@@ -447,7 +453,18 @@ export function DailyDispatchMapView({
                     จัดรถและคนขับ →
                   </button>
                 )}
+                {canApprove && (
+                  <button
+                    type="button"
+                    className="booking-button dispatch-map-action-btn"
+                    disabled={approval.disabled}
+                    onClick={() => approval.onApprove(selectedBooking)}
+                  >
+                    อนุมัติทันที
+                  </button>
+                )}
               </div>
+              {approval.error?.bookingId === selectedBooking.id && <p className="dispatch-dashboard-blocker" role="alert">{approval.error.message}</p>}
             </article>
           )}
         </div>

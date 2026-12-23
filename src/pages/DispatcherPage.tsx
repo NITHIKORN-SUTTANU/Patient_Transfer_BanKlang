@@ -390,6 +390,7 @@ export function DispatcherPage() {
     }
     finally { submitting.current = false; setBusy(false); setQuickSaving(false) }
   }
+  const quickApproval = { onApprove: (booking: Booking) => void decide('approved', booking, true), disabled: busy || remote.loading || undoing, error: quickApprovalError }
   // FR-056: the appointment day passed before the trip started; the dispatcher confirms and the booking
   // goes to history as เลยวันนัด. No message is sent to the requester or driver.
   function openExpire(booking: Booking) {
@@ -834,11 +835,13 @@ export function DispatcherPage() {
             onDateChange={setChosenDate}
             onOpenDetails={openDetails}
             onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}
+            approval={quickApproval}
+            now={now}
             depot={mapDepot}
           />
         ) : dashboardView === 'calendar' && remote.data ? (
           <DispatchCalendarView bookings={state.bookings} catalog={remote.data!.catalog} day={dashboardDate === 'ALL' ? '' : dashboardDate} onDayChange={setChosenDate}
-            onOpenDetails={openDetails} onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} hasMore={remote.hasMore} now={now} />
+            onOpenDetails={openDetails} onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} approval={quickApproval} hasMore={remote.hasMore} now={now} />
         ) : <div className="dispatch-dashboard-queues">
           {[
             { id: 'dispatch-queue', titleId: 'queue-title', title: 'คำขอรอตรวจสอบ', description: 'ตรวจสอบข้อมูล แล้วอนุมัติหรือปฏิเสธคำขอ', jobs: queue, pagedJobs: pagedQueue, page: queuePage, onPageChange: setQueuePage, paginationLabel: 'แบ่งหน้าคำขอรอตรวจสอบ', empty: 'ไม่มีคำขอรอตรวจสอบ', status: 'pending' },

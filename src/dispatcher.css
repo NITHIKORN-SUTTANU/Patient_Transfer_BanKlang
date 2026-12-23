@@ -953,6 +953,10 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-calendar-day ul { display: grid; gap: 10px; max-height: 520px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .dispatch-calendar-day li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: 12px; }
 .dispatch-calendar-day li .dispatch-button { width: auto; flex-shrink: 0; min-height: 44px; }
+.dispatch-calendar-day li { flex-wrap: wrap; }
+.dispatch-calendar-day li .dispatch-calendar-trip { flex: 1 1 180px; }
+.dispatch-calendar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dispatch-calendar-day li > [role="alert"] { flex-basis: 100%; margin: 0; }
 .dispatch-calendar-trip { display: grid; justify-items: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 1023px) { .dispatch-calendar-view { grid-template-columns: minmax(0, 1fr); } .dispatch-calendar-day ul { max-height: none; } }
 @media (max-width: 480px) { .dispatch-calendar-view { padding: 14px; } .dispatch-calendar-view .booking-calendar { gap: 4px 3px; } .dispatch-calendar-view .booking-calendar small.is-waiting { padding: 0 2px; } .dispatch-calendar-day li { flex-wrap: wrap; } .dispatch-calendar-day li .dispatch-button { width: 100%; } }

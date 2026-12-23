@@ -13,10 +13,13 @@ const tripDay = (booking: Booking) => bangkokDateFromMs(Date.parse(booking.sched
 /** Still needs the dispatcher before it can run: approval, or a vehicle and driver. */
 const isWaiting = (booking: Booking) => ['REQUESTED', 'APPROVED', 'SCHEDULED'].includes(booking.apiStatus ?? '')
 
+/** อนุมัติทันที outside the table: the same action, blocked state and per-trip error as the table's button. */
+export interface QuickApproval { onApprove: (booking: Booking) => void; disabled: boolean; error: { bookingId: string; message: string } | null }
+
 /** FR-059: which days have trips and which still have work waiting; the chosen day's trips with their next step. */
-export function DispatchCalendarView({ bookings, catalog, day, onDayChange, onOpenDetails, onGoAssign, hasMore, now }: {
+export function DispatchCalendarView({ bookings, catalog, day, onDayChange, onOpenDetails, onGoAssign, approval, hasMore, now }: {
   bookings: Booking[]; catalog: Catalog; /** The dashboard's shared date; empty for every day. */ day: string; onDayChange: (day: string) => void
-  onOpenDetails: (booking: Booking) => void; onGoAssign: (booking: Booking) => void; hasMore: boolean; now: number
+  onOpenDetails: (booking: Booking) => void; onGoAssign: (booking: Booking) => void; approval: QuickApproval; hasMore: boolean; now: number
 }) {
   const byDay = useMemo(() => {
     const days = new Map<string, Booking[]>()
@@ -57,9 +60,13 @@ export function DispatchCalendarView({ bookings, catalog, day, onDayChange, onOp
           <span className="dispatch-dashboard-secondary">{booking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'} · {bookingStatusLabel(booking)}</span>
         </div>
         {isWaiting(booking) && isPastAppointment(booking, now) ? <DispatchButton secondary onClick={() => onOpenDetails(booking)}>ดูรายละเอียด →</DispatchButton>
-          : booking.apiStatus === 'REQUESTED' ? <DispatchButton onClick={() => onOpenDetails(booking)}>ตรวจสอบ →</DispatchButton>
+          : booking.apiStatus === 'REQUESTED' ? <div className="dispatch-calendar-actions">
+            <DispatchButton secondary onClick={() => onOpenDetails(booking)}>ตรวจสอบ →</DispatchButton>
+            <DispatchButton disabled={approval.disabled} onClick={() => approval.onApprove(booking)}>อนุมัติทันที</DispatchButton>
+          </div>
           : isWaiting(booking) ? <DispatchButton onClick={() => onGoAssign(booking)}>จัดรถ →</DispatchButton>
           : <DispatchButton secondary onClick={() => onOpenDetails(booking)}>ดูสถานะ →</DispatchButton>}
+        {approval.error?.bookingId === booking.id && <p className="dispatch-dashboard-blocker" role="alert">{approval.error.message}</p>}
       </li>)}</ul> : day && <p className="dispatch-empty">ไม่มีงานในวันที่เลือก</p>}
     </section>
   </section>
