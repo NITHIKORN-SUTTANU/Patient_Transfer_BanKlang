@@ -18,9 +18,13 @@ export function ScheduleOverlapNotice({ overlap, patientName, appointmentAt, cat
     const minutes = next ? Math.ceil((Date.parse(trip.arrivalAt) - Date.parse(next.departureAt)) / 60000) : 0
     return next && minutes > 0 ? [{ trip, next, minutes }] : []
   })
-  const free = [...(vehicle ? vehicles : []), ...(driver ? drivers.map(name => `คนขับ ${name}`) : [])]
-  // Changing only one of the two does not remove the clash, so say which one has no replacement.
-  const missing = [...(vehicle && !vehicles.length ? ['รถ'] : []), ...(driver && !drivers.length ? ['คนขับ'] : [])]
+  // Best match first; a long list would bury the decision, and the picker shows the rest.
+  const free = (names: string[], none: string, unit: string) => names.length
+    ? <>{names.slice(0, 3).map((name, index) => {
+      const [title, ...rest] = name.split(' · ')
+      return <span className="dispatch-overlap-option" key={index}><strong>{title}</strong>{rest.length > 0 && <span>{rest.join(' · ')}</span>}</span>
+    })}{names.length > 3 && <small>และอีก {names.length - 3} {unit}</small>}</>
+    : <span className="is-none">{none}</span>
   return <div className="dispatch-overlap">
     <p role="alert">{overlap.trips.length === 1 && clashes.length === 1
       ? <>{shared}นี้มีงานนัด {dispatchTime(overlap.trips[0].appointmentAt)} น. อยู่แล้ว <strong>เวลาทับกัน {clashes[0].minutes} นาที</strong></>
@@ -32,6 +36,12 @@ export function ScheduleOverlapNotice({ overlap, patientName, appointmentAt, cat
       </li>)}
     </ol>
     <p><strong>ถ้ามอบหมาย</strong> ให้ออกรถงานนัด {clashes.map(({ trip }) => `${dispatchTime(trip.appointmentAt)} น.`).join(' และ ')} เร็วขึ้น และโทรแจ้งผู้ป่วย</p>
-    <p>{free.length > 0 && <><strong>ที่ว่างอยู่</strong> {free.join(', ')}{missing.length > 0 && ' · '}</>}{missing.length > 0 && `ไม่มี${missing.join('และ')}อื่นว่าง`}</p>
+    <div>
+      <p><strong>ถ้าเลือกใหม่</strong></p>
+      <dl className="dispatch-overlap-free">
+        {vehicle && <div><dt>รถที่ว่าง</dt><dd>{free(vehicles, 'ไม่มีคันอื่นว่าง', 'คัน')}</dd></div>}
+        {driver && <div><dt>คนขับที่ว่าง</dt><dd>{free(drivers, 'ไม่มีคนอื่นว่าง', 'คน')}</dd></div>}
+      </dl>
+    </div>
   </div>
 }

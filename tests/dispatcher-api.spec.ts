@@ -941,7 +941,8 @@ test('overlapping planned times warn with both trips; the dispatcher may assign 
   await mockDispatcherLogin(page)
   await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
     hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ', location_id: 'hospital-location' }],
-    vehicles: [{ id: 'ambulance', name: 'รถ EMS', plate: 'กข 1234', active: true, capabilities: ['standard', 'wheelchair', 'stretcher'] }, { id: 'van', name: 'รถทั่วไป', plate: 'กข 5678', active: true, capabilities: ['standard'] }],
+    vehicles: [{ id: 'ambulance', name: 'รถ EMS', plate: 'กข 1234', active: true, capabilities: ['standard', 'wheelchair', 'stretcher'] }, { id: 'van', name: 'รถทั่วไป', plate: 'กข 5678', active: true, capabilities: ['standard'] },
+      ...[1, 2, 3].map(n => ({ id: `spare-${n}`, name: `รถสำรอง ${n}`, plate: `กค 100${n}`, active: true, capabilities: ['standard'] }))],
     drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true }],
     locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot' } }))
   await page.route('**/api/bookings**', async route => {
@@ -949,7 +950,7 @@ test('overlapping planned times warn with both trips; the dispatcher may assign 
     const body = route.request().postDataJSON(); sent.push(body)
     if (!body.acceptOverlaps) return route.fulfill({ status: 409, json: { error: 'Planned times overlap another trip', details: { code: 'SCHEDULE_OVERLAP', schedule: planned,
       trips: [{ id: 'first-trip', reference: 'BK-first', patientName: 'นางสมหญิง ตัวอย่าง', appointmentAt: '2026-12-01T00:00:00Z', departureAt: '2026-11-30T23:20:00Z', pickupAt: '2026-11-30T23:30:00Z', arrivalAt: '2026-11-30T23:40:00Z', sharesVehicle: true, sharesDriver: true }],
-      freeVehicleIds: ['van'], freeDriverIds: [] } } })
+      freeVehicleIds: ['van', 'spare-1', 'spare-2', 'spare-3'], freeDriverIds: [] } } })
     row.status = 'ASSIGNED'; return route.fulfill({ json: row })
   })
   await page.route('https://**', route => route.abort())
@@ -963,7 +964,9 @@ test('overlapping planned times warn with both trips; the dispatcher may assign 
   await expect(warning.getByRole('listitem').nth(0)).toHaveText('นัด 07:00 น.นางสมหญิง ตัวอย่างออกรถ–ถึง รพ.06:20–06:40')
   await expect(warning.getByRole('listitem').nth(1)).toHaveText('นัด 08:00 น.งานนี้นายสมชาย ตัวอย่างออกรถ–ถึง รพ.06:30–07:40')
   await expect(warning).toContainText('ถ้ามอบหมาย ให้ออกรถงานนัด 07:00 น. เร็วขึ้น และโทรแจ้งผู้ป่วย')
-  await expect(warning).toContainText(/ที่ว่างอยู่ รถทั่วไป.* · ไม่มีคนขับอื่นว่าง/)
+  const free = warning.locator('.dispatch-overlap-free > div')
+  await expect(free.nth(0)).toHaveText(/^รถที่ว่างรถทั่วไป.*รถสำรอง 1.*รถสำรอง 2.*และอีก 1 คัน$/)
+  await expect(free.nth(1)).toHaveText('คนขับที่ว่างไม่มีคนอื่นว่าง')
   for (const [width, height] of [[320, 568], [390, 844], [1280, 844]]) {
     await page.setViewportSize({ width, height })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
