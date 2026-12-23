@@ -31,6 +31,10 @@ test('FR-060 unapproved or unassigned trips count today and tomorrow only, by Ba
   assert.deepEqual(names(list([trip('later', 'APPROVED', '03', '00:00'), trip('tomorrow', 'REQUESTED', '02', '16:00'), trip('today', 'SCHEDULED', '01', '16:00'), trip('done', 'COMPLETED', '01', '08:00'), trip('ready', 'ASSIGNED', '02', '09:00', planned('02', '08:00'))])),
     ['waiting:today', 'waiting:tomorrow'])
 })
+test('FR-060 a waiting trip on a day when every driver is off leads the waiting trips', () => {
+  const items = list([trip('early', 'APPROVED', '01', '12:00'), trip('nobody', 'REQUESTED', '02', '09:00'), trip('later', 'APPROVED', '02', '15:00'), trip('ready', 'ASSIGNED', '02', '10:00', planned('02', '09:00'))], { noDriverDays: new Set(['2026-12-02']) })
+  assert.deepEqual(items.map(item => [item.booking.id, !!item.noDriver]), [['nobody', true], ['later', true], ['early', false]])
+})
 test('FR-060 each trip appears once under its most urgent reason, in the agreed order, earliest first', () => {
   const hold = (bookingId, command) => ({ bookingId, event: command && { command } })
   const items = list([

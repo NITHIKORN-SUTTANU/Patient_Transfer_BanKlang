@@ -8,7 +8,7 @@ interface Hold { bookingId: string | null; event: { command: string } | null }
 /** Most urgent first. */
 const kinds = ['incident', 'departure', 'waiting', 'ready', 'review', 'past'] as const
 export type UrgentKind = typeof kinds[number]
-export type UrgentItem<B, H> = { kind: Exclude<UrgentKind, 'ready'>; booking: B; hold?: undefined; minutesLate?: number } | { kind: 'ready'; booking?: undefined; hold: H; minutesLate?: undefined }
+export type UrgentItem<B, H> = { kind: Exclude<UrgentKind, 'ready'>; booking: B; hold?: undefined; minutesLate?: number; /** Every driver is off that day. */ noDriver?: boolean } | { kind: 'ready'; booking?: undefined; hold: H; minutesLate?: undefined; noDriver?: undefined }
 
 const bangkokDay = (ms: number) => new Date(ms + 7 * 60 * MINUTE).toISOString().slice(0, 10)
 
@@ -20,7 +20,7 @@ export function departureMinutesLate(booking: Trip, now: number): number | null 
 }
 
 /** FR-060: what needs the dispatcher now, each trip once under its most urgent reason, earliest first within a reason. */
-export function urgentWork<B extends Trip, H extends Hold>({ bookings, holds, reviewIds, now }: { bookings: B[]; holds: H[]; /** Trips to check after a settings change. */ reviewIds: ReadonlySet<string>; now: number }): UrgentItem<B, H>[] {
+export function urgentWork<B extends Trip, H extends Hold>({ bookings, holds, reviewIds, now, noDriverDays }: { bookings: B[]; holds: H[]; /** Trips to check after a settings change. */ reviewIds: ReadonlySet<string>; now: number; /** Bangkok days on which every driver is off. */ noDriverDays?: ReadonlySet<string> }): UrgentItem<B, H>[] {
   const today = bangkokDay(now), tomorrow = bangkokDay(now + DAY)
   const items: { item: UrgentItem<B, H>; at: number }[] = []
   for (const booking of bookings) {
@@ -34,7 +34,9 @@ export function urgentWork<B extends Trip, H extends Hold>({ bookings, holds, re
       : waiting && (day === today || day === tomorrow) ? 'waiting'
       : reviewIds.has(booking.id) && !booking.startedAt && day >= today ? 'review'
       : (waiting || status === 'ASSIGNED') && !booking.startedAt && day < today ? 'past' : null
-    if (kind) items.push({ item: { kind, booking, ...(kind === 'departure' ? { minutesLate: minutesLate! } : {}) }, at: appointment })
+    const noDriver = kind === 'waiting' && !!noDriverDays?.has(day)
+    // Nobody can drive that day, so it leads the waiting trips: it needs a decision, not only an assignment.
+    if (kind) items.push({ item: { kind, booking, ...(kind === 'departure' ? { minutesLate: minutesLate! } : {}), ...(noDriver ? { noDriver } : {}) }, at: noDriver ? appointment - 7 * DAY : appointment })
   }
   // After a normal handover the driver's next Start Trip confirms readiness (FR-019), so only other holds need the dispatcher.
   const incidents = new Set(items.filter(({ item }) => item.kind === 'incident').map(({ item }) => item.booking!.id))

@@ -27,6 +27,13 @@ export async function catalog(client,user,now=new Date()) {
     }
     Object.assign(result,{vehicles,drivers,locations,depotLocationId:settings?.depot_location_id??null,configurationRevision:Number(settings?.revision??0),closures})
     if(user.role==='dispatcher') {
+      // FR-059: which drivers are off on which coming days (FR-055), without the reason, which may be private.
+      const {rows:off}=await client.query(`SELECT to_char(w.daily_on,'YYYY-MM-DD') AS date,array_agg(w.driver_id ORDER BY w.driver_id) AS "driverIds"
+        FROM patient_transfer.availability_windows w JOIN patient_transfer.drivers d ON d.id=w.driver_id AND d.active AND d.deleted_at IS NULL
+        WHERE w.daily_on>=($1::timestamptz AT TIME ZONE 'Asia/Bangkok')::date AND w.retired_at IS NOT NULL
+          AND NOT EXISTS(SELECT 1 FROM patient_transfer.availability_windows a WHERE a.driver_id=w.driver_id AND a.retired_at IS NULL AND a.starts_at<w.ends_at AND a.ends_at>w.starts_at)
+        GROUP BY w.daily_on ORDER BY w.daily_on`,[now])
+      result.driverDaysOff=off
       // One entry per trip that still holds a vehicle or driver, with what happened (the last
       // incident, failed pickup, cancellation or stop and the message written then; for a stopped
       // trip, the incident report that led to it), so the

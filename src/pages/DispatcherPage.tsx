@@ -832,8 +832,8 @@ export function DispatcherPage() {
             onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}
             depot={mapDepot}
           />
-        ) : dashboardView === 'calendar' ? (
-          <DispatchCalendarView bookings={state.bookings} closures={remote.data?.catalog.closures} day={dashboardDate === 'ALL' ? '' : dashboardDate} onDayChange={setChosenDate}
+        ) : dashboardView === 'calendar' && remote.data ? (
+          <DispatchCalendarView bookings={state.bookings} catalog={remote.data!.catalog} day={dashboardDate === 'ALL' ? '' : dashboardDate} onDayChange={setChosenDate}
             onOpenDetails={openDetails} onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} hasMore={remote.hasMore} now={now} />
         ) : <div className="dispatch-dashboard-queues">
           {[

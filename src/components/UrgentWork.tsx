@@ -4,7 +4,7 @@ import { bangkokDateFromMs } from '../domain/capacity'
 import { urgentWork, type UrgentKind } from '../domain/urgentWork'
 import { staffWording } from '../services/bookingWording'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
-import type { Catalog, ResourceHold } from '../services/dispatcherApi'
+import { driverDay, type Catalog, type ResourceHold } from '../services/dispatcherApi'
 import { DispatchButton } from './DispatcherUI'
 import { ServiceSymbol } from './ServiceSymbol'
 
@@ -17,14 +17,14 @@ export function UrgentWork({ bookings, catalog, reviewIds, now, disabled, onOpen
   onOpen: (booking: Booking) => void; onAssign: (booking: Booking) => void; onReady: (hold: ResourceHold) => void; onExpire: (booking: Booking) => void
 }) {
   const [all, setAll] = useState(false)
-  const items = urgentWork({ bookings, holds: catalog.holds ?? [], reviewIds, now })
+  const items = urgentWork({ bookings, holds: catalog.holds ?? [], reviewIds, now, noDriverDays: new Set((catalog.driverDaysOff ?? []).map(item => item.date).filter(date => driverDay(catalog, date)?.working.length === 0)) })
   const driver = (id?: string) => catalog.drivers.find(item => item.id === id)
   const vehicle = (id?: string) => catalog.vehicles.find(item => item.id === id)?.name
   const today = bangkokDateFromMs(now)
   if (!items.length) return <section className="dispatch-urgent is-clear" aria-label="ต้องทำตอนนี้"><p><ServiceSymbol kind="check" />ไม่มีงานเร่งด่วน</p></section>
-  const reason = (kind: Exclude<UrgentKind, 'ready'>, booking?: Booking, minutesLate = 0) => kind === 'incident' ? 'มีเหตุขัดข้อง'
+  const reason = (kind: Exclude<UrgentKind, 'ready'>, booking?: Booking, minutesLate = 0, noDriver = false) => kind === 'incident' ? 'มีเหตุขัดข้อง'
     : kind === 'departure' ? `คนขับยังไม่กดออกรถ · เลยเวลาออก ${minutesLate} นาที`
-    : kind === 'waiting' ? `${booking!.apiStatus === 'REQUESTED' ? 'คำขอสำหรับ' : 'งาน'}${bangkokDateFromMs(Date.parse(booking!.appointmentAt)) === today ? 'วันนี้' : 'พรุ่งนี้'} · ${booking!.apiStatus === 'REQUESTED' ? 'รออนุมัติ' : 'ยังไม่ได้จัดรถและคนขับ'}`
+    : kind === 'waiting' ? `${booking!.apiStatus === 'REQUESTED' ? 'คำขอสำหรับ' : 'งาน'}${bangkokDateFromMs(Date.parse(booking!.appointmentAt)) === today ? 'วันนี้' : 'พรุ่งนี้'} · ${noDriver ? 'คนขับหยุดทุกคน' : booking!.apiStatus === 'REQUESTED' ? 'รออนุมัติ' : 'ยังไม่ได้จัดรถและคนขับ'}`
     : kind === 'review' ? 'การตั้งค่าเปลี่ยน · ต้องตรวจเวลาเดินทางใหม่' : 'เลยวันนัดแล้ว · ยังไม่ได้ปิดงาน'
   return <section className="dispatch-urgent" aria-labelledby="dispatch-urgent-title">
     <header><h2 id="dispatch-urgent-title">ต้องทำตอนนี้</h2><span className="dispatch-queue-count">{items.length} เรื่อง</span></header>
@@ -37,13 +37,13 @@ export function UrgentWork({ bookings, catalog, reviewIds, now, disabled, onOpen
           <div className="dispatch-urgent-actions"><DispatchButton secondary disabled={disabled} onClick={() => onReady(hold)}>ยืนยันพร้อม →</DispatchButton></div>
         </li>
       }
-      const { kind, booking, minutesLate } = item
+      const { kind, booking, minutesLate, noDriver } = item
       const day = bangkokDateFromMs(Date.parse(booking.appointmentAt))
       const when = `${staffWording(booking.direction).when} ${kind === 'review' || kind === 'past' ? `${dispatchDate(day)} ` : ''}${dispatchTime(booking.appointmentAt)} น.`
       const crew = [vehicle(booking.vehicleId), driver(booking.driverId)?.name].filter(Boolean).join(' · ')
       const driverPhone = driver(booking.driverId)?.phone, phone = booking.details?.phone
       return <li key={booking.id} className={`is-${kind}`}>
-        <div><strong>{reason(kind, booking, minutesLate)}</strong><span>{[booking.patientName, when, crew].filter(Boolean).join(' · ')}</span></div>
+        <div><strong>{reason(kind, booking, minutesLate, noDriver)}</strong><span>{[booking.patientName, when, crew].filter(Boolean).join(' · ')}</span></div>
         <div className="dispatch-urgent-actions">
           {kind === 'departure' && driverPhone && <a className="dispatch-urgent-call" href={dial(driverPhone)}><ServiceSymbol kind="phone" />โทรคนขับ</a>}
           {kind === 'departure' && phone && <a className="dispatch-urgent-call" href={dial(phone)}><ServiceSymbol kind="phone" />โทรผู้จอง</a>}

@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Driver days off in the calendar (24 December 2026, FR-059, FR-060):** a day when a driver is off shows **ขับได้ 1/3**, and choosing it names who is off. A waiting trip on a day when every driver is off leads the waiting trips in ต้องทำตอนนี้. The dispatcher catalog returns `driverDaysOff` without reasons; no migration. Days off are still changed only by the administrator.
+
 - **Fewer route requests (24 December 2026):** the owner saw บริการคำนวณเส้นทางยังไม่พร้อม when calculating. The public trial route service was up; the FR-061 advice had doubled the requests in the one-per-second queue. The API now keeps a verified route for 10 minutes, shares simultaneous requests, and lets advice give way when the queue is busy. A full queue is logged as `[OSRM BUSY]`, a provider failure as `[OSRM ERROR]`.
 
 - **Suggested vehicle and driver (24 December 2026, FR-061):** opening a trip to assign fills in the best free pair and explains the others. Rules: `src/domain/resourceOptions.ts`; request: `GET /api/bookings/:id/resource-options` (`server/resource-options.mjs`). Advice only; no migration or booking rule change. Without the request the form works as before.

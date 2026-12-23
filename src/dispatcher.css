@@ -992,3 +992,11 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 /* The reason an option cannot be chosen must stay readable. */
 .dispatch-resource-options button.tone-inactive:disabled { opacity: 1; background: #f3f5f4; }
 .dispatch-resource-options button.tone-inactive:disabled :is(strong, span.dispatch-option-meta) { color: var(--color-muted); }
+
+/* FR-059: drivers off. Quiet unless trips are booked on a day nobody can drive. */
+.dispatch-calendar-view .booking-calendar small { max-width: 100%; white-space: normal; text-align: center; }
+.dispatch-calendar-view .booking-calendar button.no-trips:not(.selected, :hover) { background: transparent; color: var(--color-ink); font-weight: 400; }
+.dispatch-calendar-view .booking-calendar small.is-drivers { color: var(--color-muted); }
+.dispatch-calendar-view .booking-calendar small.is-nobody { color: var(--color-error); }
+.dispatch-calendar-view .booking-calendar button.selected :is(small.is-drivers, small.is-nobody) { color: white; }
+.dispatch-calendar-crew { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; color: var(--color-ink); font-size: 14px; }

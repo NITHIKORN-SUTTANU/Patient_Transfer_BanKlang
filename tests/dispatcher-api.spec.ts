@@ -1346,3 +1346,48 @@ test('FR-061 assigning starts with the best free pair and says why others do not
   await expect(options).toHaveCount(3)
   await expect(options.first()).toBeEnabled()
 })
+
+test('FR-059 the calendar shows how many drivers can work when someone is off, and who', async ({ page }) => {
+  const trip = (id: string, day: string) => ({ ...requestRow(), id, reference: `BK-${id}`, status: 'APPROVED', appointmentAt: `2026-12-${day}T09:00:00+07:00` })
+  const person = (id: string, name: string, extra = {}) => ({ id, name, active: true, held: false, ...extra })
+  await page.clock.setFixedTime(new Date('2026-12-01T01:00:00Z'))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], drivers: [person('a', 'นายวิชัย'), person('b', 'นายเอก'), person('c', 'นายสมศักดิ์'), person('old', 'คนขับเก่า', { active: false })],
+    closures: [{ date: '2026-12-08', reason: 'วันหยุด' }], driverDaysOff: [{ date: '2026-12-02', driverIds: ['a', 'b', 'c'] }, { date: '2026-12-04', driverIds: ['a', 'b', 'old'] }, { date: '2026-12-07', driverIds: ['a', 'b', 'c'] }, { date: '2026-12-08', driverIds: ['a'] }, { date: '2026-12-09', driverIds: ['old'] }] } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [trip('two', '02'), trip('three', '03'), trip('four', '04')] } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  // A trip tomorrow with nobody to drive it says so in the urgent list.
+  await expect(page.getByRole('region', { name: 'ต้องทำตอนนี้' }).getByRole('listitem')).toHaveText(/งานพรุ่งนี้ · คนขับหยุดทุกคน/)
+  await page.getByRole('button', { name: 'มุมมองปฏิทิน', exact: true }).click()
+  const day = (n: number) => page.getByRole('group', { name: 'ปฏิทินงานรับส่ง' }).locator(`[data-day="${n}"]`)
+  await expect(day(2)).toContainText('ขับได้ 0/3')
+  await expect(day(2)).toHaveClass(/needs-attention/)
+  await expect(day(4)).toContainText('ขับได้ 1/3')
+  await expect(day(4)).not.toHaveClass(/needs-attention/)
+  // Nobody can drive but nothing is booked: shown, not alarming.
+  await expect(day(7)).toContainText('ขับได้ 0/3')
+  await expect(day(7)).not.toHaveClass(/needs-attention/)
+  // Only days with trips are tinted.
+  await expect(day(7)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // Quiet when everyone works, on closed days and for drivers no longer active.
+  for (const n of [3, 8, 9]) await expect(day(n)).not.toContainText('ขับได้')
+  await day(4).click()
+  const panel = page.locator('.dispatch-calendar-day')
+  await expect(panel).toContainText('คนขับหยุด: นายวิชัย, นายเอก')
+  await expect(panel).toContainText('ทำงาน: นายสมศักดิ์')
+  await day(2).click()
+  await expect(panel).toContainText('คนขับหยุดทุกคน')
+  await day(3).click()
+  await expect(panel).not.toContainText('คนขับหยุด')
+  await day(4).click()
+  for (const width of [1280, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 850 })
+    if (process.env.SHOTS && [1280, 390].includes(width)) await page.locator('.dispatch-calendar-view').screenshot({ path: `${process.env.SHOTS}/off-${width}.png` })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    expect(await page.locator('.dispatch-calendar-view small').evaluateAll(notes => notes.every(note => { const a = note.getBoundingClientRect(), b = note.parentElement!.getBoundingClientRect(); return a.right <= b.right + 1 && a.left >= b.left - 1 && a.bottom <= b.bottom + 1 })), `${width}`).toBe(true)
+  }
+  // The page header stays on top while scrolling, so check from the top, where it covers nothing.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  expect((await new AxeBuilder({ page }).include('.dispatch-calendar-view').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+})

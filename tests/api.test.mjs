@@ -385,6 +385,12 @@ test('authenticated API persists complete synthetic journeys',async t=>{
         now=stamp(day,'10:00')
         const driver=(await request('/catalog','officer')).drivers.find(item=>item.id===roster.id)
         assert.equal(driver.workingToday,expected,`2030-01-${day}`)
+        // FR-059: days off from today on, by date, without the reason; nobody else receives them.
+        const off=(await request('/catalog','officer')).driverDaysOff
+        assert.equal(off.find(item=>item.date==='2030-01-14')?.driverIds.includes(roster.id)??false,true)
+        assert.ok(off.every(item=>Object.keys(item).join()==='date,driverIds'&&item.date>=`2030-01-${day}`))
+        assert.ok(!off.some(item=>item.date===(day==='13'?'2030-01-13':'2030-01-15')&&item.driverIds.includes(roster.id)))
+        for(const role of ['citizen','admin']) assert.equal((await request('/catalog',role)).driverDaysOff,undefined)
         // FR-060: the dispatcher can call a driver who has not left.
         assert.equal(driver.phone,(await pool.query('SELECT phone FROM patient_transfer.drivers WHERE id=$1',[roster.id])).rows[0].phone)
         assert.ok(driver.phone)

@@ -25,6 +25,15 @@ export interface ApiBooking {
   schedule: Schedule | null; proposedSchedule: (Schedule & { vehicleId: string; driverId: string }) | null;
 }
 export interface DestinationRevision { version: number; arrivalAt: string; readyAt: string; latenessSeconds: number; appointmentLatenessSeconds: number; originalHospitalName: string; originalArrivalAt: string; recordedAt: string }
+export interface DriverDaysOff { date: string; driverIds: string[] }
+/** FR-059: active drivers working and off on one day, or null when nobody is off. */
+export function driverDay(catalog: Pick<Catalog, 'drivers' | 'driverDaysOff'>, date: string) {
+  const ids = catalog.driverDaysOff?.find(item => item.date === date)?.driverIds
+  if (!ids) return null
+  const active = catalog.drivers.filter(driver => driver.active && !driver.deleted)
+  const off = active.filter(driver => ids.includes(driver.id)), working = active.filter(driver => !ids.includes(driver.id))
+  return off.length ? { off: off.map(driver => driver.name), working: working.map(driver => driver.name) } : null
+}
 export interface Catalog {
   hospitals: { id: string; name: string; location_id?: string }[];
   villages?: { id: string; name: string; number: number }[];
@@ -34,6 +43,7 @@ export interface Catalog {
   locations: { id: string; name: string; kind: string; latitude?: number; longitude?: number }[]; depotLocationId: string | null;
   configurationRevision?: number;
   closures?: { date: string; reason: string }[];
+  driverDaysOff?: DriverDaysOff[];
 }
 export function precedingTrips(bookings: ApiBooking[], bookingId: string, vehicleId: string, driverId: string) {
   return bookings.filter(row => row.id !== bookingId && row.vehicleId === vehicleId && row.driverId === driverId &&
