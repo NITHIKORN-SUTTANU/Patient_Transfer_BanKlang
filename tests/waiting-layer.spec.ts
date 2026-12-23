@@ -1,0 +1,130 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { emptyCatalog, enterAdmin, enterDispatcher, enterDriver, mockDispatcherLogin } from './helpers/dispatcher'
+
+/** A reply that waits until the test lets it go. */
+function gate() {
+  let open = () => {}
+  const wait = new Promise<void>(resolve => { open = resolve })
+  return { wait, open }
+}
+const layer = (page: Page) => page.locator('.waiting-layer')
+const booking = (extra = {}) => ({ id: 'trip', reference: 'BK-1', status: 'REQUESTED', revision: 1, executionVersion: 1, patientName: 'ผู้ป่วยทดสอบ', hospitalId: 'hospital', appointmentAt: '2026-12-02T10:00:00+07:00',
+  startedAt: null, vehicleId: null, driverId: null, contactPhone: '0800000000', pickupAddress: 'บ้านทดสอบ', latitude: 18.6, longitude: 99, mobility: 'standard', incidentOpen: false, resourceHold: false,
+  scheduleReviewRequired: false, schedule: null, proposedSchedule: null, ...extra })
+const catalog = { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }] }
+
+test('dispatcher: approving holds the screen until the new list is shown, and undo stays usable', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-01T01:00:00Z') })
+  const row = booking(), saving = gate(), loading = gate()
+  let saved = false
+  const commands: string[] = []
+  await mockDispatcherLogin(page)
+  await page.route('https://**', route => route.abort())
+  await page.route('**/api/catalog', route => route.fulfill({ json: catalog }))
+  await page.route('**/api/bookings**', async route => {
+    if (route.request().method() === 'GET') { if (saved) await loading.wait; return route.fulfill({ json: { bookings: [row] } }) }
+    const type = route.request().postDataJSON().command.type
+    commands.push(type)
+    if (type === 'APPROVE') { await saving.wait; saved = true; row.status = 'APPROVED' } else row.status = 'REQUESTED'
+    row.revision++
+    return route.fulfill({ json: row })
+  })
+  await enterDispatcher(page)
+  await expect(layer(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  await expect(layer(page).getByRole('status')).toHaveText('กำลังบันทึก…')
+  saving.open()
+  // Saved, but the list is still the old one: say so and take no taps on it.
+  await expect(layer(page).getByRole('status')).toHaveText('กำลังโหลดข้อมูล…')
+  const stale = await page.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).first().boundingBox()
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.waiting-layer'), [stale!.x + stale!.width / 2, stale!.y + stale!.height / 2])).toBe(true)
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 850 })
+    if (process.env.SHOTS) { await page.clock.runFor(400); await page.screenshot({ path: `${process.env.SHOTS}/wait-${width}.png` }) }
+    await expect(layer(page).getByRole('status')).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  }
+  expect((await new AxeBuilder({ page }).include('.waiting-layer').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  // The five seconds to undo run during the reload, so the button is above the layer.
+  await page.getByRole('button', { name: 'เลิกทำ', exact: true }).click()
+  await expect.poll(() => commands).toEqual(['APPROVE', 'UNDO_APPROVE'])
+  loading.open()
+  await expect(layer(page)).toHaveCount(0)
+})
+
+test('dispatcher: the automatic refresh stays silent, and a failed reload releases the screen', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-01T01:00:00Z') })
+  const slow = gate()
+  let mode: 'normal' | 'slow' | 'fail' = 'normal', reads = 0
+  await mockDispatcherLogin(page)
+  await page.route('https://**', route => route.abort())
+  await page.route('**/api/catalog', route => route.fulfill({ json: catalog }))
+  await page.route('**/api/bookings**', async route => {
+    reads++
+    if (mode === 'fail') return route.fulfill({ status: 500, json: { error: 'x' } })
+    if (mode === 'slow') await slow.wait
+    return route.fulfill({ json: { bookings: [booking()] } })
+  })
+  await enterDispatcher(page)
+  mode = 'slow'
+  const before = reads
+  await page.clock.runFor(120000)
+  await expect.poll(() => reads).toBeGreaterThan(before)
+  await expect(layer(page)).toHaveCount(0)
+  slow.open()
+  mode = 'fail'
+  await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด', exact: true }).click()
+  await expect(page.getByRole('alert').first()).toBeVisible()
+  await expect(layer(page)).toHaveCount(0)
+})
+
+test('driver: a trip step shows saving, then holds the screen until the new step is shown', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.clock.setFixedTime(new Date('2026-12-02T01:00:00Z'))
+  const row = booking({ status: 'ASSIGNED', driverId: 'driver-id', vehicleId: 'vehicle', schedule: { departureAt: '2026-12-02T08:30:00+07:00', pickupAt: '2026-12-02T09:00:00+07:00', arrivalAt: '2026-12-02T09:40:00+07:00',
+    readyAt: '2026-12-02T10:10:00+07:00', pickupWaitingMinutes: 0, originLocationId: 'depot', originKind: 'depot' } })
+  const saving = gate(), loading = gate()
+  let saved = false
+  await mockDispatcherLogin(page, 'driver')
+  await page.route('**/api/catalog', route => route.fulfill({ json: catalog }))
+  await page.route('**/api/driver/history', route => route.fulfill({ json: { bookings: [] } }))
+  await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: [] } }))
+  await page.route('**/api/driver/missed', route => route.fulfill({ json: { trips: [] } }))
+  await page.route('**/api/bookings**', async route => {
+    if (route.request().method() === 'GET') { if (saved) await loading.wait; return route.fulfill({ json: { bookings: [row] } }) }
+    await saving.wait
+    saved = true; Object.assign(row, { startedAt: '2026-12-02T08:20:00+07:00', revision: 2 })
+    return route.fulfill({ json: row })
+  })
+  await enterDriver(page, '/driver/details?booking=trip')
+  await page.getByRole('button', { name: 'เริ่มงาน', exact: true }).click()
+  await page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'กำลังบันทึก…', exact: true })).toBeDisabled()
+  saving.open()
+  await expect(layer(page).getByRole('status')).toHaveText('กำลังโหลดข้อมูล…')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/wait-driver.png` })
+  // The menu and the fixed action bar at the bottom are held too.
+  expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 30)?.closest('.waiting-layer'))).toBe(true)
+  loading.open()
+  await expect(layer(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'เริ่มงานแล้ว · ยังไม่ออกจากต้นทาง', exact: true })).toBeVisible()
+})
+
+test('admin: reloading after a change holds the screen until the new data is shown', async ({ page }) => {
+  const loading = gate()
+  let slow = false
+  await mockDispatcherLogin(page, 'admin')
+  await page.route('**/api/catalog', async route => { if (slow) await loading.wait; return route.fulfill({ json: { ...catalog, villages: [], closures: [], settings: null } }) })
+  await page.route('**/api/admin/accounts', route => route.fulfill({ json: { accounts: [] } }))
+  await page.route('**/api/admin/audit**', route => route.fulfill({ json: { events: [], nextCursor: null } }))
+  await page.route('**/api/admin/summary', route => route.fulfill({ json: { statuses: {}, activeVehicles: 0, activeDrivers: 0 } }))
+  await page.route('**/api/admin/availability', route => route.fulfill({ json: { windows: [], daysOff: [] } }))
+  await enterAdmin(page, '/admin/vehicles')
+  await expect(layer(page)).toHaveCount(0)
+  slow = true
+  await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด', exact: true }).click()
+  await expect(layer(page).getByRole('status')).toHaveText('กำลังโหลดข้อมูล…')
+  loading.open()
+  await expect(layer(page)).toHaveCount(0)
+})

@@ -261,6 +261,16 @@ button[aria-busy="true"],
 @media (max-width: 767px) { .app-toast { left: 16px; right: 16px; max-width: none; } }
 @media (prefers-reduced-motion: reduce) { .app-toast { animation: none; } }
 
+/* Waiting for a save or for new data (components/WaitingLayer.tsx): above menus and action bars, below messages.
+   Taps are held at once; the message fades in shortly after, so quick replies do not flash. */
+.waiting-layer { position: fixed; inset: var(--demo-bar-height, 0px) 0 0; z-index: 29; display: grid; justify-items: center; align-items: start; padding: max(20px, env(safe-area-inset-top)) 16px 16px; background: rgb(255 255 255 / 45%); cursor: progress; animation: waiting-in 160ms ease-out 150ms backwards; }
+.waiting-layer p { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 12px 20px; border-radius: 999px; background: var(--color-primary); color: white; font-size: 16px; font-weight: 600; box-shadow: 0 8px 24px rgb(19 45 44 / 28%); }
+.waiting-layer i { width: 18px; height: 18px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: refresh-spin 0.9s linear infinite; }
+/* Below the fixed header on phones and tablets. */
+@media (max-width: 1023px) { .waiting-layer { padding-top: 84px; } }
+@keyframes waiting-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .waiting-layer, .waiting-layer i { animation: none; } }
+
 /* Small reload icon after the "อัปเดตล่าสุด" time (components/RefreshIconButton.tsx) */
 .refresh-icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #c5ded6; border-radius: 50%; background: white; color: var(--color-primary); cursor: pointer; }
 .refresh-icon-button:hover:not(:disabled) { background: var(--color-accent); border-color: var(--color-primary); }

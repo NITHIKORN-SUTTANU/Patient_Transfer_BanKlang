@@ -10,6 +10,7 @@ import { AdminButton, AdminField } from '../components/AdminForms'
 import { AdminAccountForm } from '../components/AdminAccountForm'
 import { AdminResourceForm } from '../components/AdminResourceForm'
 import { Toast } from '../components/Toast'
+import { WaitingLayer } from '../components/WaitingLayer'
 import { AdminServiceSettings, VillagePointAlert } from '../components/AdminServiceSettings'
 import { NotificationAlert, NotificationFailures } from '../components/NotificationFailures'
 import { AdminAvailability } from '../components/AdminAvailability'
@@ -105,7 +106,7 @@ export function AdminPage() {
       <StaffSidebarProfile />
     </aside>
     <main tabIndex={-1} id="admin-main" ref={main}><header className="admin-heading"><div className="admin-heading-copy"><h1 tabIndex={-1}>{headers[screen][0]}</h1><p>{headers[screen][1]}</p></div><div className="admin-heading-actions">{remote.updatedAt && <p className="admin-updated-at"><i aria-hidden="true" />อัปเดตล่าสุด {dispatchTime(new Date(remote.updatedAt).toISOString())} น.</p>}<RefreshIconButton disabled={remote.loading} busy={remote.loading} onClick={remote.reload} /></div></header>
-      {remote.loading && !remote.data && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p role="alert" className="admin-error">{remote.error}</p>}
+      {remote.loading && !remote.data && <p role="status">กำลังโหลดข้อมูล…</p>}<WaitingLayer loading={remote.loading && !!remote.data} />{remote.error && <p role="alert" className="admin-error">{remote.error}</p>}
       <Toast message={notice} onClose={() => setNotice('')} />
       
       <div hidden={!remote.data} aria-busy={remote.loading}>

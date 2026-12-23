@@ -14,6 +14,7 @@ import {DailyManifestExport} from '../components/DailyManifestExport'
 import { DispatcherOperations } from '../components/DispatcherOperations'
 import { HeldTrips, ResourceReadyDialog } from '../components/ResourceReady'
 import type { ResourceHold } from '../services/dispatcherApi'
+import { WaitingLayer } from '../components/WaitingLayer'
 import { bookingCommand, bookingStatusLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
@@ -178,6 +179,8 @@ export function DispatcherPage() {
   }, [catalogForDepot])
   const state = remote.data?.state ?? createSeedState()
   const [busy, setBusy] = useState(false)
+  // Approving straight from the list has no dialog to show progress in.
+  const [quickSaving, setQuickSaving] = useState(false)
   const submitting = useRef(false)
   const [notice, setNotice] = useState<{ message: string; assignmentId?: string } | null>(null)
   const [readyHold, setReadyHold] = useState<ResourceHold | null>(null)
@@ -364,7 +367,7 @@ export function DispatcherPage() {
     if (confirming && !checkApprovalPickup()) return
     const pickup = confirming && withoutPickupPoint ? verifiedPickup : undefined
     submitting.current = true; setBusy(true); setError('')
-    if (!inDialog) setQuickApprovalError(null)
+    if (!inDialog) { setQuickApprovalError(null); setQuickSaving(true) }
     try {
       const result = await bookingCommand(booking, decision === 'approved' ? { type: 'APPROVE', ...(pickup ? { pickup } : {}) } : { type: 'REJECT', reason: reason.trim(), rejectionKind }) as { revision?: number } | undefined
       submitting.current = false
@@ -384,7 +387,7 @@ export function DispatcherPage() {
       else setQuickApprovalError({ bookingId: booking.id, message })
       if (decision === 'rejected') requestAnimationFrame(() => document.getElementById('rejection-reason')?.focus())
     }
-    finally { submitting.current = false; setBusy(false) }
+    finally { submitting.current = false; setBusy(false); setQuickSaving(false) }
   }
   // FR-056: the appointment day passed before the trip started; the dispatcher confirms and the booking
   // goes to history as เลยวันนัด. No message is sent to the requester or driver.
@@ -777,7 +780,7 @@ export function DispatcherPage() {
           <RefreshIconButton disabled={remote.loading || busy} busy={remote.loading} onClick={remote.reload} />
         </div>
       </header>
-      {remote.loading && <p role="status">กำลังโหลดข้อมูล…</p>}{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{/* On the dashboard ต้องทำตอนนี้ lists these trips. */}{screen !== 'dashboard' && remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">
+      {remote.loading && !remote.data && <p role="status">กำลังโหลดข้อมูล…</p>}<WaitingLayer saving={quickSaving} loading={remote.loading && !!remote.data} />{remote.error && <p className="dispatch-alert" role="alert">{remote.error}</p>}{/* On the dashboard ต้องทำตอนนี้ lists these trips. */}{screen !== 'dashboard' && remote.data?.rows.some(row => row.scheduleReviewRequired) && <p className="dispatch-alert">มีตารางที่ต้องตรวจสอบหลังเปลี่ยนการตั้งค่า ตารางเดิมยังมีผล</p>}{(undoableApproval || notice) && <div className="dispatch-toasts">
         {undoableApproval && <div className="dispatch-notice dispatch-undo-toast">
           <div>
             <p role="status">อนุมัติคำขอ {undoableApproval.booking.reference ?? undoableApproval.booking.id} · {undoableApproval.booking.patientName} แล้ว</p>
