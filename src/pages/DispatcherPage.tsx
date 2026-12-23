@@ -485,11 +485,13 @@ export function DispatcherPage() {
   // One date for the calendar, map and timeline (FR-059): today, or the next day with trips, until the dispatcher chooses.
   const tripDays = state.bookings.filter(b => !['CANCELLED', 'REJECTED'].includes(b.apiStatus ?? '')).map(b => bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)))
   const dashboardDate = chosenDate ?? tripDays.filter(day => day >= today).sort()[0] ?? today
+  // While assigning, the vehicle counts describe the chosen trip's day (FR-061).
+  const fleetDay = screen === 'assignment' && selected ? bangkokDateFromMs(Date.parse(selected.appointmentAt)) : today
   const fleetTrips = state.bookings.filter(b => {
     if (!b.vehicleId || !isNonTerminalBooking(b)) return false
-    if (hasStartedTrip(b)) return true
+    if (hasStartedTrip(b) && fleetDay === today) return true
     const tripDate = bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt))
-    return tripDate === today
+    return tripDate === fleetDay
   })
   const busyVehicleIds = new Set(fleetTrips.map(b => b.vehicleId!))
   const shortHospital = (name?: string) => (name ? name.replace(/^โรงพยาบาล/, 'รพ.') : 'โรงพยาบาล')
@@ -626,11 +628,11 @@ export function DispatcherPage() {
           <strong>{activeFleetVehicles.length} / {totalFleetCount} คัน</strong>
         </div>
         <div className="dispatch-fleet-pill busy">
-          <span>มีงานวันนี้</span>
+          <span>มีงาน{fleetDay === today ? 'วันนี้' : ` ${dispatchDate(fleetDay)}`}</span>
           <strong>{fleetInUseCount} คัน</strong>
         </div>
         <div className="dispatch-fleet-pill free">
-          <span>ว่างทั้งวัน</span>
+          <span>ว่างทั้งวัน{fleetDay !== today && ` ${dispatchDate(fleetDay)}`}</span>
           <strong>{fleetAvailableCount} คัน</strong>
         </div>
         <div className="dispatch-fleet-caps">

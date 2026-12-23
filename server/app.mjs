@@ -24,6 +24,7 @@ import {municipalityProfile} from './municipality.mjs'
 import {publicServiceSettings} from './service-hours.mjs'
 import {monthlyRequest,monthlyReport,monthlyFile,auditMonthlyReport} from './monthly-report.mjs'
 import {dispatchReview,saveVerification} from './dispatch-review.mjs'
+import { bookingResourceOptions } from './resource-options.mjs'
 import { bookingList, driverMissed } from './booking-lists.mjs'
 import { importSeedBookings, resetSeedBookings, adminAnalytics } from './seed-admin.mjs'
 
@@ -279,6 +280,11 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/admin/audit') {send(200,await adminAudit(client,user,new URL(request.url,'http://localhost').searchParams));return}
         if(request.method==='GET'&&path==='/api/bookings') {
           send(200,await bookingList(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor'),publicBooking));return
+        }
+        const optionsMatch=path.match(/^\/api\/bookings\/([^/]+)\/resource-options$/)
+        if(request.method==='GET'&&optionsMatch) {
+          check(user.role==='dispatcher',403,'Dispatcher authority required')
+          send(200,await bookingResourceOptions(client,await bookingRow(client,uuid(optionsMatch[1])),user,route,now));return
         }
         const match=path.match(/^\/api\/bookings\/([^/]+)$/)
         if(request.method==='GET'&&match) {

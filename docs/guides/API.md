@@ -80,6 +80,7 @@ The original driver screens now use this API through verified roster identity. D
 | `GET /api/bookings` | Citizen/driver/dispatcher | Return a scoped page of up to 100 bookings with `nextCursor`; optional `?cursor=` |
 | `GET /api/bookings/:id` | Owner/assigned driver/dispatcher | Read operational booking details |
 | `POST /api/bookings/:id/commands` | Command-specific role | Approval, rejection, cancellation, driver milestones, incidents, corrections, readiness, or ABORTED |
+| `GET /api/bookings/:id/resource-options` | Dispatcher | FR-061 advice: `{timesKnown, vehicles, drivers}`, each `{id, status, trips, otherAppointmentAt?}` best first. `status` is `FREE`, `OVERLAP`, `HELD`, `HOUR_GAP`, `CAPABILITY`, `DAY_OFF` or `INACTIVE`. Reserves nothing; 409 unless the booking is APPROVED, SCHEDULED, ASSIGNED or PICKING_UP |
 | `POST /api/bookings/:id/schedule` | Dispatcher | Validate a non-reserving schedule and move APPROVED to SCHEDULED |
 | `POST /api/bookings/:id/assignment` | Dispatcher | Revalidate and atomically assign a SCHEDULED booking |
 | `POST /api/bookings/:id/modification` | Dispatcher | Validate an audited pre-pickup replacement; retain old schedule history |

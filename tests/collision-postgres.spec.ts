@@ -1,3 +1,4 @@
+import { withoutAdvice } from './helpers/pick-resource'
 import { randomUUID } from 'node:crypto'
 import { test, expect } from '@playwright/test'
 import { startOperationalTestApi, ids } from './helpers/operational-postgres'
@@ -247,6 +248,7 @@ for (const leg of ['origin', 'hospital'] as const) test(`original screen require
       await route.fulfill({ response: await route.fetch({ url: `${f.base}${url.pathname}${url.search}` }) })
     })
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
+    await withoutAdvice(page)
     await page.goto(`/staff/login?next=${encodeURIComponent(`/dispatcher/assignment?booking=${approved.id}`)}`)
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
@@ -319,6 +321,7 @@ test('original screen keeps waiting separate from verified routes through propos
       await route.fulfill({ response: await route.fetch({ url: `${f.base}${url.pathname}${url.search}` }) })
     })
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
+    await withoutAdvice(page)
     await page.goto(`/staff/login?next=${encodeURIComponent(`/dispatcher/assignment?booking=${approved.id}`)}`)
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
@@ -425,6 +428,7 @@ for (const mobility of ['wheelchair', 'stretcher'] as const) test(`original scre
       await route.fulfill({ response: await route.fetch({ url: `${f.base}${url.pathname}${url.search}` }) })
     })
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
+    await withoutAdvice(page)
     await page.goto(`/staff/login?next=${encodeURIComponent(`/dispatcher/assignment?booking=${approved.id}`)}`)
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
@@ -508,6 +512,7 @@ for (const boundary of ['opening', 'closing'] as const) test(`original screen sc
       await route.fulfill({ response: await route.fetch({ url: `${f.base}${url.pathname}${url.search}` }) })
     })
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
+    await withoutAdvice(page)
     await page.goto(`/staff/login?next=${encodeURIComponent(`/dispatcher/assignment?booking=${exact.id}`)}`)
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
@@ -559,6 +564,7 @@ test('original screen enforces driver working-hour boundaries on the appointment
       await route.fulfill({ response: await route.fetch({ url: `${f.base}${url.pathname}${url.search}` }) })
     })
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
+    await withoutAdvice(page)
     await page.goto(`/staff/login?next=${encodeURIComponent(`/dispatcher/assignment?booking=${early.id}`)}`)
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
@@ -646,6 +652,7 @@ test('original assignment screen accepts a hospital chain one hour later and rej
       await route.fulfill({ response: await route.fetch({ url: `${f.base}${url.pathname}${url.search}` }) })
     })
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
+    await withoutAdvice(page)
     await page.goto(`/staff/login?next=${encodeURIComponent(`/dispatcher/assignment?booking=${early.id}`)}`)
     await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill('synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)

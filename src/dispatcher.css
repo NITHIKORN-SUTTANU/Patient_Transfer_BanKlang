@@ -986,3 +986,9 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-tracking-table .direction-label svg { width: 13px; height: 13px; }
 .dispatch-tracking-actions { display: grid; gap: 8px; }
 .dispatch-tracking-actions .dispatch-urgent-call { justify-content: center; padding-inline: 8px; }
+
+/* FR-061: the suggested vehicle or driver. */
+.dispatch-option-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--color-primary); color: white; font-size: 12px; font-style: normal; font-weight: 700; white-space: nowrap; }
+/* The reason an option cannot be chosen must stay readable. */
+.dispatch-resource-options button.tone-inactive:disabled { opacity: 1; background: #f3f5f4; }
+.dispatch-resource-options button.tone-inactive:disabled :is(strong, span.dispatch-option-meta) { color: var(--color-muted); }

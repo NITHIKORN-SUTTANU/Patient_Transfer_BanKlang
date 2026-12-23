@@ -1164,6 +1164,32 @@ test('authenticated API persists complete synthetic journeys',async t=>{
         later=await command(later,'UNDO_START',{reason:'Synthetic correction'});await command(later,'CANCEL',{reason:'Synthetic cleanup'})
       } finally {await limit(20)}
     })
+    await t.test('FR-061 a dispatcher gets suitable vehicles and drivers for one trip, best first, without changing anything',async()=>{
+      now=stamp('12','06:00')
+      const path=booking=>`/bookings/${booking.id}/resource-options`
+      let trip=await intake('12',{appointmentAt:'2030-04-02T11:00:00+07:00',mobility:'stretcher'})
+      await request(path(trip),'officer',undefined,409)
+      trip=await command(trip,'APPROVE')
+      for(const role of ['citizen','driver','admin']) await request(path(trip),role,undefined,403)
+      const count=async()=>(await pool.query('SELECT (SELECT count(*) FROM patient_transfer.schedules)::int AS schedules,(SELECT count(*) FROM patient_transfer.audit_logs)::int AS audits')).rows[0]
+      const before=await count(),options=await request(path(trip),'officer')
+      assert.deepEqual(await count(),before)
+      const capable=(await pool.query("SELECT id FROM patient_transfer.vehicles WHERE active AND deleted_at IS NULL AND 'stretcher'=ANY(capabilities)")).rows.map(row=>row.id)
+      const statuses=new Map(options.vehicles.map(row=>[row.id,row.status]))
+      for(const [id,status] of statuses) if(status==='FREE') assert.ok(capable.includes(id))
+      const {rows:deleted}=await pool.query('SELECT id FROM patient_transfer.vehicles WHERE deleted_at IS NOT NULL UNION SELECT id FROM patient_transfer.drivers WHERE deleted_at IS NOT NULL')
+      for(const row of deleted) assert.ok(![...options.vehicles,...options.drivers].some(option=>option.id===row.id))
+      const roster=()=>options.drivers.find(row=>row.id===ids.roster)
+      assert.equal(roster().status,'FREE');assert.equal(options.timesKnown,true)
+      assert.ok(!JSON.stringify(options).includes('Synthetic patient'))
+      // A day off shows at once, and a routing outage still returns everything except overlaps.
+      await pool.query("UPDATE patient_transfer.availability_windows SET retired_at=now() WHERE driver_id=$1 AND starts_at<='2030-04-02T11:00:00+07:00' AND ends_at>='2030-04-02T11:00:00+07:00'",[ids.roster])
+      routingUnavailable=true
+      const offline=await request(path(trip),'officer')
+      routingUnavailable=false
+      assert.equal(offline.timesKnown,false);assert.equal(offline.drivers.find(row=>row.id===ids.roster).status,'DAY_OFF')
+      await command(trip,'CANCEL',{reason:'Synthetic cleanup'})
+    })
   } finally {
     if(server) {server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
     if(pool) await pool.end()

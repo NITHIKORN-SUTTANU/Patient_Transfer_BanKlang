@@ -1,3 +1,4 @@
+import { pickResource } from './helpers/pick-resource'
 import { chooseDirection } from './helpers/direction'
 import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
@@ -80,10 +81,8 @@ test('FR-058 a trip home from booking to arrival through the real API and Postgr
     await dispatch.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
     await dispatch.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
     await dispatch.getByRole('link', { name: 'จัดรถและคนขับ', exact: true }).click()
-    await dispatch.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
-    await dispatch.getByRole('option', { name: /Synthetic vehicle 1/ }).click()
-    await dispatch.getByRole('button', { name: 'คนขับ: เลือกคนขับ', exact: true }).click()
-    await dispatch.getByRole('option', { name: /Synthetic driver/ }).click()
+    await pickResource(dispatch, 'รถรับส่ง', /Synthetic vehicle 1/)
+    await pickResource(dispatch, 'คนขับ', /Synthetic driver/)
     await dispatch.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     await expect(dispatch.getByRole('list', { name: 'กำหนดการเดินทาง' })).toHaveText(/รับผู้ป่วย.*14:00.*ถึงบ้าน.*14:15/)
     await dispatch.getByRole('button', { name: 'ยืนยัน', exact: true }).click()

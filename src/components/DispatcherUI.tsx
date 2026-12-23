@@ -14,6 +14,8 @@ export interface ResourcePickerOption {
   active: boolean
   selectable?: boolean
   meta?: string
+  /** Short mark, also shown while this option is chosen. */
+  badge?: string
   tone?: 'free' | 'busy' | 'warn' | 'incident' | 'inactive'
 }
 
@@ -43,10 +45,10 @@ export function ResourcePicker({ label, placeholder, value, options, onChange }:
       choices[next].focus()
     }
   }}>
-    <button ref={trigger} type="button" className="dispatch-resource-trigger" aria-label={`${label}: ${selected?.label || placeholder}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}><span>{label}:</span>{' '}<strong>{selected?.label || placeholder}<span aria-hidden="true"> ▾</span></strong></button>
+    <button ref={trigger} type="button" className="dispatch-resource-trigger" aria-label={`${label}: ${selected?.label || placeholder}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}><span>{label}:</span>{' '}<strong>{selected?.label || placeholder}{selected?.badge && <> <em className="dispatch-option-badge">{selected.badge}</em></>}<span aria-hidden="true"> ▾</span></strong></button>
     {open && <div role="listbox" aria-label={label} className="dispatch-resource-options">{options.length ? options.map(option => {
       const canSelect = option.selectable ?? true
-      return <button type="button" role="option" key={option.id} disabled={!canSelect} aria-selected={value === option.id} className={option.tone ? `tone-${option.tone}` : undefined} onMouseDown={event => event.preventDefault()} onClick={() => { onChange(option.id); close() }}><strong>{option.label}</strong><span className={`dispatch-option-meta ${option.tone ?? ''}`}>{option.meta ?? (option.active ? 'แตะเพื่อเลือก' : 'ไม่พร้อมใช้งาน')}</span></button>
+      return <button type="button" role="option" key={option.id} disabled={!canSelect} aria-selected={value === option.id} className={option.tone ? `tone-${option.tone}` : undefined} onMouseDown={event => event.preventDefault()} onClick={() => { onChange(option.id); close() }}><strong>{option.label}{option.badge && <> <em className="dispatch-option-badge">{option.badge}</em></>}</strong><span className={`dispatch-option-meta ${option.tone ?? ''}`}>{option.meta ?? (option.active ? 'แตะเพื่อเลือก' : 'ไม่พร้อมใช้งาน')}</span></button>
     }) : <p>ไม่มี{label}ที่พร้อมใช้งาน</p>}</div>}
   </div>
 }

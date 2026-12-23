@@ -1,3 +1,4 @@
+import { pickResource } from './pick-resource'
 import { pickDate } from './date.ts'
 import { expect, type Browser, type Page } from '@playwright/test'
 import type pg from 'pg'
@@ -36,10 +37,8 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
     await dispatch.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
     await dispatch.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
     await dispatch.getByRole('link', { name: 'จัดรถและคนขับ', exact: true }).click()
-    await dispatch.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
-    await dispatch.getByRole('option', { name: /Synthetic vehicle 1/ }).click()
-    await dispatch.getByRole('button', { name: 'คนขับ: เลือกคนขับ', exact: true }).click()
-    await dispatch.getByRole('option', { name: /Synthetic driver/ }).click()
+    await pickResource(dispatch, 'รถรับส่ง', /Synthetic vehicle 1/)
+    await pickResource(dispatch, 'คนขับ', /Synthetic driver/)
     await dispatch.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
     await expect(dispatch.getByText('ยืนยันตารางแล้ว ยังไม่จองรถหรือคนขับจนกว่าจะยืนยันการมอบหมาย')).toBeVisible()
     expect((await pool.query('SELECT count(*)::int AS n FROM patient_transfer.schedules WHERE booking_id=$1 AND committed AND released_at IS NULL', [bookingId])).rows[0].n).toBe(0)

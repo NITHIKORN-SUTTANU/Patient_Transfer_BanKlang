@@ -1293,3 +1293,56 @@ test('tracking opens on today, marks a trip that has not left, and keeps one set
   await expect(row('ผู้ป่วยวันอื่น')).toHaveCount(1)
   await expect(scopes.first()).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('FR-061 assigning starts with the best free pair and says why others do not fit', async ({ page }) => {
+  const trip = { ...requestRow(), id: 'trip', status: 'APPROVED', mobility: 'stretcher', appointmentAt: '2026-12-02T11:00:00+07:00' }
+  const other = { ...requestRow(), id: 'other', reference: 'BK-other', patientName: 'ผู้ป่วยอีกงาน', status: 'ASSIGNED', appointmentAt: '2026-12-02T14:00:00+07:00', vehicleId: 'ems', driverId: 'busy', schedule: { ...schedule, departureAt: '2026-12-02T13:00:00+07:00', pickupAt: '2026-12-02T13:20:00+07:00', arrivalAt: '2026-12-02T13:40:00+07:00' } }
+  const vehicle = (id: string, name: string, capabilities: string[]) => ({ id, name, plate: 'กข 1', active: true, held: false, capabilities })
+  const person = (id: string, name: string) => ({ id, name, active: true, held: false })
+  const sent: Record<string, unknown>[] = []
+  let failing = false
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot',
+    vehicles: [vehicle('van', 'รถตู้', ['standard']), vehicle('ems', 'รถ EMS', ['standard', 'stretcher']), vehicle('spare', 'รถสำรอง', ['standard', 'stretcher'])], drivers: [person('off', 'คนขับหยุด'), person('busy', 'คนขับหนึ่งงาน'), person('fresh', 'คนขับว่าง'), person('near', 'คนขับงานชิด')] } }))
+  await page.route('**/api/bookings**', route => route.request().method() === 'GET' ? route.fulfill({ json: { bookings: [trip, other] } }) : (sent.push(route.request().postDataJSON()), route.fulfill({ status: 503, json: { error: 'Stop here' } })))
+  await page.route('**/api/bookings/trip/resource-options', route => failing ? route.fulfill({ status: 404, json: { error: 'Endpoint not found' } }) : route.fulfill({ json: { timesKnown: true,
+    vehicles: [{ id: 'ems', status: 'FREE', trips: 1 }, { id: 'spare', status: 'OVERLAP', trips: 1, otherAppointmentAt: '2026-12-02T10:00:00+07:00' }, { id: 'van', status: 'CAPABILITY', trips: 0 }],
+    drivers: [{ id: 'fresh', status: 'FREE', trips: 0 }, { id: 'busy', status: 'FREE', trips: 1 }, { id: 'near', status: 'HOUR_GAP', trips: 1, otherAppointmentAt: '2026-12-02T11:30:00+07:00' }, { id: 'off', status: 'DAY_OFF', trips: 0 }] } }))
+  await page.route('https://**', route => route.abort())
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await enterDispatcher(page, '/dispatcher/assignment?booking=trip')
+  const vehicles = page.getByRole('button', { name: /^รถรับส่ง: / }), drivers = page.getByRole('button', { name: /^คนขับ: / })
+  await expect(vehicles).toHaveText(/รถ EMS · กข 1 แนะนำ/)
+  await expect(drivers).toHaveText(/คนขับว่าง แนะนำ/)
+  // The counts at the top are for the trip's day.
+  await expect(page.getByRole('region', { name: 'สถานะรถรับส่งทั้งหมด' })).toContainText('มีงาน 2 ธ.ค. 25691 คัน')
+  await vehicles.click()
+  const options = page.locator('.dispatch-resource-options').getByRole('option')
+  await expect(options).toHaveText([/^รถ EMS.*แนะนำ.*ว่างเวลานี้ · วันนั้นมี 1 งาน/, /^รถสำรอง.*เวลาทับกับงาน 10:00 น\./, /^รถตู้.*ไม่รองรับเปลนอน/])
+  await expect(options.nth(1)).toBeEnabled()
+  await expect(options.nth(2)).toBeDisabled()
+  if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/advice-1280.png`, fullPage: true }) }
+  await page.keyboard.press('Escape')
+  await drivers.click()
+  await expect(options).toHaveText([/^คนขับว่าง.*แนะนำ.*ว่างทั้งวัน/, /^คนขับหนึ่งงาน.*วันนั้นมี 1 งาน/, /^คนขับงานชิด.*มีงาน 11:30 น\. ห่างกันไม่ถึง 1 ชั่วโมง/, /^คนขับหยุด.*วันหยุด/])
+  expect((await new AxeBuilder({ page }).include('.dispatch-api-assignment').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  // The dispatcher decides: another choice is kept and sent.
+  await options.nth(1).click()
+  await expect(drivers).toContainText('คนขับหนึ่งงาน')
+  await expect(drivers).not.toContainText('แนะนำ')
+  await page.getByRole('button', { name: 'คำนวณเวลาเดินทาง', exact: true }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ vehicleId: 'ems', driverId: 'busy' })
+  await page.setViewportSize({ width: 320, height: 850 })
+  await vehicles.click()
+  if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/advice-320.png`, fullPage: true }) }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  // An older or unavailable server: the plain lists, nothing filled in.
+  failing = true
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await enterDispatcher(page, '/dispatcher/assignment?booking=trip')
+  await expect(vehicles).toContainText('เลือกรถ')
+  await vehicles.click()
+  await expect(options).toHaveCount(3)
+  await expect(options.first()).toBeEnabled()
+})

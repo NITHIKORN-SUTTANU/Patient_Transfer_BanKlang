@@ -1,6 +1,8 @@
+import { adviseOptions, suggested, type ResourceAdvice } from '../services/resourceAdvice'
+import type { ResourceOption } from '../domain/resourceOptions'
 import { FieldNeed } from './BookingUI'
 import { vehicleLabel } from '../services/vehicleLabel'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ApiBooking, Catalog, Schedule, ScheduleOverlap } from '../services/dispatcherApi'
 import { dispatcherScheduleError, precedingTrips, scheduleOverlap } from '../services/dispatcherApi'
 import { staffRequest } from '../services/staffSession'
@@ -34,6 +36,21 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
   const [confirmedAt, setConfirmedAt] = useState('')
   const [acceptConfiguration, setAcceptConfiguration] = useState(false)
   const [configurationPreview, setConfigurationPreview] = useState<{signature: string; configurationRevision: number; schedule: Schedule & {vehicleId: string; driverId: string}} | null>(null)
+  // FR-061: the server's advice for this trip. It fills in the best pair only where nothing was chosen or saved.
+  const [advice, setAdvice] = useState<ResourceAdvice | null>(null)
+  const canSuggest = !modifying && !baselineProposal
+  useEffect(() => {
+    let active = true
+    staffRequest<ResourceAdvice>(`/bookings/${encodeURIComponent(booking.id)}/resource-options`).then(result => {
+      if (!active || !Array.isArray(result?.vehicles) || !Array.isArray(result.drivers)) return
+      setAdvice(result)
+      if (!canSuggest) return
+      setVehicleId(current => current || suggested(result.vehicles))
+      setDriverId(current => current || suggested(result.drivers))
+    // Advice only: without it the lists work as before.
+    }).catch(() => undefined)
+    return () => { active = false }
+  }, [booking.id, canSuggest])
   const needsHandoff = modifying && !!booking.startedAt
   const predecessors = precedingTrips(bookings, booking.id, vehicleId, driverId)
   const predecessor = predecessors.find(row => row.id === previousBookingId)
@@ -119,9 +136,11 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     <fieldset aria-labelledby={resourceHeadingId} disabled={checking}>
       <h2 id={resourceHeadingId}>2. เลือกรถและคนขับ</h2>
       <div className="dispatch-resource-row">
-        <ResourcePicker label="รถรับส่ง" placeholder="เลือกรถ" value={vehicleId} options={catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active }))} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
-        <ResourcePicker label="คนขับ" placeholder="เลือกคนขับ" value={driverId} options={catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active }))} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />
+        <ResourcePicker label="รถรับส่ง" placeholder="เลือกรถ" value={vehicleId} options={adviseOptions(catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active })), advice?.vehicles, booking.mobility, vehicleId)} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
+        <ResourcePicker label="คนขับ" placeholder="เลือกคนขับ" value={driverId} options={adviseOptions(catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active })), advice?.drivers, booking.mobility, driverId)} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />
       </div>
+      {advice && !modifying && [['รถ', advice.vehicles], ['คนขับ', advice.drivers]].map(([name, list]) => !suggested(list as ResourceOption[]) && <p key={name as string} className="dispatch-small">ไม่มี{name as string}ที่ว่างและเหมาะสมในเวลานี้ กรุณาเลือกจากรายการ</p>)}
+      {advice && !advice.timesKnown && <p className="dispatch-small">คำนวณเส้นทางไม่ได้ชั่วคราว รายการนี้ยังไม่บอกเวลาที่ทับกับงานอื่น</p>}
       <div className="dispatch-assignment-fields">
         {needsHandoff ? <label className="booking-field">ต้นทาง<select value={originId} onChange={event => { setOriginId(event.target.value); setConfirmedAt('') }}><option value="">เลือกต้นทาง</option>{catalog.locations.map(location => <option value={location.id} key={location.id}>{location.name}</option>)}</select></label> : <label className="booking-field">ต้นทาง<select value={previousBookingId} onChange={event => { setPreviousBookingId(event.target.value); setError('') }}>
           <option value="">{catalog.locations.find(location => location.id === (acceptConfiguration ? catalog.depotLocationId : depotId))?.name ?? 'ศูนย์รถ'}</option>
