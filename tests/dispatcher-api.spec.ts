@@ -1013,3 +1013,89 @@ test('the tracking date filter opens the shared calendar, shows the chosen day a
   await page.getByRole('button', { name: 'ล้างวันที่ที่เลือก' }).click()
   await expect(filter).toContainText('เลือกวันรับผู้ป่วย')
 })
+
+const HOME = 'โรงพยาบาล → บ้าน'
+test('FR-058 a trip home is labelled and worded as one on every dispatcher screen', async ({ page }) => {
+  const at = '2026-12-01T07:00:00Z'
+  const homeSchedule = { ...schedule, departureAt: '2026-12-01T06:40:00Z', pickupAt: at, arrivalAt: '2026-12-01T07:25:00Z', readyAt: '2026-12-01T07:25:00Z' }
+  const home = { ...requestRow(), id: 'home-request', reference: 'BK-HOME', direction: 'TO_HOME', pickupAddress: 'บ้านเลขที่ 9', appointmentAt: at, latitude: 18.6, longitude: 99, hospitalLatitude: 18.7, hospitalLongitude: 99.1, hospitalLocationId: 'hospital-location' }
+  const outbound = { ...requestRow(), id: 'out-request', reference: 'BK-OUT', patientName: 'ผู้ป่วยขาไป' }
+  const approved = { ...home, id: 'home-approved', reference: 'BK-APPROVED', patientName: 'ผู้ป่วยรอจัดรถ', status: 'APPROVED', appointmentAt: '2026-12-01T09:00:00Z' }
+  const carrying = { ...home, id: 'home-trip', reference: 'BK-TRIP', patientName: 'ผู้ป่วยกลับบ้าน', status: 'IN_TRANSIT', startedAt: '2026-12-01T06:40:00Z', vehicleId: 'vehicle', driverId: 'driver', schedule: homeSchedule }
+  await page.clock.setFixedTime(new Date('2026-12-01T01:00:00Z'))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
+    hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ', location_id: 'hospital-location' }],
+    vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false, capabilities: ['standard'] }],
+    drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false }],
+    locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }, { id: 'hospital-location', name: 'โรงพยาบาลทดสอบ', kind: 'hospital' }], depotLocationId: 'depot' } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [home, outbound, approved, carrying] } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  const row = page.locator('tr[data-booking-id="home-request"]')
+  await expect(row).toContainText(HOME)
+  await expect(row).toContainText('รับที่ รพ.')
+  await expect(row).toContainText('รับกลับวันนี้')
+  await expect(row).not.toContainText('นัด')
+  await expect(page.locator('tr[data-booking-id="out-request"]')).toContainText('บ้าน → โรงพยาบาล')
+  await expect(page.getByLabel('สถานะรถแต่ละคันวันนี้')).toContainText('ปลายทาง บ้านผู้ป่วย')
+  await expect(page.locator('.dispatch-timeline-trip-pill').filter({ hasText: 'ผู้ป่วยกลับบ้าน' })).toContainText(HOME)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dispatch-home.png`, fullPage: true })
+  const views = page.locator('.dispatch-view-btn')
+  await views.nth(1).click()
+  const onMap = page.locator('.dispatch-map-list-item').filter({ hasText: 'ผู้ป่วยกลับบ้าน' })
+  await expect(onMap).toContainText(HOME)
+  await onMap.click()
+  await expect(page.locator('.dispatch-map-inspector-grid')).toContainText('โรงพยาบาลที่ไปรับ')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dispatch-map.png`, fullPage: true })
+  await views.nth(0).click()
+  await row.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
+  const details = page.getByRole('dialog')
+  await expect(details).toContainText(HOME)
+  await expect(details).toContainText('เวลารับที่โรงพยาบาล')
+  await expect(details).not.toContainText('จุดรับ')
+  await expect(details).not.toContainText('นัดหมาย')
+  if (process.env.SHOTS) await details.screenshot({ path: `${process.env.SHOTS}/dispatch-details.png` })
+  expect((await new AxeBuilder({ page }).include('dialog[open]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  await page.keyboard.press('Escape')
+  await enterDispatcher(page, '/dispatcher/assignment?booking=home-approved')
+  await expect(page.locator('.dispatch-assignment-card')).toContainText(HOME)
+  const form = page.locator('.dispatch-api-assignment')
+  await expect(form).toContainText(HOME)
+  await expect(form).toContainText('เวลาถึงบ้าน')
+  await expect(form).not.toContainText('เวลาถึงโรงพยาบาล')
+})
+
+test('FR-058 a trip home offers no hospital change, and no trip can start from where it ended', async ({ page }) => {
+  const arrivedHome = { ...schedule, pickupAt: '2026-12-01T01:30:00Z', arrivalAt: '2026-12-01T01:55:00Z' }
+  const carrying = { ...requestRow(), id: 'home-trip', reference: 'BK-TRIP', direction: 'TO_HOME', hospitalLocationId: 'hospital-location', status: 'IN_TRANSIT', startedAt: '2026-12-01T01:00:00Z', vehicleId: 'vehicle', driverId: 'driver', schedule: arrivedHome }
+  const outbound = { ...carrying, id: 'out-trip', reference: 'BK-OUTTRIP', direction: 'TO_HOSPITAL', status: 'COMPLETED', appointmentAt: '2026-11-30T03:00:00Z' }
+  const next = { ...requestRow(), id: 'next', reference: 'BK-NEXT', patientName: 'ผู้ป่วยคันต่อไป', status: 'APPROVED', appointmentAt: '2026-12-01T06:00:00Z' }
+  await page.clock.setFixedTime(new Date('2026-12-01T01:40:00Z'))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog,
+    hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ', location_id: 'hospital-location' }],
+    vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false }], drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false }],
+    locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }, { id: 'hospital-location', name: 'โรงพยาบาลทดสอบ', kind: 'hospital' }], depotLocationId: 'depot' } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [carrying, outbound, next] } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page, '/dispatcher/tracking?booking=home-trip&dialog=tracking')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText(HOME)
+  await expect(dialog).toContainText('กำลังเดินทางกลับบ้าน')
+  await expect(dialog).toContainText('ถึงบ้าน')
+  await expect(dialog).not.toContainText('ก่อนนัด 20 นาที')
+  await expect(dialog).not.toContainText('เวลารับตามแผน')
+  if (process.env.SHOTS) await dialog.screenshot({ path: `${process.env.SHOTS}/dispatch-tracking.png` })
+  const actions = dialog.getByRole('combobox', { name: 'การดำเนินการ', exact: true }).getByRole('option')
+  await expect(actions.filter({ hasText: 'เปลี่ยนโรงพยาบาล' })).toHaveCount(0)
+  await expect(actions.filter({ hasText: 'ยุติการเดินทางโดยไม่ส่งถึงบ้าน' })).toHaveCount(1)
+  await enterDispatcher(page, '/dispatcher/assignment?booking=next')
+  await page.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
+  await page.getByRole('option', { name: /รถทดสอบ/ }).click()
+  await page.getByRole('button', { name: 'คนขับ: เลือกคนขับ', exact: true }).click()
+  await page.getByRole('option', { name: /คนขับทดสอบ/ }).click()
+  const origin = page.getByRole('combobox', { name: 'ต้นทาง', exact: true })
+  await expect(origin.getByRole('option').filter({ hasText: 'BK-OUTTRIP' })).toHaveCount(1)
+  await expect(origin.getByRole('option').filter({ hasText: 'BK-TRIP' })).toHaveCount(0)
+})

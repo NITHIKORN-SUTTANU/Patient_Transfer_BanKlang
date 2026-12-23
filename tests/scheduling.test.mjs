@@ -401,3 +401,11 @@ test('FR-058 the one-hour gap applies across directions', () => {
   const ctx = reserve(context(), input('first', '09:00'))
   assert.ok(codes(confirmReservation(ctx, homeInput('second', '09:30'), now)).includes('CONFLICT'))
 })
+
+test('FR-058 the staff map and timeline window of a trip home runs forward from the collection time', () => {
+  const window = computeBackwardBlockedWindow(stamp('14:00'), { travelMinutes: 30, direction: 'TO_HOME' })
+  assert.deepEqual([window.departureClock, window.pickupClock, window.freeClock], ['13:30', '14:00', '14:30'])
+  assert.deepEqual([window.deadheadMinutes, window.returnMinutes], [30, 30])
+  const saved = computeBackwardBlockedWindow(stamp('14:00'), { direction: 'TO_HOME', existingSchedule: { departureAt: stamp('13:41'), pickupAt: stamp('14:00'), arrivalAt: stamp('14:22') } })
+  assert.deepEqual([saved.departureClock, saved.pickupClock, saved.freeClock], ['13:41', '14:00', '14:22'])
+})

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { staffRequest } from '../services/staffSession'
 import { adminError } from '../services/adminApi'
 import { dispatchDay, dispatchTime } from '../services/dispatch'
-import { statusLabels } from '../services/dispatcherApi'
+import { combinedStatusLabels, tripStatusLabel } from '../services/dispatcherApi'
+import type { TripDirection } from '../domain/direction'
+import { DirectionLabel } from './DirectionLabel'
 import { AdminButton, AdminField } from './AdminForms'
 import { DateField } from './DatePicker'
 import { ServiceTable } from './ServiceTable'
@@ -11,12 +13,12 @@ import { MonthlyReportExport } from './MonthlyReportExport'
 // Section 3.1 (revised 17 December 2026): one row per trip without patient name, contact,
 // pickup address or any free-text note; ended trips show a fixed reason category only.
 export interface AdminTrip {
-  id: string; reference: string; status: string; appointmentAt: string; startedAt: string | null; handoverAt: string | null
+  id: string; reference: string; direction?: TripDirection; status: string; appointmentAt: string; startedAt: string | null; handoverAt: string | null
   villageNumber: number; villageName: string; hospitalName: string
   vehicleName: string | null; vehiclePlate: string | null; driverName: string | null; endReason: string | null
 }
 const statuses = ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT', 'COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED']
-const statusText = (status: string) => statusLabels[status] ?? status
+const statusText = (status: string) => combinedStatusLabels[status] ?? status
 const endReasonText: Record<string, string> = {
   requester_cancelled: 'ผู้จองยกเลิก', staff_cancelled: 'เจ้าหน้าที่ยกเลิก',
   no_capacity: 'ไม่มีรถหรือคนขับว่าง', not_eligible: 'ไม่ผ่านการตรวจสอบคำขอ',
@@ -28,11 +30,12 @@ const FIRST_YEAR = 2026 // The service started in 2026.
 const shiftMonth = (month: string, by: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + by, 1)).toISOString().slice(0, 7)
 // The totals double as filters; each group is a list of statuses sent to the server.
 const groups = [
-  { label: 'คำขอทั้งหมด', value: '' }, { label: 'ส่งถึงโรงพยาบาลแล้ว', value: 'COMPLETED' },
+  { label: 'คำขอทั้งหมด', value: '' }, { label: 'ส่งถึงปลายทางแล้ว', value: 'COMPLETED' },
   { label: 'ยังไม่จบ', value: 'REQUESTED,APPROVED,SCHEDULED,ASSIGNED,PICKING_UP,PICKED_UP,IN_TRANSIT' }, { label: 'ไม่ได้ไปส่ง', value: 'CANCELLED,REJECTED,ABORTED' },
 ]
 // Shorter badge text where the full label would wrap.
-const shortStatus: Record<string, string> = { ABORTED: 'ยุติการเดินทาง', IN_TRANSIT: 'กำลังไปโรงพยาบาล' }
+const shortStatus = (trip: AdminTrip) => trip.status === 'ABORTED' ? 'ยุติการเดินทาง'
+  : trip.status === 'IN_TRANSIT' ? trip.direction === 'TO_HOME' ? 'กำลังกลับบ้าน' : 'กำลังไปโรงพยาบาล' : tripStatusLabel(trip.status, trip.direction)
 const ended = ['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED']
 const tone = (status: string) => status === 'COMPLETED' ? 'ready' : status === 'ABORTED' ? 'danger' : status === 'REJECTED' ? 'off' : status === 'CANCELLED' ? 'neutral' : 'account-ok'
 interface TripPage { trips: AdminTrip[]; nextCursor: string | null; counts?: Record<string, number> }
@@ -99,15 +102,16 @@ export function AdminTripList({ refreshKey, onOpenOverview }: { refreshKey: numb
       <div className="admin-filter-summary"><p role="status">{loading && !loadingMore ? 'กำลังโหลด…' : error ? '' : `แสดง ${trips.length}${matching === undefined ? '' : ` จาก ${matching}`} รายการ`}</p>{status && <button type="button" className="admin-text-button" onClick={() => setStatus('')}>ล้างตัวกรอง</button>}</div>
     </div>
     {error && <p role="alert" className="admin-error">{error}</p>}
-    <ServiceTable label="ตารางรายการรับ–ส่ง" className="admin-trip-table" headings={['เลขอ้างอิง', 'เวลานัด', 'หมู่บ้าน → โรงพยาบาล', 'รถ / คนขับ', 'สถานะ']}>
+    <ServiceTable label="ตารางรายการรับ–ส่ง" className="admin-trip-table" headings={['เลขอ้างอิง', 'เวลานัด / เวลารับ', 'เที่ยวเดินทาง', 'รถ / คนขับ', 'สถานะ']}>
       {trips.length ? days.flatMap(({ day, trips: rows }) => [
         <tr key={day} className="admin-trip-day"><td colSpan={5}>{day}</td></tr>,
         ...rows.map(trip => <tr key={trip.id}>
           <th scope="row">{trip.reference}</th>
           <td>{dispatchTime(trip.appointmentAt)} น.</td>
-          <td>หมู่ {trip.villageNumber} {trip.villageName}<small>→ {trip.hospitalName}</small></td>
+          <td><DirectionLabel direction={trip.direction} />{trip.direction === 'TO_HOME' ? <><span className="admin-trip-from">{trip.hospitalName}</span><small>→ หมู่ {trip.villageNumber} {trip.villageName}</small></>
+            : <><span className="admin-trip-from">หมู่ {trip.villageNumber} {trip.villageName}</span><small>→ {trip.hospitalName}</small></>}</td>
           <td>{trip.vehicleName ? <>{trip.vehicleName}{trip.vehiclePlate ? ` (${trip.vehiclePlate})` : ''}<small>{trip.driverName}</small></> : <span className="admin-trip-none">{ended.includes(trip.status) ? 'ไม่ได้จัดรถ' : 'ยังไม่มอบหมาย'}</span>}</td>
-          <td><span className={`admin-status-pill ${tone(trip.status)}`}>{shortStatus[trip.status] ?? statusText(trip.status)}</span>{trip.endReason ? <small>{endReasonText[trip.endReason] ?? trip.endReason}</small> : trip.handoverAt ? <small>ส่งถึง {dispatchTime(trip.handoverAt)} น.</small> : null}</td>
+          <td><span className={`admin-status-pill ${tone(trip.status)}`}>{shortStatus(trip)}</span>{trip.endReason ? <small>{endReasonText[trip.endReason] ?? trip.endReason}</small> : trip.handoverAt ? <small>ส่งถึง {dispatchTime(trip.handoverAt)} น.</small> : null}</td>
         </tr>),
       ]) : <tr><td colSpan={5} className="admin-empty">{loading ? 'กำลังโหลด…' : error ? 'ยังแสดงรายการไม่ได้' : status ? `ไม่มีรายการสถานะนี้ใน${monthLabel} ลองล้างตัวกรอง` : `ไม่มีการรับ–ส่งใน${monthLabel} ลองเลือกเดือนอื่น`}</td></tr>}
     </ServiceTable>

@@ -122,7 +122,7 @@
 .driver-stop.is-pickup::before { width:18px; height:18px; left:82px; top:6px; background:var(--color-primary); border-color:var(--color-primary); box-shadow:0 0 0 4px #d7efe7; }
 .driver-stop.is-pickup > time { color:var(--color-primary); font-size:26px; line-height:1.1; }
 .driver-stop.is-pickup strong { font-size:20px; }
-.driver-stop.is-hospital::before { border-radius:3px; }
+.driver-stop.is-hospital::before, .driver-stop.is-home::before { border-radius:3px; }
 .driver-stop .driver-stop-map { margin-top:14px; width:auto; }
 .driver-stop .driver-stop-map svg { width:20px; height:20px; }
 .driver-appointment { font-weight:700; }

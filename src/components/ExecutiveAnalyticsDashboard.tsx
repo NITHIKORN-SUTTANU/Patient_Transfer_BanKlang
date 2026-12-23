@@ -310,7 +310,7 @@ export function ExecutiveAnalyticsDashboard({
           <small>{hasChartData ? `เฉลี่ย ${analytics.dailyAverage} เที่ยว/วัน (${analytics.activeDays} วันให้บริการ)` : 'อ้างอิงจากยอดสรุประบบ'}</small>
         </article>
         <article className="admin-kpi-card success">
-          <span>ส่งถึงโรงพยาบาลแล้ว</span>
+          <span>ส่งถึงปลายทางแล้ว</span>
           <strong>{analytics.completionRate === null ? '–' : `${analytics.completionRate}%`}</strong>
           <small>{analytics.completed} จาก {analytics.finished} รายการที่จบแล้ว</small>
         </article>
@@ -386,7 +386,7 @@ export function ExecutiveAnalyticsDashboard({
           </section>
 
           <section className="admin-chart-card" aria-labelledby="chart-equipment-title">
-            <h3 id="chart-equipment-title">ประเภทการเดินทางและโรงพยาบาลปลายทาง</h3>
+            <h3 id="chart-equipment-title">ประเภทการเดินทางและโรงพยาบาล</h3>
             <ul className="admin-bar-list">
               {analytics.mobilityBreakdown.map(m => (
                 <li key={m.code} className="admin-bar-row">
@@ -400,7 +400,7 @@ export function ExecutiveAnalyticsDashboard({
             </ul>
             {analytics.topHospitals.length > 0 && (
               <>
-                <h4 className="admin-subchart-heading">โรงพยาบาลปลายทาง</h4>
+                <h4 className="admin-subchart-heading">โรงพยาบาล</h4>
                 <ul className="admin-bar-list compact is-wrapped">
                   {analytics.topHospitals.map(h => (
                     <li key={h.name} className="admin-bar-row">

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Catalog, ResourceHold } from '../services/dispatcherApi'
-import { readyError, statusLabels } from '../services/dispatcherApi'
+import { combinedStatusLabels, readyError } from '../services/dispatcherApi'
 import { staffRequest } from '../services/staffSession'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { DispatchButton, DispatchModal } from './DispatcherUI'
@@ -55,7 +55,7 @@ export function ResourceReadyDialog({ hold, catalog, onClose, onSaved }: { hold:
     <dl className="dispatch-ready-facts">
       {vehicles.length > 0 && <div><dt>รถ</dt><dd>{vehicles.join(', ')}</dd></div>}
       {drivers.length > 0 && <div><dt>คนขับ</dt><dd>{drivers.join(', ')}</dd></div>}
-      {hold.reference && <div><dt>งาน</dt><dd>{hold.reference}{hold.status ? <small>{statusLabels[hold.status] ?? hold.status}</small> : null}</dd></div>}
+      {hold.reference && <div><dt>งาน</dt><dd>{hold.reference}{hold.status ? <small>{combinedStatusLabels[hold.status] ?? hold.status}</small> : null}</dd></div>}
     </dl>
     {event && <div className={`dispatch-ready-event ${event.command === 'CONFIRM_HANDOVER' ? 'is-done' : ''}`}>
       <strong>{eventLabels[event.command] ?? event.command}</strong>

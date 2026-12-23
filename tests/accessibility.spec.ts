@@ -33,7 +33,7 @@ const history = { id: 'BK-0009', reference: 'BK-20261201-0009', status: 'COMPLET
 
 type Role = 'citizen' | 'dispatcher' | 'driver' | 'admin'
 const groups: { role: Role; routes: string[] }[] = [
-  { role: 'citizen', routes: ['/', '/booking', '/booking/privacy', '/booking/bookings', '/booking/status/BK-0001', '/booking/status/BK-0002'] },
+  { role: 'citizen', routes: ['/', '/booking', '/booking/direction', '/booking/bookings', '/booking/status/BK-0001', '/booking/status/BK-0002'] },
   { role: 'dispatcher', routes: ['/dispatcher', '/dispatcher/assignment', '/dispatcher/tracking'] },
   { role: 'driver', routes: ['/driver', '/driver/details?booking=BK-0002', '/driver/status?booking=BK-0002', '/driver/history'] },
   { role: 'admin', routes: ['/admin', '/admin/accounts', '/admin/vehicles', '/admin/drivers', '/admin/history', '/admin/settings', '/admin/audit'] },

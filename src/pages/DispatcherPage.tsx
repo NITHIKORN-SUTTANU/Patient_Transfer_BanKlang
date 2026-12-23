@@ -14,7 +14,7 @@ import {DailyManifestExport} from '../components/DailyManifestExport'
 import { DispatcherOperations } from '../components/DispatcherOperations'
 import { HeldTrips, ResourceReadyDialog } from '../components/ResourceReady'
 import type { ResourceHold } from '../services/dispatcherApi'
-import { bookingCommand, bookingStatusLabel, dispatcherError, EXPIRED_REASON, isPastAppointment, statusLabels, useDispatcherData } from '../services/dispatcherApi'
+import { bookingCommand, bookingStatusLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
 
@@ -29,6 +29,8 @@ import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
 import { DateFilterButton } from '../components/DateFilterButton'
 import { AssistanceBadges } from '../components/AssistanceBadges'
+import { DirectionLabel } from '../components/DirectionLabel'
+import { staffWording } from '../services/bookingWording'
 import { formatPhone } from '../services/booking'
 import {
   bangkokDateFromMs,
@@ -52,7 +54,7 @@ const undoDeadline = () => Date.now() + APPROVAL_UNDO_TOAST_MS
 const DASHBOARD_VIEW_KEY = 'dispatcher.dashboardView'
 // After final assignment a booking is a trip: it is tracked and operated from one dialog.
 const isTripBooking = (booking: Booking) => !['REQUESTED', 'APPROVED', 'SCHEDULED', 'REJECTED'].includes(booking.apiStatus || '')
-const TRIP_STEPS = ['ออกรถ', 'รับผู้ป่วย', 'นำส่ง', 'ถึง รพ.'] as const
+const tripSteps = (booking: Booking) => ['ออกรถ', 'รับผู้ป่วย', 'นำส่ง', staffWording(booking.direction).arriveShort]
 // Visual trip progress derived only from the authoritative lifecycle status and Start Trip.
 // Same colour families as the daily map pins: waiting review, waiting assignment, assigned/active, completed.
 function statusTone(booking: Booking) {
@@ -75,12 +77,13 @@ function ExpireButton({ disabled, onClick }: { disabled: boolean; onClick: () =>
 function TripProgress({ booking, labelled = false }: { booking: Booking; labelled?: boolean }) {
   const progress = tripProgress(booking)
   if (!progress) return null
+  const names = tripSteps(booking)
   const steps = <ol className={`dispatch-trip-steps ${labelled ? 'is-labelled' : ''}`.trim()} aria-hidden="true">
-    {TRIP_STEPS.map((step, index) => <li key={step} title={step} className={index < progress.done ? 'done' : index === progress.current ? 'current' : undefined}><i aria-hidden="true" /><span>{step}</span></li>)}
+    {names.map((step, index) => <li key={step} title={step} className={index < progress.done ? 'done' : index === progress.current ? 'current' : undefined}><i aria-hidden="true" /><span>{step}</span></li>)}
   </ol>
-  if (labelled || progress.done >= TRIP_STEPS.length) return steps
+  if (labelled || progress.done >= names.length) return steps
   // Compact rows have no step labels, so name the step that matters next (the badge already carries the status).
-  const caption = progress.current !== null ? `ตอนนี้: ${TRIP_STEPS[progress.current]}` : `ถัดไป: ${TRIP_STEPS[progress.done]}`
+  const caption = progress.current !== null ? `ตอนนี้: ${names[progress.current]}` : `ถัดไป: ${names[progress.done]}`
   return <>{steps}<span className="dispatch-trip-caption" aria-hidden="true">{caption}</span></>
 }
 function tripProgress(booking: Booking): { done: number; current: number | null } | null {
@@ -94,11 +97,12 @@ function tripProgress(booking: Booking): { done: number; current: number | null 
   }
 }
 // Days until the appointment, by Bangkok calendar date, so the nearest work stands out in the queues.
-function UrgencyChip({ appointmentAt, today }: { appointmentAt: string; today: string }) {
+function UrgencyChip({ appointmentAt, today, direction }: { appointmentAt: string; today: string; direction?: Booking['direction'] }) {
+  const words = staffWording(direction)
   const days = Math.round((Date.parse(bangkokDate(Date.parse(appointmentAt))) - Date.parse(today)) / 86_400_000)
   const [label, tone] = days < 0 ? ['เลยวันนัดแล้ว', 'overdue']
-    : days === 0 ? ['นัดวันนี้', 'urgent']
-    : days === 1 ? ['นัดพรุ่งนี้', 'urgent']
+    : days === 0 ? [words.today, 'urgent']
+    : days === 1 ? [words.tomorrow, 'urgent']
     : days === 2 ? ['อีก 2 วัน', 'soon']
     : [`อีก ${days} วัน`, 'later']
   return <span className={`dispatch-urgency ${tone}`}>{label}</span>
@@ -483,6 +487,8 @@ export function DispatcherPage() {
   })
   const busyVehicleIds = new Set(fleetTrips.map(b => b.vehicleId!))
   const shortHospital = (name?: string) => (name ? name.replace(/^โรงพยาบาล/, 'รพ.') : 'โรงพยาบาล')
+  // Where a trip ends: the hospital, or on a trip home the patient's home (FR-058).
+  const tripEnd = (b: Booking) => b.direction === 'TO_HOME' ? 'บ้านผู้ป่วย' : shortHospital(b.details?.hospital)
   const driverLabelFor = (driverId?: string) =>
     driverId ? (state.drivers.find(d => d.id === driverId)?.name || remote.data?.catalog.drivers.find(d => d.id === driverId)?.name || driverId) : ''
 
@@ -498,7 +504,7 @@ export function DispatcherPage() {
       .sort((a, b) => Date.parse(b.schedule?.endsAt || b.appointmentAt) - Date.parse(a.schedule?.endsAt || a.appointmentAt))[0]
     const referenceTrip = incidentTrip ?? currentTrip ?? completedTodayTrip
     const win = currentTrip
-      ? computeBackwardBlockedWindow(currentTrip.appointmentAt, { hospitalName: currentTrip.details?.hospital, existingSchedule: currentTrip.schedule })
+      ? computeBackwardBlockedWindow(currentTrip.appointmentAt, { hospitalName: currentTrip.details?.hospital, existingSchedule: currentTrip.schedule, direction: currentTrip.direction })
       : null
     const capabilities = parseVehicleCapabilities(v)
     const hasIncident = Boolean(incidentTrip || v.held)
@@ -512,12 +518,12 @@ export function DispatcherPage() {
       ? incidentTrip
         ? `มีเหตุขัดข้อง · งาน ${incidentTrip.reference ?? incidentTrip.id}`
         : completedTodayTrip?.resourceHold
-          ? `ส่งถึง ${shortHospital(completedTodayTrip.details?.hospital)} · รอยืนยันความพร้อม`
+          ? `ส่งถึง ${tripEnd(completedTodayTrip)} · รอยืนยันความพร้อม`
           : 'ระงับการใช้งาน · รอยืนยันความพร้อม'
       : currentTrip
-      ? `${working ? 'กำลังรับ-ส่ง' : 'งานถัดไป'} · ปลายทาง ${shortHospital(currentTrip.details?.hospital)}`
+      ? `${working ? 'กำลังรับ-ส่ง' : 'งานถัดไป'} · ปลายทาง ${tripEnd(currentTrip)}`
       : completedTodayTrip
-      ? `จบงานล่าสุดที่ ${shortHospital(completedTodayTrip.details?.hospital)} (พร้อมต่อรอบ)`
+      ? `จบงานล่าสุดที่ ${tripEnd(completedTodayTrip)}${completedTodayTrip.direction === 'TO_HOME' ? '' : ' (พร้อมต่อรอบ)'}`
       : `ประจำที่ศูนย์รถ ${municipality.shortName}`
     const locationTone: 'incident' | 'active' | 'completed' | 'depot' = hasIncident
       ? 'incident'
@@ -724,14 +730,14 @@ export function DispatcherPage() {
   )
   const pickupAndContactSections = (b: Booking) => <>
       <section className="dispatch-detail-section">
-        <h3><ServiceSymbol kind="pin" />จุดรับและความช่วยเหลือ</h3>
+        <h3><ServiceSymbol kind="pin" />{staffWording(b.direction).placeSection}</h3>
         <dl>
-          <div><dt>จุดรับ</dt><dd>{b.details?.pickup?.label || 'ไม่มีจุดรับ'}</dd>{modalVillage && <dd className="dispatch-detail-note">หมู่บ้านในเขตบริการ · {modalVillage}</dd>}</div>
+          <div><dt>{staffWording(b.direction).place}</dt><dd>{b.details?.pickup?.label || staffWording(b.direction).placeMissing}</dd>{modalVillage && <dd className="dispatch-detail-note">หมู่บ้านในเขตบริการ · {modalVillage}</dd>}</div>
           <div><dt>ความช่วยเหลือ</dt><dd>{b.details?.assistance ? <AssistanceBadges booking={b} /> : 'ไม่มีข้อมูล'}</dd></div>
         </dl>
-        <DispatcherPickupMap key={b.id} pickup={b.details?.pickup} />
+        <DispatcherPickupMap key={b.id} pickup={b.details?.pickup} direction={b.direction} />
         {withoutPickupPoint && b.status === 'pending' && <details className="dispatch-pickup-map" open={coordinatesOpen} onToggle={event => setCoordinatesOpen(event.currentTarget.open)}><summary>ระบุพิกัดเอง (ไม่บังคับ)</summary><fieldset className="dispatch-review-coordinates">
-          <legend>พิกัดจุดรับ หากทราบตำแหน่งแน่นอน</legend>
+          <legend>{staffWording(b.direction).placeCoordinates}</legend>
           <label className="booking-field">ละติจูด<input id="verified-latitude" type="number" step="any" disabled={busy} value={verifiedLatitude} onChange={event => setVerifiedLatitude(event.target.value)} /></label>
           <label className="booking-field">ลองจิจูด<input type="number" step="any" disabled={busy} value={verifiedLongitude} onChange={event => setVerifiedLongitude(event.target.value)} /></label>
         </fieldset></details>}
@@ -841,11 +847,12 @@ export function DispatcherPage() {
                 return <tr key={b.id} data-booking-id={b.id}>
                   <th scope="row">
                     <strong className="dispatch-dashboard-patient">{b.patientName}</strong>
-                    <span className="dispatch-dashboard-secondary">{village ?? (noPickupPoint ? 'ไม่ระบุหมู่บ้าน' : 'มีพิกัดจุดรับ')}</span>
+                    <span className="dispatch-dashboard-secondary">{village ?? (noPickupPoint ? 'ไม่ระบุหมู่บ้าน' : staffWording(b.direction).placePoint)}</span>
+                    <DirectionLabel direction={b.direction} />
                   </th>
                   <td>
-                    <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>นัด {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span></time>
-                    <UrgencyChip appointmentAt={b.appointmentAt} today={today} />
+                    <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>{staffWording(b.direction).when} {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span></time>
+                    <UrgencyChip appointmentAt={b.appointmentAt} today={today} direction={b.direction} />
                     <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
                   </td>
                   <td className="dispatch-dashboard-assistance-cell">
@@ -891,13 +898,14 @@ export function DispatcherPage() {
                     <article ref={isSelected ? selectedCard : undefined} key={b.id} data-booking-id={b.id} className={`dispatch-assignment-card${isSelected ? ' selected' : ''}`}>
                       <div>
                         <h3 className="dispatch-dashboard-patient">{b.patientName}</h3>
-                        <span className="dispatch-dashboard-secondary">{village ?? (hasPickup ? 'มีพิกัดจุดรับ' : 'ไม่ระบุหมู่บ้าน')}</span>
+                        <span className="dispatch-dashboard-secondary">{village ?? (hasPickup ? staffWording(b.direction).placePoint : 'ไม่ระบุหมู่บ้าน')}</span>
+                        <DirectionLabel direction={b.direction} />
                       </div>
                       <div>
                         <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>
-                          นัด {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span>
+                          {staffWording(b.direction).when} {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span>
                         </time>
-                        <UrgencyChip appointmentAt={b.appointmentAt} today={today} />
+                        <UrgencyChip appointmentAt={b.appointmentAt} today={today} direction={b.direction} />
                         <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
                       </div>
                       <BookingAssistanceBadges booking={b} />
@@ -941,7 +949,7 @@ export function DispatcherPage() {
           {([
             { key: 'today', label: 'งานวันนี้', value: todaysJobs.length, hint: dispatchDate(new Date(now).toISOString()), tone: 'neutral', pressed: !date && !filter && effectiveTrackingScope === 'today', disabled: false, apply: () => { setTrackingScope('today'); setFilter('') } },
             { key: 'active', label: 'กำลังรับส่ง', value: inProgressTripsCount, hint: inProgressTripsCount ? 'รถออกงานแล้ว' : 'ยังไม่มีรถออกงาน', tone: 'active', pressed: !date && !filter && effectiveTrackingScope === 'active', disabled: false, apply: () => { setTrackingScope('active'); setFilter('') } },
-            { key: 'done', label: 'เสร็จแล้ววันนี้', value: completedTodayCount, hint: 'ส่งถึงโรงพยาบาลแล้ว', tone: 'done', pressed: !date && filter === 'COMPLETED' && effectiveTrackingScope === 'today', disabled: false, apply: () => { setTrackingScope('today'); setFilter('COMPLETED') } },
+            { key: 'done', label: 'เสร็จแล้ววันนี้', value: completedTodayCount, hint: 'ส่งผู้ป่วยถึงปลายทาง', tone: 'done', pressed: !date && filter === 'COMPLETED' && effectiveTrackingScope === 'today', disabled: false, apply: () => { setTrackingScope('today'); setFilter('COMPLETED') } },
             { key: 'incidents', label: 'มีเหตุขัดข้อง', value: incidentAttentionCount, hint: incidentAttentionCount ? 'ต้องดำเนินการ' : 'ไม่มีเหตุค้าง', tone: incidentAttentionCount ? 'danger' : 'neutral', pressed: !date && effectiveTrackingScope === 'incidents', disabled: incidentAttentionCount === 0, apply: () => { setTrackingScope('incidents'); setFilter('') } },
           ] as const).map(card => (
             <button
@@ -981,7 +989,7 @@ export function DispatcherPage() {
           </div>
           <label className="dispatch-search"><span className="sr-only">ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ</span><svg className="dispatch-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg><input type="search" value={search} placeholder="ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ" onChange={e => { setSearch(e.target.value); scrollToTrackingTop() }} /></label>
           <DateFilterButton value={date} label="วันรับผู้ป่วย" placeholder="เลือกวันรับผู้ป่วย" onChange={value => { setDate(value); scrollToTrackingTop() }} />
-          <label><span className="sr-only">กรองสถานะ</span><select aria-label="กรองสถานะ" value={filter} onChange={e => { setFilter(e.target.value); scrollToTrackingTop() }}><option value="">สถานะทั้งหมด</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label><span className="sr-only">กรองสถานะ</span><select aria-label="กรองสถานะ" value={filter} onChange={e => { setFilter(e.target.value); scrollToTrackingTop() }}><option value="">สถานะทั้งหมด</option>{Object.entries(combinedStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
         <section ref={trackingSectionRef} className="dispatch-panel dispatch-monitoring">
           <h2>{effectiveTrackingScope === 'incidents' ? 'รายการที่มีเหตุขัดข้องเร่งด่วน' : date ? dispatchDate(date) : effectiveTrackingScope === 'active' ? 'งานที่กำลังรับส่ง' : effectiveTrackingScope === 'today' ? 'รายการงานวันนี้' : 'รายการงานรับส่งทั้งหมด'} · {monitoring.length} งาน</h2>
@@ -993,8 +1001,8 @@ export function DispatcherPage() {
             const vehicleLabel = state.vehicles.find(v => v.id === b.vehicleId)?.label || remote.data?.catalog.vehicles.find(v => v.id === b.vehicleId)?.name || b.vehicleId || 'ยังไม่ระบุรถ'
             const driverName = driverLabelFor(b.driverId) || 'ยังไม่ระบุคนขับ'
             return <tr key={b.id} className={[activeInc || endedHold ? 'dispatch-row-incident' : '', underway ? 'is-working' : ''].filter(Boolean).join(' ') || undefined}>
-              <th scope="row"><span className="dispatch-tracking-patient">{b.patientName}</span><span className="dispatch-tracking-secondary dispatch-tracking-ref">{b.reference ?? b.id}</span></th>
-              <td><strong>{b.schedule ? dispatchTime(b.schedule.pickupAt) + ' น.' : 'ไม่มีเวลารับที่ยืนยัน'}</strong><span className="dispatch-tracking-secondary">{b.schedule ? dispatchDate(b.schedule.pickupAt) : 'นัด ' + dispatchDate(b.appointmentAt)}</span></td>
+              <th scope="row"><span className="dispatch-tracking-patient">{b.patientName}</span><span className="dispatch-tracking-secondary dispatch-tracking-ref">{b.reference ?? b.id}</span><DirectionLabel direction={b.direction} /></th>
+              <td><strong>{b.schedule ? dispatchTime(b.schedule.pickupAt) + ' น.' : 'ไม่มีเวลารับที่ยืนยัน'}</strong><span className="dispatch-tracking-secondary">{b.schedule ? dispatchDate(b.schedule.pickupAt) : `${staffWording(b.direction).when} ${dispatchDate(b.appointmentAt)}`}</span></td>
               <td>{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</td>
               <td><span className="dispatch-tracking-vehicle">{vehicleLabel.split(' · ').map((part, index) => <span key={index}>{index > 0 && ' · '}<span className="dispatch-nowrap">{part}</span></span>)}</span><span className="dispatch-tracking-secondary">{driverName}</span></td>
               <td><div className="dispatch-status-stack">
@@ -1023,7 +1031,7 @@ export function DispatcherPage() {
         <p className="dispatch-ready-question">วันนัดผ่านไปแล้วโดยยังไม่ได้เริ่มเดินทาง ปิดงานนี้?</p>
         <dl className="dispatch-ready-facts">
           <div><dt>ผู้ป่วย</dt><dd>{expiring.patientName}<small>{expiring.reference ?? expiring.id}</small></dd></div>
-          <div><dt>นัดหมาย</dt><dd>{dispatchDate(expiring.appointmentAt)} · {dispatchTime(expiring.appointmentAt)} น.<small>{expiring.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</small></dd></div>
+          <div><dt>{staffWording(expiring.direction).whenTitle}</dt><dd>{dispatchDate(expiring.appointmentAt)} · {dispatchTime(expiring.appointmentAt)} น.<small>{expiring.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</small></dd></div>
           {expiring.driverId && <div><dt>คนขับ</dt><dd>{driverLabelFor(expiring.driverId) || expiring.driverId}</dd></div>}
         </dl>
         <ul className="dispatch-expire-effects">
@@ -1058,7 +1066,8 @@ export function DispatcherPage() {
       </div>
       {modalBooking.schedule && <TripProgress booking={modalBooking} labelled />}
       <section className="dispatch-appointment">
-        <h3><ServiceSymbol kind="calendar" />นัดหมาย</h3>
+        <h3><ServiceSymbol kind="calendar" />{staffWording(modalBooking.direction).whenTitle}</h3>
+        <DirectionLabel direction={modalBooking.direction} />
         <strong>{modalBooking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</strong>
         <time dateTime={modalBooking.appointmentAt}>{dispatchDate(modalBooking.appointmentAt)} · <span>{dispatchTime(modalBooking.appointmentAt)} น.</span></time>
       </section>
@@ -1082,6 +1091,7 @@ export function DispatcherPage() {
       </div>}
     >
       <p>{modalBooking.patientName}</p>
+      <DirectionLabel direction={modalBooking.direction} />
       <p>เลขที่คำขอ · {modalBooking.reference ?? modalBooking.id}</p>
       {modalBooking.status !== 'pending' && <p className="dispatch-alert" role="alert">คำขอนี้ได้รับการพิจารณาแล้ว</p>}
       {error && <p className="dispatch-alert" role="alert">{error}</p>}
@@ -1126,11 +1136,13 @@ export function DispatcherPage() {
       </section>
       <section className="dispatch-appointment">
         <h3><ServiceSymbol kind="calendar" />กำหนดการรับส่ง</h3>
+        <DirectionLabel direction={modalBooking.direction} />
         <strong>{modalBooking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</strong>
-        <p>นัดหมาย · <time dateTime={modalBooking.appointmentAt}>{dispatchDate(modalBooking.appointmentAt)} · <span>{dispatchTime(modalBooking.appointmentAt)} น.</span></time></p>
-        <p>เวลารับตามแผน · {modalBooking.schedule
+        <p>{staffWording(modalBooking.direction).whenTitle} · <time dateTime={modalBooking.appointmentAt}>{dispatchDate(modalBooking.appointmentAt)} · <span>{dispatchTime(modalBooking.appointmentAt)} น.</span></time></p>
+        {/* On a trip home the planned pickup is the chosen time itself, so it is shown once. */}
+        {!(modalBooking.direction === 'TO_HOME' && modalBooking.schedule) && <p>เวลารับตามแผน · {modalBooking.schedule
           ? <time dateTime={modalBooking.schedule.pickupAt}>{dispatchDate(modalBooking.schedule.pickupAt)} · <span>{dispatchTime(modalBooking.schedule.pickupAt)} น.</span></time>
-          : 'ยังไม่ได้มอบหมาย'}</p>
+          : 'ยังไม่ได้มอบหมาย'}</p>}
         <dl className="dispatch-tracking-resources">
           <div><dt>รถรับส่ง</dt><dd>{state.vehicles.find(v => v.id === modalBooking.vehicleId)?.label || 'ยังไม่มีรถ'}</dd></div>
           <div><dt>คนขับ</dt><dd>{state.drivers.find(d => d.id === modalBooking.driverId)?.name || 'ยังไม่มีคนขับ'}</dd></div>

@@ -826,7 +826,8 @@ test('history lists each trip by month and status without patient details (secti
   await page.route('**/api/admin/trips**', route => {
     const query = new URL(route.request().url()).searchParams; asked.push(query)
     const trips = query.get('status') === 'CANCELLED' ? [trip('2', 'CANCELLED', { endReason: 'requester_cancelled' })]
-      : [trip('1', 'COMPLETED', { handoverAt: '2030-01-15T01:40:00Z', vehicleName: 'รถตู้ 1', vehiclePlate: 'กข 1234', driverName: 'คนขับทดสอบ' }), trip('2', 'CANCELLED', { endReason: 'requester_cancelled' })]
+      : [trip('1', 'COMPLETED', { handoverAt: '2030-01-15T01:40:00Z', vehicleName: 'รถตู้ 1', vehiclePlate: 'กข 1234', driverName: 'คนขับทดสอบ' }), trip('2', 'CANCELLED', { endReason: 'requester_cancelled' }),
+        trip('3', 'COMPLETED', { direction: 'TO_HOME', handoverAt: '2030-01-15T07:20:00Z', vehicleName: 'รถตู้ 1', vehiclePlate: 'กข 1234', driverName: 'คนขับทดสอบ' })]
     return route.fulfill({ json: { trips, counts: { COMPLETED: 1, CANCELLED: 1, REJECTED: 2, ASSIGNED: 3 }, nextCursor: null } })
   })
   await enterAdmin(page, '/admin/history')
@@ -834,6 +835,10 @@ test('history lists each trip by month and status without patient details (secti
   await expect(table.getByRole('row', { name: /BK-1/ })).toContainText('หมู่ 3 บ้านทดสอบ')
   await expect(table.getByRole('row', { name: /BK-1/ })).toContainText('รถตู้ 1 (กข 1234)')
   await expect(table.getByRole('row', { name: /BK-1/ })).toContainText('ส่งถึง 08:40 น.')
+  // FR-058: the direction and matching wording.
+  await expect(table.getByRole('row', { name: /BK-1/ })).toContainText('บ้าน → โรงพยาบาล')
+  await expect(table.getByRole('row', { name: /BK-3/ })).toContainText('โรงพยาบาล → บ้าน')
+  await expect(table.getByRole('row', { name: /BK-3/ })).toContainText('ส่งผู้ป่วยถึงบ้านแล้ว')
   await expect(table.getByRole('row', { name: /BK-2/ })).toContainText('ผู้จองยกเลิก')
   await expect(table.getByRole('row', { name: /BK-2/ })).toContainText('ไม่ได้จัดรถ')
   expect(asked[0].get('month')).toMatch(/^\d{4}-\d{2}$/)

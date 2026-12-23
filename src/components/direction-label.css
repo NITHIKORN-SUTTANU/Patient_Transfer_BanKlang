@@ -5,3 +5,10 @@
 .direction-label.to-home { background: #f5f3ff; color: #5b21b6; border: 1px solid #ddd6fe; }
 .direction-label.is-large { padding: 6px 14px; font-size: 16px; }
 .direction-label.is-large svg { width: 18px; height: 18px; }
+/* Room between the label and the box or text that follows it. */
+.driver-sheet-summary > .direction-label:first-child { margin-bottom: 14px; }
+.driver-current .direction-label, .driver-sheet-summary > h2 + .direction-label { margin-top: 6px; }
+.dispatch-appointment .direction-label { margin-block: 4px; }
+.dispatch-dashboard-secondary + .direction-label, .dispatch-tracking-ref + .direction-label { margin-top: 4px; }
+.admin-trip-table .direction-label { margin-bottom: 4px; }
+.admin-trip-from { display: block; }

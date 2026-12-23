@@ -1,4 +1,5 @@
 import { isHourlySlot } from '../domain/appointmentHours'
+import { tripDirection } from '../domain/direction'
 import {
   BAN_KLANG_DEPOT,
   BAN_KLANG_VILLAGES,
@@ -600,6 +601,7 @@ function enforceZeroOverlapInvariant(
     const win = computeBackwardBlockedWindow(b.appointmentAt, {
       hospitalName: b.hospitalName,
       existingSchedule: b.schedule ?? b.proposedSchedule,
+      direction: b.direction,
     })
     return win ? [win.startMs, win.endMs] : null
   }
@@ -727,6 +729,7 @@ function toCapacityInputs(rows: CitizenBooking[]) {
     mobility: b.mobility,
     hospitalId: b.hospitalId,
     hospitalName: b.hospitalName,
+    direction: b.direction,
     vehicleId: b.vehicleId,
     schedule: b.schedule,
   }))
@@ -930,6 +933,7 @@ export async function handleDemoApiRequest<T>(
       appointmentAt,
       hospitalId: hospital.id,
       hospitalName: hospital.name,
+      direction: tripDirection(body?.direction),
       mobility: String(body?.mobility ?? 'standard'),
       vehicles: db.vehicles,
       existingBookings: toCapacityInputs(allBookings),
@@ -951,9 +955,12 @@ export async function handleDemoApiRequest<T>(
       contactPhone: String(body?.contactPhone ?? '080-000-0000'),
       bookingFor: body?.bookingFor === 'other' ? 'other' : 'self',
       villageId: String(body?.villageId ?? db.villages[0].id),
+      direction: tripDirection(body?.direction),
       hospitalId: hospital.id,
       hospitalName: hospital.name,
       hospitalLocationId: hospital.location_id,
+      hospitalLatitude: db.hospitals.find(h => h.id === hospital.id)?.latitude,
+      hospitalLongitude: db.hospitals.find(h => h.id === hospital.id)?.longitude,
       depotLocationId: db.settings.id,
       pickupAddress: String(body?.pickupAddress ?? 'ต.บ้านกลาง อ.เมืองลำพูน'),
       // Address-only requests have no point until a dispatcher verifies one during approval (as the real API does).
@@ -1041,10 +1048,11 @@ export async function handleDemoApiRequest<T>(
         throw new ApiError(409, undefined, 'RESOURCE_UNAVAILABLE', 'คนขับที่เลือกไม่พร้อมใช้งาน')
       }
 
-      const win = computeBackwardBlockedWindow(booking.appointmentAt, { hospitalName: booking.hospitalName })!
+      const win = computeBackwardBlockedWindow(booking.appointmentAt, { hospitalName: booking.hospitalName, direction: booking.direction })!
       const waitMin = Number(body?.pickupWaitingMinutes ?? 0) || 0
-      const newStartMs = win.startMs - waitMin * 60_000
-      const newEndMs = win.endMs
+      const toHome = booking.direction === 'TO_HOME'
+      const newStartMs = win.startMs - (toHome ? 0 : waitMin * 60_000)
+      const newEndMs = win.endMs + (toHome ? waitMin * 60_000 : 0)
       const overlaps: ScheduleOverlap['trips'] = []
 
       for (const peer of allBookings) {
@@ -1065,10 +1073,11 @@ export async function handleDemoApiRequest<T>(
         const peerWin = computeBackwardBlockedWindow(peer.appointmentAt, {
           hospitalName: peer.hospitalName,
           existingSchedule: peerSchedule,
+          direction: peer.direction,
         })
         const appointmentGap = Math.abs(Date.parse(peer.appointmentAt) - Date.parse(booking.appointmentAt))
         if (peerWin && appointmentGap >= 60 * 60_000 && newStartMs < peerWin.endMs && newEndMs > peerWin.startMs) {
-          overlaps.push({ id: peer.id, reference: peer.reference, patientName: peer.patientName, appointmentAt: peer.appointmentAt,
+          overlaps.push({ id: peer.id, reference: peer.reference, direction: peer.direction, patientName: peer.patientName, appointmentAt: peer.appointmentAt,
             departureAt: peerWin.departureAt, pickupAt: peerWin.pickupAt, arrivalAt: peerWin.arrivalAt, sharesVehicle: sameVehicle, sharesDriver: sameDriver })
         } else if (appointmentGap < 60 * 60_000) {
           const who = sameVehicle && sameDriver ? 'รถรับส่งและคนขับ' : sameVehicle ? 'รถรับส่ง' : 'คนขับ'
@@ -1083,13 +1092,13 @@ export async function handleDemoApiRequest<T>(
 
       const accepted = Array.isArray(body?.acceptOverlaps) ? body.acceptOverlaps : []
       if (['assignment', 'modification'].includes(action!) && overlaps.some(trip => !accepted.includes(trip.id))) {
-        const planned = { departureAt: new Date(newStartMs).toISOString(), pickupAt: win.pickupAt, arrivalAt: win.arrivalAt }
+        const planned = { departureAt: new Date(newStartMs).toISOString(), pickupAt: win.pickupAt, arrivalAt: new Date(newEndMs).toISOString() }
         throw new ApiError(409, undefined, 'SCHEDULE_OVERLAP', undefined, undefined, { code: 'SCHEDULE_OVERLAP', schedule: planned, trips: overlaps, freeVehicleIds: [], freeDriverIds: [] })
       }
       const scheduleObj = {
         departureAt: new Date(newStartMs).toISOString(),
         pickupAt: win.pickupAt,
-        arrivalAt: win.arrivalAt,
+        arrivalAt: new Date(newEndMs).toISOString(),
         readyAt: win.freeAt,
         pickupWaitingMinutes: waitMin,
         originLocationId: String(body?.originLocationId || db.settings.id),
@@ -1273,6 +1282,7 @@ export async function handleDemoApiRequest<T>(
         return {
           id: b.id,
           reference: b.reference,
+          direction: b.direction,
           status: b.status,
           appointmentAt: b.appointmentAt,
           villageNumber: village?.number,
@@ -1583,7 +1593,7 @@ export async function handleDemoApiRequest<T>(
         const village = db.villages.find(v => v.id === b.villageId)
         const vehicle = db.vehicles.find(v => v.id === b.vehicleId)
         const driver = db.drivers.find(d => d.id === b.driverId)
-        return { id: b.id, reference: b.reference, status: b.status, appointmentAt: b.appointmentAt, startedAt: b.startedAt ?? null, handoverAt: null,
+        return { id: b.id, reference: b.reference, direction: b.direction, status: b.status, appointmentAt: b.appointmentAt, startedAt: b.startedAt ?? null, handoverAt: null,
           villageNumber: village?.number ?? 0, villageName: village?.name ?? '', hospitalName: b.hospitalName ?? '',
           vehicleName: vehicle?.name ?? null, vehiclePlate: vehicle?.plate ?? null, driverName: driver?.name ?? null,
           endReason: b.status === 'CANCELLED' ? 'requester_cancelled' : b.status === 'REJECTED' ? 'not_eligible' : b.status === 'ABORTED' ? 'incident' : null }

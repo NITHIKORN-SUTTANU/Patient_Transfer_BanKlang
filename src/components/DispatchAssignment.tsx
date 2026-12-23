@@ -3,16 +3,17 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Booking, DemoSchedule, DemoState } from '../data/seed'
 import { assignBooking, checkAssignment, DEFAULT_DEMO_TRAVEL, dispatchDate, dispatchTime, estimateParkingTravel, makeDemoSchedule } from '../services/dispatch'
 import { DispatchButton, DispatchModal, ResourcePicker } from './DispatcherUI'
+import { staffWording } from '../services/bookingWording'
 
 export function ScheduleSummary({ booking, schedule, showAppointment = true }: { booking: Booking; schedule: DemoSchedule; showAppointment?: boolean }) {
   return <div className="dispatch-schedule-summary">
-    {showAppointment && <><p>เวลานัดหมาย · {dispatchDate(booking.appointmentAt)}</p><strong>{dispatchTime(booking.appointmentAt)} น.</strong></>}
+    {showAppointment && <><p>{booking.direction === 'TO_HOME' ? staffWording(booking.direction).whenTitle : 'เวลานัดหมาย'} · {dispatchDate(booking.appointmentAt)}</p><strong>{dispatchTime(booking.appointmentAt)} น.</strong></>}
     <ol className="dispatch-assignment-timeline" aria-label="กำหนดการเดินทาง">
       <li><span>ออกศูนย์</span><strong>{dispatchTime(schedule.departureAt)}</strong><small>{dispatchDate(schedule.departureAt)}</small></li>
       <li><span>รับผู้ป่วย</span><strong>{dispatchTime(schedule.pickupAt)}</strong><small>{dispatchDate(schedule.pickupAt)}</small></li>
-      <li><span>ถึงโรงพยาบาล</span><strong>{dispatchTime(schedule.arrivalAt)}</strong><small>{dispatchDate(schedule.arrivalAt)}</small></li>
+      <li><span>{staffWording(booking.direction).arrive}</span><strong>{dispatchTime(schedule.arrivalAt)}</strong><small>{dispatchDate(schedule.arrivalAt)}</small></li>
     </ol>
-    <b>ถึงโรงพยาบาลก่อนนัด 20 นาที</b>
+    {booking.direction !== 'TO_HOME' && <b>ถึงโรงพยาบาลก่อนนัด 20 นาที</b>}
   </div>
 }
 export function DispatchAssignment({ booking, state, onAssigned }: { booking: Booking; state: DemoState; onAssigned: () => void }) {

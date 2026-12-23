@@ -36,7 +36,8 @@ export interface Catalog {
 }
 export function precedingTrips(bookings: ApiBooking[], bookingId: string, vehicleId: string, driverId: string) {
   return bookings.filter(row => row.id !== bookingId && row.vehicleId === vehicleId && row.driverId === driverId &&
-    row.schedule && row.hospitalLocationId && !['CANCELLED', 'REJECTED', 'ABORTED'].includes(row.status))
+    // After a trip home the vehicle is at the patient's home, so nothing starts from "its" hospital (FR-058).
+    row.direction !== 'TO_HOME' && row.schedule && row.hospitalLocationId && !['CANCELLED', 'REJECTED', 'ABORTED'].includes(row.status))
 }
 export const statusLabels: Record<string, string> = {
   REQUESTED: 'รอตรวจสอบ', APPROVED: 'อนุมัติแล้ว · รอจัดตาราง', SCHEDULED: 'ยืนยันตารางแล้ว · รอมอบหมาย',
@@ -44,6 +45,8 @@ export const statusLabels: Record<string, string> = {
   IN_TRANSIT: 'กำลังเดินทางไปโรงพยาบาล', COMPLETED: 'ส่งถึงโรงพยาบาลแล้ว', CANCELLED: 'ยกเลิกแล้ว', REJECTED: 'ปฏิเสธแล้ว', ABORTED: 'ยุติการเดินทางโดยไม่ส่งถึงโรงพยาบาล',
 }
 const homeStatusLabels: Record<string, string> = { IN_TRANSIT: 'กำลังเดินทางกลับบ้าน', COMPLETED: 'ส่งผู้ป่วยถึงบ้านแล้ว', ABORTED: 'ยุติการเดินทางโดยไม่ส่งถึงบ้าน' }
+/** For filters, totals and logs that cover both directions at once. */
+export const combinedStatusLabels: Record<string, string> = { ...statusLabels, IN_TRANSIT: 'กำลังนำส่งผู้ป่วย', COMPLETED: 'ส่งถึงปลายทางแล้ว', ABORTED: 'ยุติการเดินทางก่อนถึงปลายทาง' }
 /** FR-058: the status in words that fit where the patient is going. */
 export const tripStatusLabel = (status: string, direction?: TripDirection): string =>
   (tripDirection(direction) === 'TO_HOME' ? homeStatusLabels[status] : undefined) ?? statusLabels[status] ?? status
@@ -111,7 +114,7 @@ interface PlannedTimes { departureAt: string; pickupAt: string; arrivalAt: strin
 /** FR-019: what the server returns instead of assigning when planned times overlap another trip. */
 export interface ScheduleOverlap {
   schedule: PlannedTimes
-  trips: (PlannedTimes & { id: string; reference: string; patientName: string; appointmentAt: string; sharesVehicle: boolean; sharesDriver: boolean })[]
+  trips: (PlannedTimes & { id: string; reference: string; direction?: TripDirection; patientName: string; appointmentAt: string; sharesVehicle: boolean; sharesDriver: boolean })[]
   freeVehicleIds: string[]
   freeDriverIds: string[]
 }

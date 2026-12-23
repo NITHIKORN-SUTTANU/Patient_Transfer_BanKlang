@@ -7,7 +7,9 @@ import {
   isNonTerminalBooking,
   normalizeMobilityCode,
 } from '../domain/capacity'
-import { statusLabels } from '../services/dispatcherApi'
+import { tripStatusLabel } from '../services/dispatcherApi'
+import { DirectionLabel } from './DirectionLabel'
+import { staffWording } from '../services/bookingWording'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { DateFilterButton } from './DateFilterButton'
 import { ServiceSymbol } from './ServiceSymbol'
@@ -41,16 +43,16 @@ function pinStatus(b: Booking): { tone: PinTone; hex: string; statusText: string
     ? 'completed'
     : 'closed'
   const statusText = tone === 'pending'
-    ? statusLabels[b.apiStatus || 'REQUESTED'] || 'รอตรวจสอบ'
+    ? tripStatusLabel(b.apiStatus || 'REQUESTED', b.direction)
     : tone === 'approved'
     ? 'อนุมัติแล้ว · รอจัดรถ'
     : tone === 'active' && b.apiStatus === 'ASSIGNED' && b.startedAt
     ? 'กำลังวิ่งงาน'
     : tone === 'active'
-    ? statusLabels[b.apiStatus || 'ASSIGNED'] || 'มอบหมาย / กำลังเดินทาง'
+    ? tripStatusLabel(b.apiStatus || 'ASSIGNED', b.direction)
     : tone === 'completed'
     ? 'เสร็จสิ้น'
-    : b.expired ? 'เลยวันนัด' : statusLabels[b.apiStatus || 'CANCELLED'] || 'ยกเลิก / ปฏิเสธ'
+    : b.expired ? 'เลยวันนัด' : tripStatusLabel(b.apiStatus || 'CANCELLED', b.direction)
   return { tone, hex: PIN_HEX[tone], statusText }
 }
 
@@ -134,6 +136,7 @@ export function DailyDispatchMapView({
     ? computeBackwardBlockedWindow(selectedBooking.appointmentAt, {
         hospitalName: selectedBooking.details?.hospital,
         existingSchedule: selectedBooking.schedule,
+        direction: selectedBooking.direction,
       })
     : null
 
@@ -231,7 +234,7 @@ export function DailyDispatchMapView({
           const mob = normalizeMobilityCode(b.details?.assistance)
           const status = pinStatus(b)
           const selected = selectedBooking?.id === b.id
-          const win = computeBackwardBlockedWindow(b.appointmentAt, { hospitalName: b.details?.hospital, existingSchedule: b.schedule })
+          const win = computeBackwardBlockedWindow(b.appointmentAt, { hospitalName: b.details?.hospital, existingSchedule: b.schedule, direction: b.direction })
           const btn = document.createElement('button')
           btn.type = 'button'
           btn.className = `dispatch-map-marker pin ${status.tone} ${selected ? 'selected' : ''} ${isUnderway(b) ? 'is-working' : ''}`
@@ -301,7 +304,7 @@ export function DailyDispatchMapView({
           <h2 id="daily-map-view-title">แผนที่จัดรถรับ–ส่งรายวัน</h2>
           <p className="dispatch-muted">
             <strong className="dispatch-map-summary">{isAllDays ? 'ภาพรวมทุกวัน' : `${dispatchDate(effectiveDate)}${isTodayView ? ' (วันนี้)' : ''}`} · {dayBookings.length} งาน</strong>
-            {' '}จุดรับผู้ป่วยแยกสีตามสถานะ แตะหมุดหรือรายการเพื่อดูรายละเอียด
+            {' '}บ้านผู้ป่วยแยกสีตามสถานะ แตะหมุดหรือรายการเพื่อดูรายละเอียด
           </p>
         </div>
 
@@ -397,27 +400,28 @@ export function DailyDispatchMapView({
                   </span>
                 </div>
               </header>
+              <DirectionLabel direction={selectedBooking.direction} />
               <dl className="dispatch-map-inspector-grid">
                 <div>
-                  <dt>เวลานัดหมาย / เวลารับ</dt>
-                  <dd>นัด {dispatchTime(selectedBooking.appointmentAt)} น. · รับ ~{selectedWindow.pickupClock} น.</dd>
+                  <dt>{selectedBooking.direction === 'TO_HOME' ? staffWording('TO_HOME').whenTitle : 'เวลานัดหมาย / เวลารับ'}</dt>
+                  <dd>{selectedBooking.direction === 'TO_HOME' ? `${dispatchTime(selectedBooking.appointmentAt)} น.` : `นัด ${dispatchTime(selectedBooking.appointmentAt)} น. · รับ ~${selectedWindow.pickupClock} น.`}</dd>
                 </div>
                 <div>
                   <dt>ช่วงเวลาปิดรถ</dt>
                   <dd className="dispatch-window-tag">{selectedWindow.windowLabel}</dd>
                 </div>
                 <div>
-                  <dt>โรงพยาบาลปลายทาง</dt>
+                  <dt>{selectedBooking.direction === 'TO_HOME' ? 'โรงพยาบาลที่ไปรับ' : 'โรงพยาบาลปลายทาง'}</dt>
                   <dd>{selectedBooking.details?.hospital || '—'}</dd>
                 </div>
                 <div>
-                  <dt>จุดรับ</dt>
+                  <dt>{staffWording(selectedBooking.direction).place}</dt>
                   <dd>{selectedBooking.details?.pickup?.label || selectedBooking.details?.pickupAddress || municipality.areaName}</dd>
                 </div>
                 <div className="full-span">
                   <dt>ระยะเวลาเดินทางโดยประมาณ</dt>
                   <dd>
-                    ศูนย์รถ → จุดรับ {selectedWindow.deadheadMinutes} นาที · จุดรับ → รพ. {selectedWindow.returnMinutes} นาที
+                    ศูนย์รถ → {selectedBooking.direction === 'TO_HOME' ? 'รพ.' : 'จุดรับ'} {selectedWindow.deadheadMinutes} นาที · {selectedBooking.direction === 'TO_HOME' ? 'รพ. → บ้าน' : 'จุดรับ → รพ.'} {selectedWindow.returnMinutes} นาที
                     (รวม {selectedWindow.deadheadMinutes + selectedWindow.returnMinutes} นาที)
                   </dd>
                 </div>
@@ -455,6 +459,7 @@ export function DailyDispatchMapView({
                 const win = computeBackwardBlockedWindow(b.appointmentAt, {
                   hospitalName: b.details?.hospital,
                   existingSchedule: b.schedule,
+                  direction: b.direction,
                 })
                 const status = pinStatus(b)
                 const tripDay = bangkokDateFromMs(tripMs(b))
@@ -475,6 +480,7 @@ export function DailyDispatchMapView({
                           {mobilityText(mob)}
                         </span>
                       </div>
+                      <DirectionLabel direction={b.direction} />
                       <span className="dispatch-map-list-time">
                         {isAllDays && <span className="dispatch-timeline-day-tag">{shortDate(tripDay)}</span>}
                         {win ? `รับ ~${win.pickupClock} น.` : `นัด ${dispatchTime(b.appointmentAt)} น.`}

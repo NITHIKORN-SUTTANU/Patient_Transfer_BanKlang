@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Booking, Vehicle } from '../data/seed'
+import { DirectionLabel } from './DirectionLabel'
+import { staffWording } from '../services/bookingWording'
 import {
   bangkokClockFromMs,
   bangkokDateFromMs,
@@ -189,6 +191,7 @@ export function VehicleTimelineView({
       const win = computeBackwardBlockedWindow(b.appointmentAt, {
         hospitalName: b.details?.hospital,
         existingSchedule: b.schedule,
+        direction: b.direction,
       })
       if (!win) continue
       const bucket = map.get(b.vehicleId)
@@ -228,7 +231,7 @@ export function VehicleTimelineView({
           <h2 id="vehicle-timeline-title">ไทม์ไลน์รถและช่วงเวลาว่าง</h2>
           <p className="dispatch-muted">
             <strong className="dispatch-timeline-summary">{isAllDays ? `ภาพรวมทุกวัน · ${totalTimelineTrips} งาน` : `${dispatchDate(selectedDate)}${isTodayView ? ' (วันนี้)' : ''} · ${totalTimelineTrips} งาน`}</strong>
-            {' '}ช่วงที่รถและคนขับไม่ว่าง ตั้งแต่ออกรถจนถึงโรงพยาบาล (เวลาโดยประมาณ)
+            {' '}ช่วงที่รถและคนขับไม่ว่าง ตั้งแต่ออกรถจนส่งผู้ป่วยถึงปลายทาง (เวลาโดยประมาณ)
           </p>
         </div>
         <div className="dispatch-timeline-controls">
@@ -269,7 +272,7 @@ export function VehicleTimelineView({
         <>
           <ul className="dispatch-timeline-legend" aria-label="คำอธิบายสีในไทม์ไลน์">
             <li><i className="dispatch-timeline-swatch deadhead" aria-hidden="true" />ออกรถไปรับผู้ป่วย</li>
-            <li><i className="dispatch-timeline-swatch transport" aria-hidden="true" />นำส่งโรงพยาบาล</li>
+            <li><i className="dispatch-timeline-swatch transport" aria-hidden="true" />นำส่งผู้ป่วย</li>
             <li><i className="dispatch-timeline-swatch off-hours" aria-hidden="true" />นอกเวลาบริการ (หลัง {serviceHours.closesAt} น.)</li>
             {isTodayView && <li><i className="dispatch-timeline-swatch now" aria-hidden="true" />เวลาปัจจุบัน</li>}
           </ul>
@@ -344,7 +347,7 @@ export function VehicleTimelineView({
                             key={booking.id}
                             className={`dispatch-timeline-block ${started ? 'is-started' : ''} ${onSelectBooking ? 'is-clickable' : ''}`}
                             style={{ left: `${leftPct}%`, width: `${widthPct}%`, top: `${4 + lane * 32}px`, height: '28px' }}
-                            title={`${booking.patientName} · ${window.windowLabel} · รับ ${window.pickupClock} น. · ถึงโรงพยาบาล ${bangkokClockFromMs(arrivalMs)} น.`}
+                            title={`${booking.patientName} · ${window.windowLabel} · รับ ${window.pickupClock} น. · ${staffWording(booking.direction).arrive} ${bangkokClockFromMs(arrivalMs)} น.`}
                             onClick={onSelectBooking ? () => onSelectBooking(booking) : undefined}
                           >
                             <i className="dispatch-timeline-seg deadhead" style={{ flexGrow: deadhead / total }} />
@@ -368,7 +371,7 @@ export function VehicleTimelineView({
                           <span className="dispatch-timeline-trip-copy">
                             {isTripUnderway(booking) && <span className="dispatch-timeline-working-tag"><span className="dispatch-fleet-beacon" aria-hidden="true" />กำลังวิ่งงาน</span>}{' '}
                             {isAllDays && <span className="dispatch-timeline-day-tag">{tripDay.slice(8, 10)}/{tripDay.slice(5, 7)}</span>}{' '}
-                            <strong>{booking.patientName}</strong> · {booking.details?.hospital || 'ไม่ระบุโรงพยาบาล'} ·{' '}
+                            <strong>{booking.patientName}</strong> <DirectionLabel direction={booking.direction} /> {booking.details?.hospital || 'ไม่ระบุโรงพยาบาล'} ·{' '}
                             <span className="dispatch-window-tag">{window.windowLabel}</span> · รับ {window.pickupClock} น.
                           </span>
                           <div className="dispatch-timeline-trip-actions">

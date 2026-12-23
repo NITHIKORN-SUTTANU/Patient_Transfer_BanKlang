@@ -13,7 +13,7 @@ function fixture() {
 async function setup(page: Page, row: ReturnType<typeof fixture>, write: (route: Route) => Promise<void>, extraJobs: ReturnType<typeof fixture>[] = []) {
   await mockDispatcherLogin(page, 'driver')
   await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลปลายทาง' }] } }))
-  await page.route('**/api/driver/history', route => route.fulfill({ json: { bookings: ['COMPLETED', 'CANCELLED', 'ABORTED'].includes(row.status) ? [{ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt,
+  await page.route('**/api/driver/history', route => route.fulfill({ json: { bookings: ['COMPLETED', 'CANCELLED', 'ABORTED'].includes(row.status) ? [{ id: row.id, reference: row.reference, direction: (row as { direction?: string }).direction, status: row.status, appointmentAt: row.appointmentAt,
     villageNumber: 3, villageName: 'บ้านทดสอบ', hospitalName: 'โรงพยาบาลปลายทาง', vehicleName: 'รถทดสอบ', originName: 'ศูนย์รถทดสอบ',
     plannedDepartureAt: row.schedule.departureAt, plannedPickupAt: row.schedule.pickupAt, plannedArrivalAt: row.schedule.arrivalAt,
     startedAt: '2026-11-11T08:20:00+07:00', departedAt: '2026-11-11T08:31:00+07:00', pickedUpAt: row.status === 'COMPLETED' ? '2026-11-11T09:02:00+07:00' : null,
@@ -421,4 +421,76 @@ test('an early third trip makes both trips before it leave earlier, each naming 
   await expect(card('ผู้ป่วยงานที่สอง').locator('dl')).toContainText('เวลานัด10:00 น.')
   await expect(card('ผู้ป่วยงานที่สาม')).not.toContainText('ตามแผน')
   await expect(note).toHaveCount(2)
+})
+
+const HOME = 'โรงพยาบาล → บ้าน'
+function homeFixture() {
+  const row = fixture()
+  return Object.assign(row, { direction: 'TO_HOME', appointmentAt: '2026-11-11T09:00:00+07:00', hospitalLatitude: 18.7, hospitalLongitude: 99.1, pickupAddress: 'บ้านเลขที่ 9', landmark: '',
+    schedule: { ...row.schedule, arrivalAt: '2026-11-11T09:35:00+07:00', readyAt: '2026-11-11T09:35:00+07:00', originKind: 'depot' } })
+}
+test('FR-058 a trip home goes to the hospital first and ends at the home', async ({ page }) => {
+  const row = homeFixture(), commands: string[] = []
+  const next = ['DEPART_ORIGIN', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT', 'COMPLETED']
+  await page.clock.setFixedTime(new Date('2026-11-11T01:20:00Z'))
+  await page.route('https://**', route => route.abort())
+  await setup(page, row, async route => {
+    const { command } = route.request().postDataJSON(); commands.push(command.type)
+    if (command.type === 'START_TRIP') row.startedAt = '2026-11-11T08:20:00+07:00'
+    else row.status = next[['', 'DEPART_ORIGIN', 'CONFIRM_PICKUP', 'DEPART_FOR_HOSPITAL', 'CONFIRM_HANDOVER'].indexOf(command.type)]
+    row.revision++
+    await route.fulfill({ json: row })
+  })
+  const stops = page.locator('.driver-route .driver-stop')
+  await expect(page.locator('.driver-sheet')).toContainText(HOME)
+  await expect(stops).toHaveCount(3)
+  await expect(stops.nth(1)).toContainText('รับผู้ป่วยที่โรงพยาบาล')
+  await expect(stops.nth(1)).toContainText('โรงพยาบาลปลายทาง')
+  await expect(stops.nth(2)).toContainText('ส่งผู้ป่วยถึงบ้าน')
+  await expect(stops.nth(2)).toContainText('บ้านเลขที่ 9')
+  await expect(page.locator('.driver-sheet')).not.toContainText('ควรถึงก่อนเวลานัด')
+  if (process.env.SHOTS) { await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: `${process.env.SHOTS}/driver-home.png`, fullPage: true }) }
+  const destination = async () => new URL((await page.getByRole('dialog').getByRole('link', { name: 'นำทางด้วย Google Maps' }).getAttribute('href'))!).searchParams.get('destination')
+  await stops.nth(1).getByRole('button', { name: 'แผนที่โรงพยาบาล', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'โรงพยาบาลที่ไปรับ' })).toBeVisible()
+  expect(await destination()).toBe('18.7,99.1')
+  await page.keyboard.press('Escape')
+  await stops.nth(2).getByRole('button', { name: 'แผนที่บ้าน', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'บ้านผู้ป่วย' })).toBeVisible()
+  expect(await destination()).toBe('18.6,99')
+  await page.keyboard.press('Escape')
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  for (const name of ['เริ่มงาน', 'ออกจากต้นทางไปรับผู้ป่วย', 'รับผู้ป่วยขึ้นรถแล้ว', 'ออกเดินทางกลับบ้าน', 'ส่งผู้ป่วยถึงบ้านแล้ว']) {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(page.getByRole('dialog')).not.toContainText('ไปโรงพยาบาล')
+    await page.getByRole('button', { name: 'ยืนยันการอัปเดต', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    if (name === 'ออกเดินทางกลับบ้าน') {
+      await expect(page.locator('.driver-current')).toContainText('กำลังเดินทางกลับบ้าน')
+      // Earlier time first.
+      await expect(page.getByRole('group', { name: 'ช่วงเวลางานตามแผน' })).toHaveText(/เวลาที่ให้ไปรับ.*09:00.*ถึงบ้านตามแผน.*09:35/)
+      await expect(page.locator('.driver-current')).toContainText('บ้านเลขที่ 9')
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/driver-status-home.png`, fullPage: true })
+    }
+  }
+  expect(commands).toEqual(['START_TRIP', 'DEPART_ORIGIN', 'CONFIRM_PICKUP', 'DEPART_FOR_HOSPITAL', 'CONFIRM_HANDOVER'])
+  const history = page.locator('.driver-history-item')
+  await expect(history).toContainText('ส่งผู้ป่วยถึงบ้านแล้ว')
+  await expect(history).toContainText(/โรงพยาบาลปลายทาง.*หมู่ 3 บ้านทดสอบ/)
+  await history.click()
+  await expect(page.locator('.driver-route .driver-stop').nth(1)).toContainText('โรงพยาบาลปลายทาง')
+  await expect(page.locator('.driver-route .driver-stop').nth(2)).toContainText('ถึงบ้าน')
+})
+
+test('FR-058 a home without a map pin keeps the hospital map and asks the driver to phone', async ({ page }) => {
+  const row = Object.assign(homeFixture(), { latitude: null, longitude: null })
+  await page.clock.setFixedTime(new Date('2026-11-11T01:20:00Z'))
+  await setup(page, row, async route => { await route.fulfill({ json: row }) })
+  await expect(page.getByRole('button', { name: 'แผนที่โรงพยาบาล', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'แผนที่บ้าน', exact: true })).toHaveCount(0)
+  await expect(page.locator('.driver-route .driver-stop').nth(2)).toContainText('ไม่มีหมุดแผนที่ของบ้าน กรุณาโทรถามทาง')
+  await enterDriver(page)
+  const card = page.locator('.driver-trip')
+  await expect(card).toContainText(HOME)
+  await expect(card).not.toContainText('เวลานัด')
 })

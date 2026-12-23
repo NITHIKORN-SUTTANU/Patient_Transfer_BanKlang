@@ -1,4 +1,5 @@
 import { ApiError } from './api'
+import type { TripDirection } from '../domain/direction'
 import { useEffect, useState } from 'react'
 import type { Booking } from '../data/seed'
 import { dispatcherError, viewBooking, type ApiBooking, type Catalog } from './dispatcherApi'
@@ -8,18 +9,21 @@ import { bookingPages } from './bookingPages'
 const bangkokDay = (value: string) => new Date(Date.parse(value) + 7 * 3600000).toISOString().slice(0, 10)
 
 export interface DriverHistory {
-  id: string; reference: string; status: string; appointmentAt: string
+  id: string; reference: string; direction?: TripDirection; status: string; appointmentAt: string
   villageNumber?: number; villageName?: string; hospitalName?: string; vehicleName?: string | null; originName?: string | null
   plannedDepartureAt?: string | null; plannedPickupAt?: string | null; plannedArrivalAt?: string | null
   startedAt?: string | null; departedAt?: string | null; pickedUpAt?: string | null; handoverAt?: string | null; endedAt?: string | null
   endReason?: 'requester_cancelled' | 'staff_cancelled' | 'pickup_failed' | 'incident' | 'expired' | null
 }
 // Only these fields are kept for finished work: no patient name, contact or address.
-const historyFields = ['id', 'reference', 'status', 'appointmentAt', 'villageNumber', 'villageName', 'hospitalName', 'vehicleName', 'originName',
+const historyFields = ['id', 'reference', 'direction', 'status', 'appointmentAt', 'villageNumber', 'villageName', 'hospitalName', 'vehicleName', 'originName',
   'plannedDepartureAt', 'plannedPickupAt', 'plannedArrivalAt', 'startedAt', 'departedAt', 'pickedUpAt', 'handoverAt', 'endedAt', 'endReason'] as const
 export type DriverPhase = 'assigned' | 'started' | 'going_to_pickup' | 'patient_onboard' | 'going_to_hospital' | 'delivered'
 export const driverStages: DriverPhase[] = ['assigned', 'started', 'going_to_pickup', 'patient_onboard', 'going_to_hospital', 'delivered']
 export const driverLabels: Record<DriverPhase, string> = { assigned: 'ได้รับมอบหมาย', started: 'เริ่มงานแล้ว · ยังไม่ออกจากต้นทาง', going_to_pickup: 'กำลังไปรับผู้ป่วย', patient_onboard: 'รับผู้ป่วยขึ้นรถแล้ว', going_to_hospital: 'กำลังเดินทางไปโรงพยาบาล', delivered: 'ส่งถึงโรงพยาบาล' }
+/** FR-058: the same steps in words that fit where the patient is going. */
+export const driverLabel = (phase: DriverPhase, direction?: TripDirection) => direction === 'TO_HOME'
+  ? ({ going_to_hospital: 'กำลังเดินทางกลับบ้าน', delivered: 'ส่งผู้ป่วยถึงบ้านแล้ว' } as Partial<Record<DriverPhase, string>>)[phase] ?? driverLabels[phase] : driverLabels[phase]
 export function driverStage(booking: Booking): DriverPhase {
   return booking.apiStatus === 'ASSIGNED' ? booking.startedAt ? 'started' : 'assigned' : booking.apiStatus === 'PICKING_UP' ? 'going_to_pickup' : booking.apiStatus === 'PICKED_UP' ? 'patient_onboard' : booking.apiStatus === 'IN_TRANSIT' ? 'going_to_hospital' : 'delivered'
 }
@@ -27,7 +31,7 @@ export function nextDriverCommand(phase: DriverPhase) {
   return { assigned: 'START_TRIP', started: 'DEPART_ORIGIN', going_to_pickup: 'CONFIRM_PICKUP', patient_onboard: 'DEPART_FOR_HOSPITAL', going_to_hospital: 'CONFIRM_HANDOVER', delivered: '' }[phase]
 }
 /** FR-021: the driver's very next trip that day and when to leave for it, only when that is before this trip
- *  reaches the hospital. Worked back from the last trip, so an early later trip also moves the ones before it. */
+ *  ends. Worked back from the last trip, so an early later trip also moves the ones before it. */
 export function closeNextTrip(booking: Booking, trips: Booking[]) {
   if (!booking.schedule || ['completed', 'cancelled'].includes(booking.status)) return undefined
   const day = bangkokDay(booking.schedule.departureAt)
@@ -59,7 +63,7 @@ export function driverError(error: unknown) {
   return known ?? dispatcherError(error)
 }
 /** FR-056: own assigned trip whose appointment day passed before Start Trip, until the dispatcher closes it. */
-export interface DriverMissedTrip { id: string; reference: string; appointmentAt: string; departureAt: string; pickupAt: string; villageNumber: number; villageName: string; hospitalName: string }
+export interface DriverMissedTrip { id: string; reference: string; direction?: TripDirection; appointmentAt: string; departureAt: string; pickupAt: string; villageNumber: number; villageName: string; hospitalName: string }
 export function useDriverData(showFuture: boolean) {
   const session = useStaffSession()
   const [data, setData] = useState<{ jobs: Booking[]; history: DriverHistory[]; future: Booking[]; missed: DriverMissedTrip[] } | null>(null)

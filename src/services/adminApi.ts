@@ -22,7 +22,7 @@ interface AdminAudit { id: string; action: string; entityType: string; entityId?
 const tripActions: Record<string, string> = {
   APPROVE: 'อนุมัติคำขอ', UNDO_APPROVE: 'เลิกทำการอนุมัติ', REJECT: 'ปฏิเสธคำขอ', CONFIRM_SCHEDULE: 'ยืนยันตาราง', ASSIGN: 'มอบหมายรถและคนขับ',
   MODIFY_ASSIGNMENT: 'เปลี่ยนรถ คนขับ หรือตาราง', START_TRIP: 'เริ่มงาน', UNDO_START: 'ย้อนการเริ่มงาน', DEPART_ORIGIN: 'ออกจากต้นทาง',
-  CONFIRM_PICKUP: 'รับผู้ป่วยขึ้นรถ', DEPART_FOR_HOSPITAL: 'ออกเดินทางไปโรงพยาบาล', CONFIRM_HANDOVER: 'ส่งถึงโรงพยาบาล', CANCEL: 'ยกเลิก',
+  CONFIRM_PICKUP: 'รับผู้ป่วยขึ้นรถ', DEPART_FOR_HOSPITAL: 'ออกเดินทางพร้อมผู้ป่วย', CONFIRM_HANDOVER: 'ส่งถึงโรงพยาบาล', CANCEL: 'ยกเลิก',
   FAILED_PICKUP: 'รับผู้ป่วยไม่ได้', REPORT_INCIDENT: 'รายงานเหตุขัดข้อง', RESOLVE_INCIDENT: 'แก้ไขเหตุขัดข้อง', ABORT: 'ยุติการเดินทาง',
   CONFIRM_READY: 'ยืนยันความพร้อม', CORRECT_MILESTONE: 'แก้สถานะที่บันทึกผิด', REVISE_DESTINATION: 'เปลี่ยนโรงพยาบาลหลังรับผู้ป่วย', ACCEPT_CONFIGURATION: 'ยอมรับตารางที่คำนวณใหม่',
 }

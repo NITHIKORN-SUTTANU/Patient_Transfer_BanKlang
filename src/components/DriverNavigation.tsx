@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BookingButton } from './BookingUI'
 
-export function DriverNavigation({ latitude, longitude }: { latitude: number; longitude: number }) {
+export function DriverNavigation({ latitude, longitude, target }: { latitude: number; longitude: number; /** What the driver is being taken to, for the labels. */ target: string }) {
   const [origin, setOrigin] = useState<{ latitude: number; longitude: number } | null>(null)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
@@ -33,8 +33,8 @@ export function DriverNavigation({ latitude, longitude }: { latitude: number; lo
       setMessage(error.code === 1 ? 'ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง กรุณาอนุญาต GPS หรือเลือกจุดเริ่มต้นใน Google Maps' : 'หาตำแหน่งคนขับไม่สำเร็จ กรุณาลองใหม่ หรือเลือกจุดเริ่มต้นใน Google Maps')
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 })
   }
-  if (!valid) return <p role="alert">พิกัดจุดรับไม่ถูกต้อง กรุณาติดต่อผู้จองเพื่อยืนยันจุดรับ</p>
-  return <section aria-label="นำทางไปจุดรับ">
+  if (!valid) return <p role="alert">พิกัด{target}ไม่ถูกต้อง กรุณาติดต่อผู้จองเพื่อยืนยัน{target}</p>
+  return <section aria-label={`นำทางไป${target}`}>
     <BookingButton secondary className="driver-button driver-origin-toggle" aria-pressed={!!origin} disabled={loading} onClick={locate}>{loading ? 'กำลังค้นหาจุดเริ่มต้น…' : origin ? <><span aria-hidden="true">✓</span><span>ใช้ตำแหน่งของคุณแล้ว · <span className="driver-origin-cancel">ยกเลิก</span></span></> : 'ใช้ตำแหน่งของฉันเป็นจุดเริ่มต้น'}</BookingButton>
     {message && <p role="status" className="driver-helper">{message}</p>}
     <a className="booking-button driver-button" href={`https://www.google.com/maps/dir/?${params}`} target="_blank" rel="noopener noreferrer">นำทางด้วย Google Maps</a>

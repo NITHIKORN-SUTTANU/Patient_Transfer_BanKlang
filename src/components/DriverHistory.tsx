@@ -2,11 +2,12 @@ import { Link } from 'react-router'
 import type { DriverHistory } from '../services/driverApi'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { ServiceSymbol } from './ServiceSymbol'
+import { DirectionLabel } from './DirectionLabel'
 
 type Tone = 'done' | 'stopped' | 'problem'
 // How a finished trip ended, in the driver's words, and the colour of its marker.
 function outcome(trip: DriverHistory): { label: string; tone: Tone } {
-  if (trip.status === 'COMPLETED') return { label: 'ส่งถึงโรงพยาบาลแล้ว', tone: 'done' }
+  if (trip.status === 'COMPLETED') return { label: trip.direction === 'TO_HOME' ? 'ส่งผู้ป่วยถึงบ้านแล้ว' : 'ส่งถึงโรงพยาบาลแล้ว', tone: 'done' }
   if (trip.endReason === 'pickup_failed') return { label: 'รับผู้ป่วยไม่สำเร็จ', tone: 'problem' }
   if (trip.endReason === 'incident' || trip.status === 'ABORTED') return { label: 'ยุติเพราะเหตุขัดข้อง', tone: 'problem' }
   if (trip.endReason === 'expired') return { label: 'เลยวันนัด', tone: 'stopped' }
@@ -16,6 +17,9 @@ function outcome(trip: DriverHistory): { label: string; tone: Tone } {
 }
 const time = (at?: string | null) => at ? `${dispatchTime(at)} น.` : null
 const village = (trip: DriverHistory) => trip.villageName ? `หมู่ ${trip.villageNumber} ${trip.villageName}` : 'ไม่ระบุหมู่บ้าน'
+const hospital = (trip: DriverHistory) => trip.hospitalName ?? 'ไม่ระบุโรงพยาบาล'
+// Where the patient was collected and delivered (FR-058).
+const ends = (trip: DriverHistory) => trip.direction === 'TO_HOME' ? [hospital(trip), village(trip)] : [village(trip), hospital(trip)]
 const dayOf = (trip: DriverHistory) => dispatchDate(trip.plannedPickupAt ?? trip.appointmentAt)
 
 /** Finished work as compact cards, newest first, grouped by day. Each card opens what happened on that trip. */
@@ -31,13 +35,14 @@ export function DriverHistoryList({ trips }: { trips: DriverHistory[] }) {
     <h2>{day}</h2>
     <ul>{list.map(trip => {
       const { label, tone } = outcome(trip)
+      const [from, to] = ends(trip)
       // Completed: pickup to handover. Ended after starting: when it ended. Never started: the planned pickup.
       const span = trip.pickedUpAt && trip.handoverAt ? `${dispatchTime(trip.pickedUpAt)}–${dispatchTime(trip.handoverAt)} น.`
         : trip.startedAt ? time(trip.endedAt) : trip.plannedPickupAt ? `นัดรับ ${time(trip.plannedPickupAt)}` : null
       // The link's name is its visible text (voice control users say what they see); hidden words replace the arrows.
       return <li key={trip.id}><Link className={`driver-history-item is-${tone}`} to={`/driver/history?trip=${encodeURIComponent(trip.id)}`}>
         <span className="driver-history-line"><i aria-hidden="true" /><strong>{label}</strong>{span && <time> {span}</time>}</span>
-        <span className="driver-history-place"> {village(trip)} <span aria-hidden="true">→</span><span className="sr-only">ไป</span> {trip.hospitalName ?? 'ไม่ระบุโรงพยาบาล'}</span>
+        <span className="driver-history-place"> {from} <span aria-hidden="true">→</span><span className="sr-only">ไป</span> {to}</span>
         <span className="driver-history-open" aria-hidden="true">›</span><span className="sr-only"> ดูรายละเอียด</span>
       </Link></li>
     })}</ul>
@@ -47,17 +52,19 @@ export function DriverHistoryList({ trips }: { trips: DriverHistory[] }) {
 /** What happened on one finished trip: outcome, then planned and actual times along the route. */
 export function DriverHistoryDetails({ trip }: { trip: DriverHistory }) {
   const { label, tone } = outcome(trip)
+  const [from, to] = ends(trip), toHome = trip.direction === 'TO_HOME'
   const stops: { kind: string; place: string; planned?: string | null; actual?: string | null; className: string }[] = [
     { kind: 'ออกจากต้นทาง', place: trip.originName || 'ต้นทาง', planned: trip.plannedDepartureAt, actual: trip.departedAt, className: 'is-origin' },
-    { kind: 'รับผู้ป่วย', place: village(trip), planned: trip.plannedPickupAt, actual: trip.pickedUpAt, className: 'is-pickup' },
-    { kind: 'ถึงโรงพยาบาล', place: trip.hospitalName ?? 'ไม่ระบุโรงพยาบาล', planned: trip.plannedArrivalAt, actual: trip.handoverAt, className: 'is-hospital' },
+    { kind: 'รับผู้ป่วย', place: from, planned: trip.plannedPickupAt, actual: trip.pickedUpAt, className: 'is-pickup' },
+    { kind: toHome ? 'ถึงบ้าน' : 'ถึงโรงพยาบาล', place: to, planned: trip.plannedArrivalAt, actual: trip.handoverAt, className: toHome ? 'is-home' : 'is-hospital' },
   ]
   return <div className="driver-sheet driver-history-sheet">
     <section className="driver-sheet-summary" aria-labelledby="driver-history-outcome">
       <p className="driver-sheet-when"><span><ServiceSymbol kind="calendar" />{dayOf(trip)}</span>{trip.vehicleName && <span><ServiceSymbol kind="vehicle" />{trip.vehicleName}</span>}</p>
       <p className={`driver-history-badge is-${tone}`}><i aria-hidden="true" />ผลการเดินทาง</p>
       <h2 id="driver-history-outcome">{label}</h2>
-      <p className="driver-history-note">นัดหมาย {dispatchDate(trip.appointmentAt)} เวลา {dispatchTime(trip.appointmentAt)} น.{trip.startedAt && ` · เริ่มงาน ${time(trip.startedAt)}`}{tone !== 'done' && trip.endedAt && ` · จบงาน ${time(trip.endedAt)}`}</p>
+      <DirectionLabel direction={trip.direction} />
+      <p className="driver-history-note">{toHome ? 'ให้ไปรับ' : 'นัดหมาย'} {dispatchDate(trip.appointmentAt)} เวลา {dispatchTime(trip.appointmentAt)} น.{trip.startedAt && ` · เริ่มงาน ${time(trip.startedAt)}`}{tone !== 'done' && trip.endedAt && ` · จบงาน ${time(trip.endedAt)}`}</p>
     </section>
     <section className="driver-sheet-route" aria-labelledby="driver-history-route">
       <h2 id="driver-history-route">เส้นทางที่เกิดขึ้นจริง</h2>

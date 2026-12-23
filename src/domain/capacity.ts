@@ -1,3 +1,4 @@
+import type { TripDirection } from './direction.ts'
 import { SUPPORTED_HOSPITALS } from '../data/realisticSeed.ts'
 import { type Mobility } from './scheduling.ts'
 
@@ -36,6 +37,7 @@ export interface CapacityBookingInput {
   assistance?: string
   hospitalId?: string
   hospitalName?: string
+  direction?: TripDirection
   vehicleId?: string | null
   schedule?: {
     departureAt?: string
@@ -137,16 +139,20 @@ export function computeBackwardBlockedWindow(
     travelMinutes?: number
     deadheadMinutes?: number
     existingSchedule?: CapacityBookingInput['schedule']
+    /** FR-058: a trip home is planned forward from the chosen collection time. */
+    direction?: TripDirection
   } = {},
 ): BackwardBlockedWindow | null {
   const apptMs = Date.parse(appointmentAt)
   if (!Number.isFinite(apptMs)) return null
 
   const travelMinutes = options.travelMinutes ?? estimateHospitalTravelMinutes(options.hospitalName || options.hospitalId)
-  const deadheadMinutes = options.deadheadMinutes ?? DEFAULT_DEADHEAD_MINUTES
+  const toHome = options.direction === 'TO_HOME'
+  // On a trip home the empty leg is the one to the hospital.
+  const deadheadMinutes = options.deadheadMinutes ?? (toHome ? travelMinutes : DEFAULT_DEADHEAD_MINUTES)
   const returnMinutes = travelMinutes
 
-  const targetArrivalMs = apptMs - PREPARATION_BUFFER_MINUTES * MINUTE
+  const targetArrivalMs = toHome ? apptMs + travelMinutes * MINUTE : apptMs - PREPARATION_BUFFER_MINUTES * MINUTE
   const calcPickupMs = targetArrivalMs - travelMinutes * MINUTE
   const calcDepartureMs = calcPickupMs - deadheadMinutes * MINUTE
 
@@ -231,6 +237,7 @@ function canFitCandidate(
       hospitalId: b.hospitalId,
       hospitalName: b.hospitalName,
       existingSchedule: b.schedule,
+      direction: b.direction,
     })
     if (!win) continue
     if (!intervalsOverlap(win.startMs, win.endMs, candidateWindow.startMs, candidateWindow.endMs)) {
@@ -286,6 +293,7 @@ export function checkCitizenSlotCapacity(params: {
   appointmentAt: string
   hospitalId?: string
   hospitalName?: string
+  direction?: TripDirection
   mobility?: string
   vehicles: CapacityVehicleInput[]
   existingBookings: CapacityBookingInput[]
@@ -299,6 +307,7 @@ export function checkCitizenSlotCapacity(params: {
   const window = computeBackwardBlockedWindow(params.appointmentAt, {
     hospitalId: params.hospitalId,
     hospitalName: params.hospitalName,
+    direction: params.direction,
   }) ?? {
     appointmentAt: params.appointmentAt,
     departureAt: params.appointmentAt,
@@ -368,6 +377,7 @@ export function checkCitizenSlotCapacity(params: {
     const altWindow = computeBackwardBlockedWindow(candidateIso, {
       hospitalId: params.hospitalId,
       hospitalName: params.hospitalName,
+      direction: params.direction,
     })
     if (!altWindow) continue
     // Ensure vehicle departure is within service hours (>= 06:00 Bangkok).
