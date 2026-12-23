@@ -45,7 +45,7 @@
     "test:notifications:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/notifications-postgres.spec.ts --workers=1",
     "test:capacity:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/capacity-postgres.spec.ts --workers=1",
     "test:review:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/review-postgres.spec.ts --workers=1",
-    "test:reports": "node --test tests/monthly-report.test.mjs",
+    "test:reports": "node --experimental-strip-types --test tests/monthly-report.test.mjs",
     "test:reports:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/reports-postgres.spec.ts tests/monthly-postgres.spec.ts --workers=1",
     "test:messages": "node --experimental-strip-types --test tests/message-policy.test.mjs",
     "test:messages:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/message-matrix-postgres.spec.ts --workers=1",

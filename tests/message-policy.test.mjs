@@ -56,3 +56,19 @@ test('enqueue deduplicates resolved account identity across roster and owner rol
  assert.equal(notifications.length,1);assert.equal(notifications[0][1],'owner');assert.equal(notifications[0][6].audience,'citizen')
  assert.equal(notifications[0][3],'event:recipient:owner');assert.equal(alerts.length,1)
 })
+test('FR-058 a trip home reads as a trip home in every message; other messages are unchanged',()=>{
+ const events=['REQUEST_RECEIVED','TRIP_APPROVE','TRIP_UNDO_APPROVE','SCHEDULE_CONFIRMED','ASSIGNED','ASSIGNMENT_CHANGED','TRIP_REJECT','TRIP_CANCEL','TRIP_FAILED_PICKUP','TRIP_REPORT_INCIDENT','TRIP_RESOLVE_INCIDENT',
+  'TRIP_START_TRIP','TRIP_UNDO_START','TRIP_DEPART_ORIGIN','TRIP_CONFIRM_PICKUP','TRIP_DEPART_FOR_HOSPITAL','TRIP_CONFIRM_HANDOVER','TRIP_ABORT','TRIP_CORRECT_MILESTONE']
+ const home={...row,direction:'TO_HOME'}
+ for(const audience of ['citizen','driver']) for(const event of events) {
+  const text=renderNotification(messageSnapshot(home,event,audience,now),origin)
+  assert.doesNotMatch(text,/ไปโรงพยาบาล|ถึงโรงพยาบาล|วันนัด/,`${audience} ${event}`)
+  const outbound=messageSnapshot(row,event,audience,now)
+  assert.ok(!Object.hasOwn(outbound,'direction'))
+  assert.equal(renderNotification(messageSnapshot({...row,direction:'TO_HOSPITAL'},event,audience,now),origin),renderNotification(outbound,origin))
+ }
+ const assigned=renderNotification(messageSnapshot(home,'ASSIGNED','citizen',now),origin)
+ assert.match(assigned,/วันเดินทางกลับ: 15 มกราคม 2573 เวลา 09:00 น\./);assert.match(assigned,/คาดว่าจะถึงบ้าน: 08:40 น\./);assert.match(assigned,/ที่โรงพยาบาล/)
+ assert.match(renderNotification(messageSnapshot(home,'TRIP_CONFIRM_HANDOVER','citizen',now),origin),/ผู้ป่วยเดินทางถึงบ้านเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ/)
+ assert.match(renderNotification(messageSnapshot(home,'TRIP_DEPART_FOR_HOSPITAL','citizen',now),origin),/รถกำลังเดินทางกลับบ้าน/)
+})

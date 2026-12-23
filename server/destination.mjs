@@ -19,6 +19,7 @@ export async function reviseDestination(client,row,user,body,route,now,preview=f
     check(!used,409,'Event identifier reused')
   }
   check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(row.revision)&&Number.isSafeInteger(body.expectedExecutionVersion)&&body.expectedExecutionVersion===row.execution_version,409,'Booking or execution changed; reload')
+  check(row.direction!=='TO_HOME',409,'Destination revision is not available for trips home')
   check(['PICKED_UP','IN_TRANSIT'].includes(row.status)&&row.started_at&&row.schedule_id,409,'Destination revision requires actual pickup on an active assignment')
   check(body.confirmedPhase===row.status,409,'Confirmed physical phase must match current phase')
   const reason=text(body.reason,'destination revision reason',1000)

@@ -29,6 +29,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
   let pool,server,created=false
   let now=stamp('12','06:00')
   let routingUnavailable=false
+  const routed=[]
   try {
     await admin.connect();await admin.query(`CREATE DATABASE "${databaseName}"`);created=true
     url.pathname=`/${databaseName}`
@@ -59,7 +60,8 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       if(token==='synthetic-verified-token') return {subject:`U${'a'.repeat(32)}`,name:'Synthetic verified citizen'}
       if(token==='synthetic-staff-token') return {subject:`U${'c'.repeat(32)}`,name:'Must not replace staff'}
       throw new ApiError(401,'Invalid LINE token')
-    },noticeText:'Synthetic transport privacy notice for tests only',onError:error=>process.stderr.write(`Internal test error ${error.code}: ${error.message}\n`),route:async(from)=>{
+    },noticeText:'Synthetic transport privacy notice for tests only',onError:error=>process.stderr.write(`Internal test error ${error.code}: ${error.message}\n`),route:async(from,to)=>{
+      routed.push([from.id??'home',to.id??'home'])
       if(routingUnavailable) throw new ApiError(503,'Routing unavailable')
       return {minutes:from.kind==='pickup'?5:from.kind?15:35,source:'synthetic-test'}
     }})
@@ -1010,7 +1012,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal(all.length,n);assert.ok(pages>1,'pages are followed')
       assert.deepEqual(all.map(row=>row.id),(await request('/admin/trips?month=2030-01&limit=100','admin')).trips.map(row=>row.id),'paging keeps the newest-first order')
       assert.equal(new Set(all.map(row=>row.id)).size,all.length)
-      const allowed=['id','reference','status','appointmentAt','startedAt','handoverAt','villageNumber','villageName','hospitalName','vehicleName','vehiclePlate','driverName','endReason']
+      const allowed=['id','reference','direction','status','appointmentAt','startedAt','handoverAt','villageNumber','villageName','hospitalName','vehicleName','vehiclePlate','driverName','endReason']
       for(const row of all) assert.deepEqual(Object.keys(row).sort(),[...allowed].sort())
       const text=JSON.stringify(all)
       for(const secret of ['Synthetic patient','0800000000','Synthetic address','18.59']) assert.equal(text.includes(secret),false,secret)
@@ -1051,7 +1053,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const missed=(await request('/driver/missed','driver')).trips
       const mine=missed.find(row=>row.id===scheduled.id)
       assert.ok(mine,'missed trip listed')
-      assert.deepEqual(Object.keys(mine).sort(),['appointmentAt','departureAt','hospitalName','id','pickupAt','reference','villageName','villageNumber'])
+      assert.deepEqual(Object.keys(mine).sort(),['appointmentAt','departureAt','direction','hospitalName','id','pickupAt','reference','villageName','villageNumber'])
       await request('/driver/missed','officer',undefined,403)
       for(const booking of [requested,approved,scheduled]) {
         const closed=await command(booking,'CANCEL',expired)
@@ -1074,6 +1076,85 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const audited=JSON.stringify(audit.filter(row=>row.entityType!=='drivers'))
       for(const secret of ['Synthetic patient','0800000000','Synthetic address']) assert.equal(audited.includes(secret),false,secret)
       await request('/admin/audit','officer',undefined,403)
+    })
+    await t.test('FR-058 hospital-to-home bookings use the same flow, worked forward from the collection time',async()=>{
+      // Earlier tests end these accounts' sessions; sign them in again.
+      for(const role of ['driver','other']) {
+        await pool.query('UPDATE patient_transfer.users SET active=true WHERE id=$1',[ids[role]])
+        tokens[role]=newToken()
+        await pool.query(`INSERT INTO patient_transfer.auth_sessions(user_id,token_hash,access_version,created_at,expires_at)
+          SELECT id,$1,access_version,'2029-01-01T00:00:00Z','2031-01-01T00:00:00Z' FROM patient_transfer.users WHERE id=$2`,[tokenHash(tokens[role]),ids[role]])
+      }
+      const limit=async bookingsPerHour=>request('/admin/booking-limit','admin',{bookingsPerHour,expectedRevision:(await request('/admin/service-data','admin')).settings.revision})
+      const at=clock=>({appointmentAt:`2030-03-19T${clock}:00+07:00`}),home={direction:'TO_HOME'}
+      const same=(actual,clock)=>assert.equal(new Date(actual).toISOString(),new Date(at(clock).appointmentAt).toISOString())
+      const plan=async(booking,extra={})=>{
+        const body=()=>({...scheduleBody(booking),originLocationId:booking.depotLocationId,...extra})
+        booking=await command(booking,'APPROVE')
+        booking=await request(`/bookings/${booking.id}/schedule`,'officer',body())
+        return request(`/bookings/${booking.id}/assignment`,'officer',body())
+      }
+      try {
+        // One hourly limit for both directions together (owner decision 23 December 2026).
+        await limit(1)
+        const outbound=await intake('19',at('09:00'))
+        assert.equal(outbound.direction,'TO_HOSPITAL')
+        assert.equal((await intake('19',{...at('09:00'),...home},422)).details.code,'BOOKING_HOUR_FULL')
+        let trip=await intake('19',{...at('14:00'),...home})
+        assert.equal(trip.direction,'TO_HOME')
+        assert.equal((await intake('19',at('14:00'),422)).details.code,'BOOKING_HOUR_FULL')
+        assert.deepEqual((await request('/booking-slots?date=2030-03-19','citizen')).fullHours,[9,14])
+        for(const direction of ['HOME','',null]) assert.equal((await intake('19',{...at('11:00'),direction},400)).details.field,'direction')
+
+        // Neither another citizen nor a driver it is not assigned to can open it.
+        for(const role of ['other','driver']) await request(`/bookings/${trip.id}`,role,undefined,403)
+        routed.length=0
+        trip=await plan(trip)
+        const {rows:[place]}=await pool.query('SELECT hospital_location_snapshot AS hospital FROM patient_transfer.bookings WHERE id=$1',[trip.id])
+        assert.deepEqual(routed.slice(-2),[[trip.depotLocationId,place.hospital],[place.hospital,trip.id]])
+        same(trip.schedule.pickupAt,'14:00');same(trip.schedule.departureAt,'13:45');same(trip.schedule.arrivalAt,'14:15')
+        assert.ok(Number.isFinite(trip.hospitalLatitude)&&Number.isFinite(trip.hospitalLongitude))
+        assert.equal((await pool.query('SELECT direction FROM patient_transfer.schedules WHERE booking_id=$1 AND committed',[trip.id])).rows[0].direction,'TO_HOME')
+
+        // A dispatcher's time change moves the collection with it.
+        const change=clock=>request(`/bookings/${trip.id}/modification`,'officer',{...scheduleBody(trip),originLocationId:trip.depotLocationId,reason:'Synthetic time change',bookingChanges:at(clock)})
+        trip=await change('15:00');same(trip.schedule.pickupAt,'15:00')
+        trip=await change('14:00');same(trip.schedule.pickupAt,'14:00')
+
+        // The vehicle ends at the patient's home, so no later trip can start "from that hospital".
+        let later=await command(await intake('19',at('16:00')),'APPROVE')
+        const chained=await request(`/bookings/${later.id}/schedule`,'officer',{...scheduleBody(later),originLocationId:place.hospital,originKind:'previous_hospital',previousBookingId:trip.id},409)
+        assert.ok(chained.details.some(issue=>issue.code==='LOCATION'))
+
+        // Same patient, time and hospital the other way is a different trip, not a duplicate.
+        await limit(20)
+        const opposite=await intake('19',at('14:00')),twin=await intake('19',{...at('14:00'),...home})
+        const duplicates=(await request(`/bookings/${trip.id}/review`)).duplicates.map(row=>row.id)
+        assert.ok(duplicates.includes(twin.id));assert.ok(!duplicates.includes(opposite.id))
+
+        now=at('13:40').appointmentAt
+        trip=await command(trip,'START_TRIP',{},'driver');trip=await command(trip,'DEPART_ORIGIN',{},'driver')
+        now=at('14:00').appointmentAt;trip=await command(trip,'CONFIRM_PICKUP',{},'driver')
+        assert.equal(trip.direction,'TO_HOME')
+        const refused=await request(`/bookings/${trip.id}/destination-preview`,'officer',{expectedRevision:trip.revision,expectedExecutionVersion:trip.executionVersion,hospitalId:ids.hospital,reason:'Synthetic',
+          currentLocation:{latitude:18.6,longitude:99,label:'Synthetic'},confirmedAt:now,confirmedPhase:'PICKED_UP'},409)
+        assert.match(refused.error,/not available for trips home/)
+        trip=await command(trip,'DEPART_FOR_HOSPITAL',{},'driver')
+        now=at('14:20').appointmentAt;trip=await command(trip,'CONFIRM_HANDOVER',{},'driver')
+        assert.equal(trip.status,'COMPLETED');assert.equal(trip.resourceHold,true)
+        assert.equal((await request('/driver/history','driver')).bookings.find(row=>row.id===trip.id).direction,'TO_HOME')
+        assert.equal((await request('/admin/trips?month=2030-03&status=COMPLETED','admin')).trips.find(row=>row.id===trip.id).direction,'TO_HOME')
+        // The driver's next Start Trip still confirms readiness after a normal trip home.
+        later=await request(`/bookings/${later.id}`)
+        const body=()=>({...scheduleBody(later),originLocationId:later.depotLocationId})
+        later=await request(`/bookings/${later.id}/schedule`,'officer',body());later=await request(`/bookings/${later.id}/assignment`,'officer',body())
+        now=at('15:00').appointmentAt;later=await command(later,'START_TRIP',{},'driver')
+        assert.ok(later.startedAt)
+        const {rows:messages}=await pool.query('SELECT message_data FROM patient_transfer.notifications WHERE booking_id=ANY($1::uuid[])',[[trip.id,outbound.id]])
+        assert.ok(messages.length>3)
+        for(const {message_data:data} of messages) assert.equal(data.direction,data.reference===trip.reference?'TO_HOME':undefined)
+        later=await command(later,'UNDO_START',{reason:'Synthetic correction'});await command(later,'CANCEL',{reason:'Synthetic cleanup'})
+      } finally {await limit(20)}
     })
   } finally {
     if(server) {server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}

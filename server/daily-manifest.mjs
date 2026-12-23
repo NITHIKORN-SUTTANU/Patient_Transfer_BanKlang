@@ -12,7 +12,7 @@ export async function dailyManifest(client,user,date,asOf) {
  check(user.role==='dispatcher',403,'Dispatcher manifest authority required')
  // One SQL statement provides one MVCC dataset, including released committed
  // schedules, actual event history and latest continuation. No UI row limit applies.
- const {rows}=await client.query(`SELECT b.id,b.reference,b.patient_name,b.requester_name,b.contact_phone,b.pickup_address,b.landmark,b.appointment_at,b.status,b.mobility,
+ const {rows}=await client.query(`SELECT b.id,b.reference,b.direction,b.patient_name,b.requester_name,b.contact_phone,b.pickup_address,b.landmark,b.appointment_at,b.status,b.mobility,
   to_json(b.assistance) AS assistance,b.village_id,sv.village_number,sv.name AS village_name,
   ST_Y(b.pickup_point::geometry) AS latitude,ST_X(b.pickup_point::geometry) AS longitude,
   coalesce(json_agg(json_build_object(
@@ -46,7 +46,7 @@ export async function dailyManifest(client,user,date,asOf) {
    driverName:currentLabel(a.driverName,a.currentDriverName),originName:currentLabel(a.originName,a.currentOriginName),
    hospitalName:a.hospitalName??a.recordedHospitalName??currentLabel(null,a.currentHospitalName),legacyLabels:!a.driverName||!a.vehicleName||!a.originName}))
   const latest=assignments.at(-1),leg=row.route_legs.filter(r=>r.scheduleId===latest.scheduleId).at(-1)
-  return {id:row.id,reference:row.reference,appointmentAt:row.appointment_at.toISOString(),patientName:row.patient_name,requesterName:row.requester_name,contactPhone:row.contact_phone,
+  return {id:row.id,reference:row.reference,direction:row.direction,appointmentAt:row.appointment_at.toISOString(),patientName:row.patient_name,requesterName:row.requester_name,contactPhone:row.contact_phone,
    pickupAddress:row.pickup_address,landmark:row.landmark,latitude:row.latitude,longitude:row.longitude,villageId:row.village_id,villageNumber:row.village_number,villageName:row.village_name,
    mobility:row.mobility,assistance:row.assistance,status:row.status,outcome:row.status==='CANCELLED'?(row.events.some(e=>e.type==='FAILED_PICKUP')?'failed_pickup':'other_cancelled'):row.status.toLowerCase(),
    assignment:latest,assignments,routeLegs:row.route_legs,hospitalName:leg?.hospitalName??latest.hospitalName,

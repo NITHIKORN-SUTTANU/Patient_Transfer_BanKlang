@@ -57,7 +57,7 @@ export async function authenticate(client,request,now,lock=false) {
 }
 function publicBooking(row,user) {
   const leg=row.active_route_leg
-  const result={id:row.id,reference:row.reference,status:row.status,revision:Number(row.revision),executionVersion:row.execution_version,
+  const result={id:row.id,reference:row.reference,direction:row.direction,status:row.status,revision:Number(row.revision),executionVersion:row.execution_version,
     patientName:row.patient_name,hospitalId:leg?.hospital_id??row.hospital_id,appointmentAt:row.appointment_at,startedAt:row.started_at,originName:row.origin_name,vehicleName:row.vehicle_name,
     hospitalName:leg?.hospital_name??row.hospital_name_snapshot,hospitalLocationId:leg?.hospital_location_id??row.hospital_location_snapshot,depotLocationId:row.depot_location_snapshot,
     destinationRevision:leg?{version:leg.version,arrivalAt:leg.arrival_at,readyAt:leg.ready_at,latenessSeconds:leg.lateness_seconds,appointmentLatenessSeconds:leg.appointment_lateness_seconds,originalHospitalName:row.hospital_name_snapshot,originalArrivalAt:row.original_arrival_at,recordedAt:leg.recorded_at}:null,
@@ -65,6 +65,8 @@ function publicBooking(row,user) {
     schedule:row.schedule_id?{departureAt:row.departure_at,pickupAt:row.pickup_at,arrivalAt:row.arrival_at,readyAt:row.ready_at,pickupWaitingMinutes:row.pickup_waiting_seconds/60,originLocationId:row.origin_location_id,originKind:row.origin_kind,...(user.role==='dispatcher'?{previousBookingId:row.previous_booking_id}:{})}:null}
   if(['citizen','driver','dispatcher'].includes(user.role)) Object.assign(result,{contactPhone:row.contact_phone,pickupAddress:row.pickup_address,
     latitude:row.latitude,longitude:row.longitude,mobility:row.mobility,assistance:row.assistance,landmark:row.landmark})
+  // FR-058: on a trip home the driver navigates to the hospital first.
+  if(['driver','dispatcher'].includes(user.role)) Object.assign(result,{hospitalLatitude:row.hospital_latitude,hospitalLongitude:row.hospital_longitude})
   // FR-032: the driver also needs the village and who to ask for when booking for someone else.
   if(user.role==='driver') Object.assign(result,{villageId:row.village_id,bookingFor:row.booking_for,...(row.booking_for==='other'?{requesterName:row.requester_name}:{})})
   if(['citizen','dispatcher'].includes(user.role)) Object.assign(result,{requesterName:row.requester_name,bookingFor:row.booking_for,villageId:row.village_id,patientProfileId:row.patient_profile_id,submittedAt:row.submitted_at,rejectionReason:row.rejection_reason})

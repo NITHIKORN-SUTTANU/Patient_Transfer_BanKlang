@@ -20,6 +20,12 @@ const names={
  TRIP_DEPART_FOR_HOSPITAL:'กำลังเดินทางไปโรงพยาบาล (IN_TRANSIT)',TRIP_CONFIRM_READY:'ยืนยันความพร้อมทรัพยากรหลังจบงานแล้ว',
  TRIP_CORRECT_MILESTONE:'แก้ไขสถานะที่บันทึกคลาดเคลื่อนแล้ว กรุณาตรวจสถานะล่าสุด',
 }
+// FR-058: wording that differs on a trip home; every other text fits both directions.
+const homeNames={
+ TRIP_CONFIRM_HANDOVER:'ส่งผู้ป่วยถึงบ้านแล้ว (COMPLETED)',
+ TRIP_ABORT:'ยุติการเดินทางโดยไม่ส่งถึงบ้าน (ABORTED) ติดต่อเทศบาลเพื่อทราบการจัดการต่อ ทรัพยากรยังรอยืนยันความพร้อม',
+ TRIP_DEPART_ORIGIN:'ออกจากต้นทางไปรับผู้ป่วยที่โรงพยาบาลแล้ว',TRIP_DEPART_FOR_HOSPITAL:'กำลังเดินทางกลับบ้าน (IN_TRANSIT)',
+}
 const terminal=['COMPLETED','CANCELLED','REJECTED','ABORTED']
 const stamp=value=>value instanceof Date?value.toISOString():value??null
 // The current destination: the latest revised route leg, else the booked hospital.
@@ -36,7 +42,7 @@ export function messageSnapshot(row,event,audience,now,meaning='changed') {
   :meaning==='removed'?'/driver':terminal.includes(row.status)?'/driver/history':`/driver/details?booking=${row.id}`
  if(audience==='driver') path=`/staff/login?next=${encodeURIComponent(path)}`
  const timing=['ASSIGNED','ASSIGNMENT_CHANGED','SCHEDULE_CONFIRMED','DESTINATION_CHANGED'].includes(event)&&meaning!=='removed'
- return {version:1,event,audience,reference:row.reference,status:row.status,meaning,recordedAt:now,linkPath:path,
+ return {version:1,event,audience,...(row.direction==='TO_HOME'?{direction:'TO_HOME'}:{}),reference:row.reference,status:row.status,meaning,recordedAt:now,linkPath:path,
   pickupAt:timing?stamp(schedule?.pickupAt??row.pickup_at):null,
   arrivalAt:timing?stamp(schedule?.arrivalAt??row.arrival_at):null,
   readyAt:null,
@@ -48,7 +54,7 @@ export function eventDescription(data) {
   if(data.meaning==='removed') return 'ยกเลิกการมอบหมายงานนี้จากคุณแล้ว (REMOVED) ไม่สามารถเปิดรายละเอียดงานเดิมได้ กรุณาตรวจรายการงานปัจจุบัน'
   if(data.meaning==='assigned') return 'คุณได้รับมอบหมายงานแทนทีมเดิมแล้ว (ASSIGNED) กรุณาตรวจงานและยืนยันก่อนเริ่ม'
  }
- return names[data.event]??'มีการอัปเดตคำขอรับส่ง กรุณาตรวจสอบสถานะล่าสุด'
+ return (data.direction==='TO_HOME'?homeNames[data.event]:undefined)??names[data.event]??'มีการอัปเดตคำขอรับส่ง กรุณาตรวจสอบสถานะล่าสุด'
 }
 export function approvedAppOrigin(value) {
  try {
@@ -83,6 +89,16 @@ const citizenText={
  TRIP_CONFIRM_READY:'มีการปรับปรุงข้อมูลการเดินทางของท่าน กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง',
  TRIP_CORRECT_MILESTONE:'มีการแก้ไขข้อมูลสถานะการเดินทางให้ถูกต้อง กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง',
 }
+const homeCitizenText={
+ REQUEST_RECEIVED:'เทศบาลได้รับคำขอรถรับผู้ป่วยจากโรงพยาบาลกลับบ้านของท่านแล้ว เจ้าหน้าที่จะตรวจสอบและแจ้งผลให้ทราบอีกครั้ง',
+ ASSIGNED:'เทศบาลได้จัดรถและคนขับสำหรับการเดินทางกลับบ้านของท่านเรียบร้อยแล้ว กรุณาเตรียมผู้ป่วยให้พร้อมที่โรงพยาบาลก่อนเวลารับ',
+ TRIP_FAILED_PICKUP:'คนขับไปรับที่โรงพยาบาลแล้วแต่ไม่สามารถรับผู้ป่วยได้ การเดินทางครั้งนี้จึงถูกยกเลิก หากยังต้องการเดินทาง กรุณาติดต่อเทศบาล',
+ TRIP_START_TRIP:'คนขับเริ่มงานแล้วและกำลังเตรียมออกเดินทางไปรับผู้ป่วย กรุณาเตรียมพร้อมที่โรงพยาบาล',
+ TRIP_DEPART_ORIGIN:'คนขับกำลังเดินทางไปรับที่โรงพยาบาล กรุณาเตรียมผู้ป่วยให้พร้อม',
+ TRIP_DEPART_FOR_HOSPITAL:'รถกำลังเดินทางกลับบ้าน',
+ TRIP_CONFIRM_HANDOVER:'ผู้ป่วยเดินทางถึงบ้านเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ',
+ TRIP_ABORT:'การเดินทางครั้งนี้สิ้นสุดลงก่อนถึงบ้าน กรุณาติดต่อเทศบาลเพื่อสอบถามรายละเอียด',
+}
 const thaiDateTime=value=>{
  const date=new Date(value)
  const day=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'long',year:'numeric'}).format(date)
@@ -101,14 +117,15 @@ function greeting(name) {
 }
 const shortReference=reference=>typeof reference==='string'&&reference.length>20?`${reference.slice(0,11)}…${reference.slice(-4)}`:reference
 function citizenMessage(data,link,profile,recipientName) {
- const lines=[greeting(recipientName),'',citizenText[data.event]??'มีการปรับปรุงข้อมูลการจองของท่าน กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง']
+ const home=data.direction==='TO_HOME'
+ const lines=[greeting(recipientName),'',(home?homeCitizenText[data.event]:undefined)??citizenText[data.event]??'มีการปรับปรุงข้อมูลการจองของท่าน กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง']
  const details=[]
  if(data.hospitalName) details.push(`โรงพยาบาล: ${data.hospitalName}`)
- if(data.appointmentAt) details.push(`วันนัด: ${thaiDateTime(data.appointmentAt)}`)
+ if(data.appointmentAt) details.push(`${home?'วันเดินทางกลับ':'วันนัด'}: ${thaiDateTime(data.appointmentAt)}`)
  // Same-day pickup/arrival show the time only, so the date is not repeated.
  const when=value=>data.appointmentAt&&bangkokDay(value)===bangkokDay(data.appointmentAt)?thaiTime(value):thaiDateTime(value)
  if(data.pickupAt) details.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับเบื้องต้น':'รถจะมารับ'}: ${when(data.pickupAt)}`)
- if(data.arrivalAt) details.push(`คาดว่าจะถึงโรงพยาบาล: ${when(data.arrivalAt)}`)
+ if(data.arrivalAt) details.push(`คาดว่าจะถึง${home?'บ้าน':'โรงพยาบาล'}: ${when(data.arrivalAt)}`)
  if(details.length) lines.push('',...details)
  lines.push('',`หมายเลขการจอง: ${shortReference(data.reference)}`,`ดูรายละเอียด: ${link}`)
  if(profile?.name) lines.push('',profile.name)
@@ -127,7 +144,7 @@ export function renderNotification(data,publicAppUrl,profile,recipientName) {
  }
  const lines=[`คำขอรับส่ง ${data.reference}`,eventDescription(data),`สถานะงานเมื่อบันทึก: ${data.status}`]
  if(data.pickupAt) lines.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับตามตารางเสนอ':'เวลารับที่ยืนยัน'} ${localTime(data.pickupAt)} น.`)
- if(data.arrivalAt) lines.push(`คาดถึงโรงพยาบาล ${localTime(data.arrivalAt)} น.`)
+ if(data.arrivalAt) lines.push(`คาดถึง${data.direction==='TO_HOME'?'บ้าน':'โรงพยาบาล'} ${localTime(data.arrivalAt)} น.`)
  lines.push(`ข้อมูลเหตุการณ์ ${localTime(data.recordedAt)} น. เปิดดูข้อมูลล่าสุดในระบบ`,new URL(data.linkPath,origin).href)
  return lines.join('\n')
 }

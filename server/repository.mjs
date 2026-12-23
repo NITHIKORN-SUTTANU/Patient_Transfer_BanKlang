@@ -3,6 +3,7 @@ import { transitionTrip } from '../src/domain/lifecycle.ts'
 import { assignProductionTrip, modifyProductionTrip } from '../src/domain/assignment.ts'
 import { confirmReservation, freeResources, overlappingTrips, routeMilliseconds } from '../src/domain/scheduling.ts'
 import { DEFAULT_SERVICE_HOURS, isAppointmentClock, isHourlySlot } from '../src/domain/appointmentHours.ts'
+import { tripDirection } from '../src/domain/direction.ts'
 import { serviceHours } from './service-hours.mjs'
 import { ensureDailyWindows } from './daily-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
@@ -32,6 +33,7 @@ export async function transaction(pool, work) {
 async function readBookingRows(client, id, lock = false) {
   const { rows } = await client.query(`SELECT b.*,b.hospital_location_snapshot AS hospital_location_id,
     ST_X(b.pickup_point::geometry) AS longitude,ST_Y(b.pickup_point::geometry) AS latitude,
+    ST_X(hl.point::geometry) AS hospital_longitude,ST_Y(hl.point::geometry) AS hospital_latitude,
     s.vehicle_id,s.driver_id,s.id AS schedule_id,s.ready_at,s.departure_at,s.pickup_at,s.arrival_at,s.pickup_waiting_seconds,s.origin_location_id,s.origin_kind,s.previous_booking_id,
     o.name AS origin_name,v.name AS vehicle_name,p.proposed_schedule,
     coalesce(s.arrival_at,os.arrival_at) AS original_arrival_at,coalesce(s.ready_at,os.ready_at) AS original_ready_at,
@@ -46,6 +48,7 @@ async function readBookingRows(client, id, lock = false) {
     EXISTS(SELECT 1 FROM patient_transfer.resource_holds rh WHERE rh.booking_id=b.id AND rh.ends_at IS NULL) AS resource_hold,
     EXISTS(SELECT 1 FROM patient_transfer.trip_events xe WHERE xe.booking_id=b.id AND xe.command='CANCEL' AND xe.command_data->>'expired'='true') AS expired
     FROM patient_transfer.bookings b JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
+    LEFT JOIN patient_transfer.locations hl ON hl.id=b.hospital_location_snapshot
     LEFT JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
     LEFT JOIN patient_transfer.locations o ON o.id=s.origin_location_id
     LEFT JOIN patient_transfer.vehicles v ON v.id=s.vehicle_id
@@ -91,13 +94,18 @@ export async function hydrateTrip(client, row) {
       command: event.command_data, from: event.from_status, to: event.to_status })) }
 }
 
+// FR-058: where the patient is collected and delivered. The pickup columns are the home in both directions.
+function tripStops(direction,homeId,hospitalId) {
+  return tripDirection(direction)==='TO_HOME'?{collectId:hospitalId,deliverId:homeId}:{collectId:homeId,deliverId:hospitalId}
+}
 function inputFromSchedule(row) {
+  const {collectId,deliverId}=tripStops(row.direction,`pickup:${row.booking_id}`,row.hospital_location_id)
   return { request: { tripId: row.booking_id, submittedAt: iso(row.submitted_at), appointmentAt: iso(row.appointment_at),
-    pickupId: `pickup:${row.booking_id}`, hospitalId: row.hospital_location_id, mobility: row.mobility },
+    direction: tripDirection(row.direction), pickupId: `pickup:${row.booking_id}`, hospitalId: row.hospital_location_id, mobility: row.mobility },
     vehicleId: row.vehicle_id, driverId: row.driver_id,
     origin: { kind: row.origin_kind, locationId: row.origin_location_id, ...(row.previous_booking_id ? { previousTripId: row.previous_booking_id } : {}) },
-    originToPickup: { fromId: row.origin_location_id, toId: `pickup:${row.booking_id}`, minutes: Number(row.origin_to_pickup_seconds)/60 },
-    pickupToHospital: { fromId: `pickup:${row.booking_id}`, toId: row.hospital_location_id, minutes: Number(row.pickup_to_hospital_seconds)/60 },
+    originToPickup: { fromId: row.origin_location_id, toId: collectId, minutes: Number(row.origin_to_pickup_seconds)/60 },
+    pickupToHospital: { fromId: collectId, toId: deliverId, minutes: Number(row.pickup_to_hospital_seconds)/60 },
     pickupWaitingMinutes: row.pickup_waiting_seconds/60,
     ...(row.ready_at>row.arrival_at?{storedTurnaroundMinutes:(row.ready_at.getTime()-row.arrival_at.getTime())/60000}:{}),...(!row.srs_turnaround?{legacy:true}:{}) }
 }
@@ -164,23 +172,26 @@ export async function buildScheduleInput(client, row, body, route, now) {
   check(['depot','previous_hospital','handoff'].includes(originKind),422,'Invalid origin kind')
   if(originKind==='previous_hospital') check(origin.kind==='hospital',422,'Chained origin must be a hospital')
   if(originKind==='handoff') check(body.arrangement?.locationId===originId && Date.parse(body.arrangement?.confirmedAt)<=Date.parse(now) && Date.parse(body.arrangement?.confirmedAt)>=Date.parse(now)-5*60000,422,'Current verified handoff required')
-  const {point:pickup,note}=await travelPoint(client,row)
-  const [first,second]=await Promise.all([route(origin,pickup),route(pickup,destination)])
+  const {point:home,note}=await travelPoint(client,row)
+  const direction=tripDirection(row.direction)
+  const [collect,deliver]=direction==='TO_HOME'?[destination,home]:[home,destination]
+  const {collectId,deliverId}=tripStops(direction,`pickup:${row.id}`,destination.id)
+  const [first,second]=await Promise.all([route(origin,collect),route(collect,deliver)])
   check([first.minutes,second.minutes].every(value=>Number.isFinite(value)&&value>=0),503,'Routing unavailable')
-  const input={request:{tripId:row.id,submittedAt:iso(row.submitted_at),appointmentAt:iso(row.appointment_at),pickupId:`pickup:${row.id}`,hospitalId:destination.id,mobility:row.mobility},
+  const input={request:{tripId:row.id,submittedAt:iso(row.submitted_at),appointmentAt:iso(row.appointment_at),direction,pickupId:`pickup:${row.id}`,hospitalId:destination.id,mobility:row.mobility},
     vehicleId:uuid(body.vehicleId),driverId:uuid(body.driverId),origin:{kind:originKind,locationId:originId,...(body.previousBookingId?{previousTripId:uuid(body.previousBookingId)}:{})},
-    originToPickup:{fromId:originId,toId:`pickup:${row.id}`,minutes:first.minutes},
-    pickupToHospital:{fromId:`pickup:${row.id}`,toId:destination.id,minutes:second.minutes},pickupWaitingMinutes:body.pickupWaitingMinutes??0}
+    originToPickup:{fromId:originId,toId:collectId,minutes:first.minutes},
+    pickupToHospital:{fromId:collectId,toId:deliverId,minutes:second.minutes},pickupWaitingMinutes:body.pickupWaitingMinutes??0}
   return {input,source:text(`${first.source}/${second.source}${note}`,'routing source',100)}
 }
 
 export async function saveSchedule(client,row,input,schedule,source,now,committed,reason) {
   await client.query(`INSERT INTO patient_transfer.schedules(booking_id,vehicle_id,driver_id,origin_location_id,origin_kind,previous_booking_id,hospital_id,
-    appointment_at,departure_at,pickup_at,arrival_at,ready_at,origin_to_pickup_seconds,pickup_to_hospital_seconds,pickup_waiting_seconds,routing_source,routed_at,committed,change_reason)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+    appointment_at,departure_at,pickup_at,arrival_at,ready_at,origin_to_pickup_seconds,pickup_to_hospital_seconds,pickup_waiting_seconds,routing_source,routed_at,committed,change_reason,direction)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
   [row.id,input.vehicleId,input.driverId,input.origin.locationId,input.origin.kind,input.origin.previousTripId??null,row.hospital_id,row.appointment_at,
     schedule.departureAt,schedule.pickupAt,schedule.arrivalAt,schedule.readyAt,
-    routeMilliseconds(input.originToPickup.minutes)/1000,routeMilliseconds(input.pickupToHospital.minutes)/1000,schedule.pickupWaitingMinutes*60,source,now,committed,reason??null])
+    routeMilliseconds(input.originToPickup.minutes)/1000,routeMilliseconds(input.pickupToHospital.minutes)/1000,schedule.pickupWaitingMinutes*60,source,now,committed,reason??null,tripDirection(row.direction)])
 }
 
 export async function saveTrip(client,row,trip,user,eventId,now) {
@@ -268,7 +279,7 @@ export async function previewConfiguration(client,row,user,body,route,now) {
 async function requireOverlapDecision(client,scheduling,reservation,accepted) {
   const overlaps=overlappingTrips(scheduling,reservation)
   if(!overlaps.length||overlaps.every(overlap=>accepted.includes(overlap.tripId))) return overlaps
-  const {rows}=await client.query(`SELECT b.id,b.reference,b.patient_name AS "patientName",b.appointment_at AS "appointmentAt",s.departure_at AS "departureAt",s.pickup_at AS "pickupAt",s.arrival_at AS "arrivalAt"
+  const {rows}=await client.query(`SELECT b.id,b.reference,b.direction,b.patient_name AS "patientName",b.appointment_at AS "appointmentAt",s.departure_at AS "departureAt",s.pickup_at AS "pickupAt",s.arrival_at AS "arrivalAt"
     FROM patient_transfer.bookings b JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
     WHERE b.id=ANY($1::uuid[]) ORDER BY b.appointment_at`,[overlaps.map(overlap=>overlap.tripId)])
   const {departureAt,pickupAt,arrivalAt}=reservation.schedule
@@ -371,7 +382,7 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
 
 export async function createBooking(client,user,body,now,noticeVersion) {
   check(user.role==='citizen',403,'Citizen identity required')
-  fields(body,['requestId','consentId','patientName','requesterName','contactPhone','pickupAddress','pickupMethod','latitude','longitude','landmark','villageId','hospitalId','mobility','appointmentAt','patientProfileId','bookingFor','assistance'],
+  fields(body,['requestId','consentId','patientName','requesterName','contactPhone','pickupAddress','pickupMethod','latitude','longitude','landmark','villageId','hospitalId','mobility','appointmentAt','patientProfileId','bookingFor','assistance','direction'],
     ['consentId','patientName','requesterName','contactPhone','hospitalId','mobility','appointmentAt','bookingFor'])
   const requestId=body.requestId===undefined?null:uuid(body.requestId)
   const requestHash=requestId?createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.keys(body).filter(key=>key!=='requestId').sort().map(key=>[key,body[key]])))).digest('hex'):null
@@ -389,6 +400,7 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   const normalized=citizenFields(body)
   const requesterName=citizenText(body.requesterName,'requesterName',120)
   check(['self','other'].includes(body.bookingFor),400,'Invalid booking relationship',{field:'bookingFor'})
+  check(body.direction===undefined||['TO_HOSPITAL','TO_HOME'].includes(body.direction),400,'Invalid trip direction',{field:'direction'})
   await requireCurrentConsent(client,user,body.consentId,now,noticeVersion)
   // One round trip for the active village (FR-010) and the active hospital.
   check(typeof body.villageId==='string',400,'Invalid villageId',{field:'villageId'})
@@ -412,14 +424,15 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   // FR-057: citizens book whole-hour slots; a dispatcher may still set an exact time later.
   check(isHourlySlot(clock),422,'Appointment must start on the hour',{code:'BOOKING_NOT_HOURLY',field:'time'})
   check(!day.closed,422,'Service closed on appointment date',{code:'BOOKING_DATE_CLOSED'})
+  // One limit for both directions together (FR-058).
   // FR-057: the operational lock serializes submissions, so two people cannot take the last place.
   check(!day.full,422,'Appointment hour is fully booked',{code:'BOOKING_HOUR_FULL',field:'time'})
   const id=randomUUID()
   await client.query(`INSERT INTO patient_transfer.bookings(id,reference,requester_id,patient_profile_id,consent_id,patient_name,requester_name,contact_phone,
-    pickup_address,pickup_point,landmark,village_id,hospital_id,mobility,submitted_at,appointment_at,booking_for,assistance,intake_request_id,intake_request_hash)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($10,$11),4326)::geography,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+    pickup_address,pickup_point,landmark,village_id,hospital_id,mobility,submitted_at,appointment_at,booking_for,assistance,intake_request_id,intake_request_hash,direction)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($10,$11),4326)::geography,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
   [id,`BK-${id}`,user.id,body.patientProfileId?uuid(body.patientProfileId):null,body.consentId,normalized.patientName,requesterName,normalized.contactPhone,
-    normalized.pickupAddress,body.longitude??null,body.latitude??null,normalized.landmark,villageId,body.hospitalId,body.mobility,now,body.appointmentAt,body.bookingFor,normalized.assistance,requestId,requestHash])
+    normalized.pickupAddress,body.longitude??null,body.latitude??null,normalized.landmark,villageId,body.hospitalId,body.mobility,now,body.appointmentAt,body.bookingFor,normalized.assistance,requestId,requestHash,tripDirection(body.direction)])
   // Publication leaves this fresh booking unchanged; return only after its writes succeed.
   return enqueue(client,{id},[{recipient:'citizen',recipientId:user.id,event:'REQUEST_RECEIVED'}],null,now)
 }

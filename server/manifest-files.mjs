@@ -3,6 +3,8 @@ import {PDFDocument} from 'pdfkit'
 import {openSync} from 'fontkit'
 import {createRequire} from 'node:module'
 
+import {directionLabels,tripDirection} from '../src/domain/direction.ts'
+
 const require=createRequire(import.meta.url)
 const local=value=>value?new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short',hour12:false}).format(new Date(value)):'—'
 const mobility={standard:'เดินได้',wheelchair:'รถเข็น',stretcher:'เปลนอน'}
@@ -13,19 +15,19 @@ const verificationText=entry=>entry.verification.map(v=>`${v.outcome} | ${local(
 const exceptionText=entry=>entry.events.filter(e=>e.reason).map(e=>`${e.type} | ${local(e.at)} | ${e.reason}`).join('\n')
 const historyText=entry=>entry.assignments.map(a=>`${a.scheduleId} | ${a.vehicleId} | ${a.vehicleName} ${a.vehiclePlate} | ${a.driverId} | ${a.driverName} | ${a.originLocationId} ${a.originName} | ${local(a.departureAt)} → ${local(a.pickupAt)} → ${local(a.arrivalAt)} | ${a.releasedAt?'สิ้นผล '+local(a.releasedAt):'ยังมีผล'}${a.changeReason?' | '+a.changeReason:''}`).join('\n')
 const columns=[
- ['reference','หมายเลขคำขอ',42],['appointmentDate','วันนัดหมาย (เวลาไทย)',23],['status','สถานะ',19],['outcome','ประเภทผลลัพธ์',19],
- ['patientName','ผู้รับบริการ',26],['requesterName','ผู้ขอ',26],['contactPhone','เบอร์ติดต่อ',18],['pickupAddress','ที่อยู่จุดรับ',45],
- ['villageNumber','หมู่ที่',10],['villageName','ชื่อหมู่บ้านปัจจุบัน',27],['latitude','ละติจูดจุดรับ',19],['longitude','ลองจิจูดจุดรับ',19],['landmark','จุดสังเกต',32],
- ['hospitalName','ปลายทางปัจจุบัน/ที่บันทึก',33],['appointmentAt','เวลานัดเดิม',25],['departureAt','ออกจากต้นทางตามตาราง',25],['pickupAt','รับตามตาราง',25],['originalArrivalAt','ถึงตามตารางเดิม',25],
+ ['reference','หมายเลขคำขอ',42],['direction','ทิศทาง',24],['appointmentDate','วันนัดหมาย (เวลาไทย)',23],['status','สถานะ',19],['outcome','ประเภทผลลัพธ์',19],
+ ['patientName','ผู้รับบริการ',26],['requesterName','ผู้ขอ',26],['contactPhone','เบอร์ติดต่อ',18],['pickupAddress','ที่อยู่บ้านผู้ป่วย',45],
+ ['villageNumber','หมู่ที่',10],['villageName','ชื่อหมู่บ้านปัจจุบัน',27],['latitude','ละติจูดบ้าน',19],['longitude','ลองจิจูดบ้าน',19],['landmark','จุดสังเกต',32],
+ ['hospitalName','โรงพยาบาลปัจจุบัน/ที่บันทึก',33],['appointmentAt','เวลานัด / เวลารับที่โรงพยาบาล',25],['departureAt','ออกจากต้นทางตามตาราง',25],['pickupAt','รับตามตาราง',25],['originalArrivalAt','ถึงตามตารางเดิม',25],
  ['estimatedArrivalAt','ประมาณถึงที่ปรับล่าสุด',25],['estimatedReadyAt','พร้อมตามประมาณล่าสุด',25],['originName','ต้นทางที่ยืนยัน',34],['originKind','ประเภทต้นทาง',21],
  ['originLocationId','รหัสต้นทาง',40],['originLatitude','ละติจูดต้นทาง',19],['originLongitude','ลองจิจูดต้นทาง',19],['vehicleName','รถ',28],['vehiclePlate','ทะเบียน',22],['vehicleId','รหัสรถ',40],
  ['driverName','คนขับ',28],['driverId','รหัสคนขับในบัญชีรถ',40],['driverUserId','บัญชีคนขับ ณ มอบหมาย (ถ้าทราบ)',42],
- ['mobility','ลักษณะการเดินทาง',22],['assistance','ความช่วยเหลือเพิ่มเติม',30],['actualPickupAt','รับผู้ป่วยจริง',25],['actualHandoverAt','ส่งถึงโรงพยาบาลจริง',25],
+ ['mobility','ลักษณะการเดินทาง',22],['assistance','ความช่วยเหลือเพิ่มเติม',30],['actualPickupAt','รับผู้ป่วยจริง',25],['actualHandoverAt','ส่งถึงปลายทางจริง',25],
  ['verification','การตรวจสอบที่บันทึก',48],['exceptions','เหตุผิดปกติที่อนุญาต',48],['history','ประวัติทีม/ต้นทางที่มอบหมาย',80],['routeHistory','ประวัติปลายทางที่ปรับ',65],
 ]
 function flat(entry) {
  const a=entry.assignment
- return {...entry,appointmentDate:new Date(Date.parse(entry.appointmentAt)+7*3600000).toISOString().slice(0,10),appointmentAt:local(entry.appointmentAt),
+ return {...entry,direction:directionLabels[tripDirection(entry.direction)],appointmentDate:new Date(Date.parse(entry.appointmentAt)+7*3600000).toISOString().slice(0,10),appointmentAt:local(entry.appointmentAt),
   departureAt:local(a.departureAt),pickupAt:local(a.pickupAt),originalArrivalAt:local(a.arrivalAt),estimatedArrivalAt:local(entry.estimatedArrivalAt),estimatedReadyAt:local(entry.estimatedReadyAt),
   originName:a.originName,originKind:a.originKind,originLocationId:a.originLocationId,originLatitude:a.originLatitude,originLongitude:a.originLongitude,
   vehicleName:a.vehicleName,vehiclePlate:a.vehiclePlate,vehicleId:a.vehicleId,driverName:a.driverName,driverId:a.driverId,driverUserId:a.driverUserId??'ไม่ทราบบัญชีเดิม',

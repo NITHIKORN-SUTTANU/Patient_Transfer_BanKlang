@@ -5,7 +5,7 @@ export async function requireChainedOrigin(client, row, now) {
     FROM patient_transfer.schedules s JOIN patient_transfer.bookings b ON b.id=s.booking_id
     LEFT JOIN LATERAL (SELECT hospital_location_id,ready_at FROM patient_transfer.trip_route_legs WHERE schedule_id=s.id ORDER BY version DESC LIMIT 1) r ON true
     WHERE s.booking_id=$1 AND s.vehicle_id=$2 AND s.driver_id=$3 AND s.committed AND s.released_at IS NULL
-      AND b.status='COMPLETED' AND s.handover_at IS NOT NULL AND s.handover_at<=$5::timestamptz
+      AND s.direction='TO_HOSPITAL' AND b.status='COMPLETED' AND s.handover_at IS NOT NULL AND s.handover_at<=$5::timestamptz
       AND coalesce(r.hospital_location_id,s.hospital_location_snapshot)=$4
       AND NOT EXISTS (SELECT 1 FROM patient_transfer.schedules later
         WHERE later.id<>s.id AND later.committed AND later.released_at IS NULL AND later.handover_at>s.handover_at

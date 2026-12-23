@@ -7,7 +7,7 @@ export const normalizedName=value=>value.normalize('NFC').trim().replace(/\s+/gu
 const normalizedPhone=value=>value.replace(/[\s-]/g,'').replace(/^\+66/,'0')
 async function booking(client,user,id){
  check(user.role==='dispatcher',403,'Dispatcher review authority required');uuid(id)
- const {rows:[row]}=await client.query('SELECT id,patient_profile_id,patient_name,contact_phone,hospital_id,appointment_at FROM patient_transfer.bookings WHERE id=$1',[id])
+ const {rows:[row]}=await client.query('SELECT id,patient_profile_id,patient_name,contact_phone,hospital_id,appointment_at,direction FROM patient_transfer.bookings WHERE id=$1',[id])
  check(row,404,'Booking not found');return row
 }
 export async function dispatchReview(client,user,id,cursor){
@@ -15,7 +15,7 @@ export async function dispatchReview(client,user,id,cursor){
  if(cursor!==null&&cursor!==undefined)uuid(cursor)
  // Exact appointment/hospital constrain candidates before name/contact comparison.
  const {rows:candidates}=await client.query(`SELECT id,reference,status,patient_profile_id,patient_name,contact_phone,hospital_id,appointment_at FROM patient_transfer.bookings
-  WHERE id<>$1 AND appointment_at=$2 AND (hospital_id=$3 OR ($4::uuid IS NOT NULL AND patient_profile_id=$4)) ORDER BY id`,[id,row.appointment_at,row.hospital_id,row.patient_profile_id])
+  WHERE id<>$1 AND appointment_at=$2 AND direction=$5 AND (hospital_id=$3 OR ($4::uuid IS NOT NULL AND patient_profile_id=$4)) ORDER BY id`,[id,row.appointment_at,row.hospital_id,row.patient_profile_id,row.direction])
  const duplicates=candidates.flatMap(other=>{
   const reasons=[]
   if(row.patient_profile_id&&row.patient_profile_id===other.patient_profile_id)reasons.push('same_profile_appointment')

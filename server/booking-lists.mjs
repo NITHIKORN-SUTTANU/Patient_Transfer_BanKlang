@@ -59,7 +59,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
   }
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   try {
-    const { rows } = await client.query(`SELECT b.id,b.reference,b.status,b.appointment_at AS "appointmentAt",
+    const { rows } = await client.query(`SELECT b.id,b.reference,b.direction,b.status,b.appointment_at AS "appointmentAt",
       ${future ? 's.departure_at AS "departureAt",s.pickup_at AS "pickupAt",' : ''}
       ${history ? `v.village_number AS "villageNumber",v.name AS "villageName",coalesce(leg.hospital_name,h.name) AS "hospitalName",
         latest.vehicle_name_snapshot AS "vehicleName",latest.origin_name_snapshot AS "originName",
@@ -75,7 +75,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
     const bookings = []
     for (const row of page) {
       // Finished work: what happened, where and when, never the patient's name, contact or address (minimized history).
-      if (history) bookings.push({ id: row.id, reference: row.reference, status: row.status, appointmentAt: row.appointmentAt,
+      if (history) bookings.push({ id: row.id, reference: row.reference, direction: row.direction, status: row.status, appointmentAt: row.appointmentAt,
         villageNumber: row.villageNumber, villageName: row.villageName, hospitalName: row.hospitalName, vehicleName: row.vehicleName, originName: row.originName,
         plannedDepartureAt: row.plannedDepartureAt, plannedPickupAt: row.plannedPickupAt, plannedArrivalAt: row.plannedArrivalAt,
         startedAt: row.startedAt, departedAt: row.departedAt, pickedUpAt: row.pickedUpAt, handoverAt: row.handoverAt, endedAt: row.endedAt,
@@ -100,7 +100,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
 // dispatcher closes them as เลยวันนัด. Read-only reminder: reference, planned times, village and hospital only.
 export async function driverMissed(client, user) {
   check(user.role === 'driver', 403, 'Driver authority required')
-  const { rows } = await client.query(`SELECT b.id,b.reference,b.appointment_at AS "appointmentAt",s.departure_at AS "departureAt",s.pickup_at AS "pickupAt",
+  const { rows } = await client.query(`SELECT b.id,b.reference,b.direction,b.appointment_at AS "appointmentAt",s.departure_at AS "departureAt",s.pickup_at AS "pickupAt",
       v.village_number AS "villageNumber",v.name AS "villageName",coalesce(leg.hospital_name,h.name) AS "hospitalName"
     FROM patient_transfer.bookings b
     JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL

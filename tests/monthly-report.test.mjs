@@ -49,3 +49,9 @@ test('resource attribution counts once per ID and retains distinct recorded labe
  const text=values.find(v=>typeof v==='string'&&v.includes('HYPERLINK'))
  assert.equal(typeof text,'string')
 })
+test('FR-058 counts are also split by direction',async()=>{
+ const report=await capture([{...row('completed'),direction:'TO_HOSPITAL'},{...row('rejected'),direction:'TO_HOSPITAL'},{...row('completed'),direction:'TO_HOME'}])
+ const groups=report.groups.filter(g=>g.dimension==='direction')
+ assert.deepEqual(groups.map(g=>[g.key,g.label,g.requests]),[['TO_HOME','โรงพยาบาล → บ้าน',1],['TO_HOSPITAL','บ้าน → โรงพยาบาล',2]])
+ assert.equal(groups.reduce((n,g)=>n+g.requests,0),report.summary.requests)
+})

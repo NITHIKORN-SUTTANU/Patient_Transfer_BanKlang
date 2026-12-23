@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import ExcelJS from 'exceljs'
+import {directionLabels,tripDirection} from '../src/domain/direction.ts'
 import {check,fields} from './errors.mjs'
 
 export function monthlyRequest(body) {
@@ -18,7 +19,7 @@ export async function monthlyReport(client,user,month,asOf) {
  // One MVCC statement captures the full cohort and village catalog together.
  // No patient, contact, pickup, booking-reference or unrestricted note fields.
  const {rows:[data]}=await client.query(`WITH cohort AS (
-  SELECT b.village_id,b.mobility,
+  SELECT b.village_id,b.mobility,b.direction,
    CASE WHEN b.status='CANCELLED' THEN CASE WHEN EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='FAILED_PICKUP' AND e.recorded_at<=$2) THEN 'failed_pickup' ELSE 'other_cancelled' END ELSE lower(b.status::text) END AS outcome,
    EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='APPROVE' AND e.recorded_at<=$2
      AND NOT EXISTS(SELECT 1 FROM patient_transfer.trip_events u WHERE u.booking_id=b.id AND u.command='UNDO_APPROVE' AND u.sequence>e.sequence AND u.recorded_at<=$2)) AS approved,
@@ -41,7 +42,7 @@ export async function monthlyReport(client,user,month,asOf) {
    ['hospital',row.hospital_id,row.hospital_name],
    ['vehicle',row.vehicle_id,row.vehicle_id?`${row.vehicle_name_snapshot??'ไม่ทราบชื่อเดิม'} / ${row.vehicle_plate_snapshot??'ไม่ทราบทะเบียนเดิม'}`:'ไม่ได้มอบหมาย/ไม่เกี่ยวข้อง'],
    ['driver',row.driver_id,row.driver_id?(row.driver_name_snapshot??'ไม่ทราบชื่อเดิม'):'ไม่ได้มอบหมาย/ไม่เกี่ยวข้อง'],
-   ['mobility',row.mobility,row.mobility],['outcome',row.outcome,row.outcome]]){
+   ['direction',tripDirection(row.direction),directionLabels[tripDirection(row.direction)]],['mobility',row.mobility,row.mobility],['outcome',row.outcome,row.outcome]]){
    const groupKey=JSON.stringify([dimension,key])
    if(!groups.has(groupKey))groups.set(groupKey,{dimension,key:key??'unassigned',labels:new Set(),...empty()})
    const group=groups.get(groupKey);group.labels.add(label);add(group,row)

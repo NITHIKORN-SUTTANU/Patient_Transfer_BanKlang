@@ -118,7 +118,7 @@ export async function adminTrips(client,user,query) {
   }
   const limit=query.get('limit')===null?50:Number(query.get('limit'))
   check(Number.isSafeInteger(limit)&&limit>=1&&limit<=100,400,'Limit must be 1-100')
-  const {rows}=await client.query(`SELECT b.id,b.reference,b.status,b.appointment_at AS "appointmentAt",b.started_at AS "startedAt",s.handover_at AS "handoverAt",
+  const {rows}=await client.query(`SELECT b.id,b.reference,b.direction,b.status,b.appointment_at AS "appointmentAt",b.started_at AS "startedAt",s.handover_at AS "handoverAt",
       v.village_number AS "villageNumber",v.name AS "villageName",coalesce(r.hospital_name,h.name) AS "hospitalName",
       s.vehicle_name_snapshot AS "vehicleName",s.vehicle_plate_snapshot AS "vehiclePlate",s.driver_name_snapshot AS "driverName",
       e.command AS "lastCommand",e.command_data->>'rejectionKind' AS "rejectionKind",e.command_data->>'expired'='true' AS "expired",u.role AS "actorRole"
