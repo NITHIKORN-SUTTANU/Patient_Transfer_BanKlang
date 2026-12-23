@@ -825,8 +825,7 @@ export function DispatcherPage() {
             onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}
             depot={mapDepot}
           />
-        ) : <>
-        <div className="dispatch-dashboard-queues">
+        ) : <div className="dispatch-dashboard-queues">
           {[
             { id: 'dispatch-queue', titleId: 'queue-title', title: 'คำขอรอตรวจสอบ', description: 'ตรวจสอบข้อมูล แล้วอนุมัติหรือปฏิเสธคำขอ', jobs: queue, pagedJobs: pagedQueue, page: queuePage, onPageChange: setQueuePage, paginationLabel: 'แบ่งหน้าคำขอรอตรวจสอบ', empty: 'ไม่มีคำขอรอตรวจสอบ', status: 'pending' },
             { id: 'dispatch-assignment-queue', titleId: 'assignment-queue-title', title: 'รอจัดรถและคนขับ', description: 'อนุมัติแล้ว เลือกรถและคนขับเพื่อยืนยันงาน', jobs: waiting, pagedJobs: pagedWaiting, page: waitingPage, onPageChange: setWaitingPage, paginationLabel: 'แบ่งหน้ารายการรอจัดรถ', empty: 'ไม่มีงานรอจัดรถและคนขับ', status: 'approved' },
@@ -878,10 +877,10 @@ export function DispatcherPage() {
             </ServiceTable>
             <PaginationControls totalItems={panel.jobs.length} pageSize={DISPATCHER_PAGE_SIZE} page={panel.page} onPageChange={panel.onPageChange} label={panel.paginationLabel} />
           </section>)}
-        </div>
+        </div>}
+        {/* Shared by both views: the switch changes only how the work queue is shown. */}
         {fleetOverview}
         <VehicleTimelineView bookings={state.bookings} vehicles={state.vehicles} catalogVehicles={remote.data?.catalog.vehicles} defaultDate={focusDate} onSelectBooking={openDetails} />
-        </>}
       </>}
       {screen === 'assignment' && (
         <div className="dispatch-assignment-grid">

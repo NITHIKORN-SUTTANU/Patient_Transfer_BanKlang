@@ -112,6 +112,16 @@ test('dispatcher fleet icons, timeline and map keep their layout across screen w
   await page.getByRole('button', { name: /มุมมองแผนที่รายวัน/ }).click()
   await expect(page.locator('.dispatch-map-layout')).toHaveCSS('display', 'grid')
   await expect(page.locator('.dispatch-map-canvas')).toBeVisible()
+  // The switch replaces only the queues: vehicles, drivers and the timeline stay below, in the same order.
+  await expect(page.locator('.dispatch-dashboard-queues')).toHaveCount(0)
+  await expect(page.getByLabel('สถานะรถแต่ละคันวันนี้')).toBeVisible()
+  await expect(page.locator('.dispatch-timeline-panel')).toBeVisible()
+  expect(await page.evaluate(() => {
+    const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().top
+    const gap = top('.dispatch-fleet-bar') - document.querySelector('.dispatch-map-view')!.getBoundingClientRect().bottom
+    return gap >= 20 && top('.dispatch-map-layout') < top('.dispatch-fleet-matrix') && top('.dispatch-fleet-matrix') < top('.dispatch-timeline-panel')
+  })).toBe(true)
+  if (process.env.SHOTS) for (const width of [1280, 390]) { await page.setViewportSize({ width, height: 850 }); await page.screenshot({ path: `${process.env.SHOTS}/map-${width}.png`, fullPage: true }) }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 
   const overview = page.getByRole('region', { name: 'ภาพรวมคำขอ' })
@@ -1045,6 +1055,7 @@ test('FR-058 a trip home is labelled and worded as one on every dispatcher scree
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dispatch-home.png`, fullPage: true })
   const views = page.locator('.dispatch-view-btn')
   await views.nth(1).click()
+  await expect(page.getByLabel('สถานะคนขับแต่ละคนวันนี้')).toContainText('คนขับทดสอบ')
   const onMap = page.locator('.dispatch-map-list-item').filter({ hasText: 'ผู้ป่วยกลับบ้าน' })
   await expect(onMap).toContainText(HOME)
   await onMap.click()
