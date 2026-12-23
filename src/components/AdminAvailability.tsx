@@ -49,7 +49,7 @@ export function AdminAvailability({ kind, resource, daysOff, onClose, onBack, on
     catch (error) { setError({ part, text: adminError(error) }); return null }
     finally { pending.current = false; setBusy(false) }
   }
-  const days = (list: string[]) => list.map(dayOffLabel).join(', ')
+  const days = (list: string[]) => list.map(day => dayOffLabel(day)).join(', ')
   async function addDaysOff(dates: string[], dayReason: string) {
     const saved = await send<{ added: string[]; blocked: string[]; skipped: string[] }>('picker', `/admin/resources/${kind}/${resource.id}/days-off`, { dates, reason: dayReason })
     if (!saved) return

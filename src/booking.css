@@ -150,6 +150,27 @@
 .booking-calendar button { min-width: 0; min-height: 44px; border-radius: 11px; color: var(--color-ink); font-size: 17px; }
 .booking-calendar button:disabled { background: #f0f3f2; color: #a6b8b3; cursor: not-allowed; }
 .booking-calendar button.selected { background: var(--color-primary); color: white; font-weight: 600; }
+.booking-calendar button[aria-current="date"], .date-picker-months button[aria-current="date"] { box-shadow: inset 0 0 0 1.5px var(--color-primary); }
+.booking-calendar button:not(:disabled, .selected):hover, .date-picker-months button:not(:disabled, [aria-pressed="true"]):hover { background: var(--color-accent); }
+.booking-calendar button, .date-picker-months button { position: relative; }
+.booking-calendar button { border: 1.5px solid transparent; background-clip: padding-box; }
+.booking-calendar button small { display: block; font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.booking-calendar button:has(small) { min-height: 52px; color: var(--color-primary); background: var(--color-accent); font-weight: 600; line-height: 1.2; }
+.booking-calendar button.selected:has(small) { background: var(--color-primary); color: white; }
+.booking-calendar-month button:disabled { color: #a6b8b3; background: #f0f3f2; cursor: not-allowed; }
+.booking-calendar-month h3:only-child { margin-inline: auto; }
+.booking-calendar-month .date-picker-heading { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 12px; background: transparent; font-size: 20px; }
+.booking-calendar-month .date-picker-heading:hover { background: var(--color-accent); }
+@media (max-width:359px) { .booking-calendar-month .date-picker-heading { gap: 4px; padding-inline: 2px; font-size: 17px; white-space: nowrap; } }
+.date-picker-heading span { font-size: 14px; }
+.date-picker-year { margin: 0; font-size: 18px; font-weight: 600; }
+.date-picker-months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.date-picker-months button { min-height: 52px; border-radius: 11px; color: var(--color-ink); font-size: 17px; }
+.date-picker-months button:disabled { background: #f0f3f2; color: #a6b8b3; cursor: not-allowed; }
+.date-picker-months button[aria-pressed="true"] { background: var(--color-primary); color: white; font-weight: 600; }
+.date-field-trigger > svg { width: 20px; height: 20px; flex: none; color: var(--color-primary); }
+.date-field-trigger > svg + span { flex: 1; margin-left: 10px; }
+.date-field-trigger:disabled { opacity: .6; cursor: not-allowed; }
 .booking-picker-value { text-align: right; color: var(--color-primary); font-weight: 600; font-size: 17px; min-height: 24px; }
 .booking-modal-actions { display: flex; gap: 10px; }
 .booking-modal-actions > * { flex: 1; min-width: 0; font-size: 17px; min-height: 52px; padding: 14px 6px; border-radius: 14px; }

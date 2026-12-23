@@ -2,6 +2,7 @@ import {useRef,useState} from 'react'
 import {staffDownload} from '../services/staffSession'
 import {dispatcherError} from '../services/dispatcherApi'
 import {bangkokDate} from '../services/booking'
+import {DateField} from './DatePicker'
 import {DispatchButton,DispatchModal} from './DispatcherUI'
 
 export function DailyManifestExport() {
@@ -26,7 +27,7 @@ export function DailyManifestExport() {
    <DispatchButton secondary disabled={busy||!date} onClick={()=>void download('pdf')}>ดาวน์โหลด PDF สำหรับพิมพ์</DispatchButton>
   </>}>
   <p>เฉพาะงานที่เคยมอบหมายแล้วตามวันนัดหมายเวลาไทย รวมงานจบ ยกเลิก และยุติ</p>
-  <label className="booking-field">วันนัดหมายสำหรับส่งออก<input type="date" required value={date} disabled={busy} onChange={event=>{setDate(event.target.value);setNotice('')}} /></label>
+  <DateField label="วันนัดหมายสำหรับส่งออก" value={date} disabled={busy} onChange={value=>{setDate(value);setNotice('')}} />
   <p>ไฟล์มีข้อมูลผู้รับบริการและผู้ติดต่อสำหรับเจ้าหน้าที่จัดรถที่ได้รับอนุญาตเท่านั้น แต่ละครั้งระบุเวลาข้อมูล ณ ที่สร้างไฟล์</p>
   {error&&<p role="alert" className="dispatch-alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   </DispatchModal>}

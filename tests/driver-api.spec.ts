@@ -1,3 +1,4 @@
+import { dayText } from './helpers/date.ts'
 import { test, expect, type Page, type Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { emptyCatalog, enterDriver, mockDispatcherLogin } from './helpers/dispatcher'
@@ -111,6 +112,46 @@ test('งานวันอื่น uses the same card as today, opens details,
   await page.getByRole('button', { name: /เปิดแผนที่ไปจุดรับ/ }).click()
   await expect(page.getByRole('dialog', { name: 'จุดรับผู้ป่วย' })).toContainText('จุดรับวันอื่น')
   expect(writes).toEqual([])
+})
+
+test('30 days of งานวันอื่น show three day buttons, a calendar and one week at a time', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-11T05:00:00+07:00'))
+  const trips = Array.from({ length: 30 }, (_, index) => {
+    const at = (minutes: number) => new Date(Date.parse('2026-11-12T08:00:00+07:00') + index * 86400000 + minutes * 60000).toISOString()
+    return { ...fixture(), id: `d${index}`, reference: `BK-${index}`, patientName: `ผู้ป่วยวันที่ ${index + 1}`, appointmentAt: at(0), schedule: { ...fixture().schedule, departureAt: at(-50), pickupAt: at(-40), arrivalAt: at(-20) } }
+  })
+  await setup(page, fixture(), route => route.abort())
+  await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: trips } }))
+  await page.getByRole('link', { name: 'งานวันนี้', exact: true }).click()
+  await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
+  const days = page.locator('.driver-day'), filter = page.getByRole('group', { name: 'เลือกวันที่ต้องการดู' })
+  await expect(days).toHaveCount(7)
+  await expect(filter.getByRole('button')).toHaveCount(5)
+  await page.getByRole('button', { name: 'ดูวันถัดไปเพิ่มเติม (อีก 23 วัน)' }).click()
+  await expect(days).toHaveCount(14)
+  await page.setViewportSize({ width: 390, height: 844 })
+  if (process.env.SHOTS) await filter.screenshot({ path: `${process.env.SHOTS}/future-30-chips.png` })
+  await filter.getByRole('button', { name: 'เลือกวันที่', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'เลือกวันที่มีงาน' })
+  await expect(picker.getByRole('button', { name: dayText('2026-11-11') })).toBeDisabled()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/future-30-calendar.png` })
+  // Arrow keys move between days; the heading jumps to another month.
+  await picker.getByRole('button', { name: `${dayText('2026-11-12')} 1 งาน` }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(picker.getByRole('button', { name: `${dayText('2026-11-19')} 1 งาน` })).toBeFocused()
+  await picker.locator('.date-picker-heading').click()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/future-30-months.png` })
+  await expect(picker.getByRole('button', { name: 'ม.ค. 2569' })).toBeDisabled()
+  await picker.getByRole('button', { name: 'ธ.ค. 2569', exact: true }).click()
+  expect((await new AxeBuilder({ page }).include('dialog[open]').analyze()).violations).toEqual([])
+  await picker.getByRole('button', { name: `${dayText('2026-12-06')} 1 งาน` }).click()
+  await expect(picker).toHaveCount(0)
+  await expect(days.locator('.driver-patient-name')).toHaveText(['ผู้ป่วยวันที่ 25'])
+  await expect(filter.getByRole('button', { name: /6 ธ\.ค\./ })).toHaveAttribute('aria-pressed', 'true')
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await filter.getByRole('button', { name: /ทุกวัน/ }).click()
+  await expect(days).toHaveCount(14)
 })
 
 test('งานวันอื่น is grouped by travel day, in date and appointment order', async ({ page }) => {

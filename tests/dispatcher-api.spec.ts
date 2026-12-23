@@ -1,3 +1,4 @@
+import { dayText, pickDate } from './helpers/date.ts'
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { emptyCatalog, enterDispatcher, mockDispatcherLogin } from './helpers/dispatcher'
 import AxeBuilder from '@axe-core/playwright'
@@ -664,7 +665,7 @@ test('incident and ABORTED preserve holds; one press releases both after server 
   await expect(page.getByRole('combobox', { name: 'การดำเนินการ', exact: true }).locator('option[value="modify"]')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'การดำเนินการ', exact: true }).locator('option[value="CORRECT_MILESTONE"]')).toHaveCount(0)
   await page.getByLabel('เหตุผล (ต้องระบุ)', { exact: true }).fill('ไม่สามารถเดินทางต่อได้')
-  await page.getByLabel('วันที่จบการเดินทางจริง', { exact: true }).fill('2026-11-11')
+  await pickDate(page.locator('form').filter({ hasText: 'สถานที่จบการเดินทาง' }), 'วันที่จบการเดินทางจริง', '2026-11-11')
   await pickTime(page.locator('form').filter({ hasText: 'สถานที่จบการเดินทาง' }), 'เวลาจบการเดินทางจริง (เวลาไทย)', '09:00')
   await page.getByLabel('สถานที่จบการเดินทาง').fill('จุดส่งมอบที่ยืนยัน')
   await page.getByLabel('การส่งมอบผู้ป่วยหรือแผนรับช่วงต่อ').fill('ผู้ดูแลรับช่วงต่อแล้ว')
@@ -982,4 +983,33 @@ test('overlapping planned times warn with both trips; the dispatcher may assign 
   await overlapDialog.getByRole('button', { name: 'มอบหมาย', exact: true }).click()
   await expect(overlapDialog).toHaveCount(0)
   expect(sent.map(body => body.acceptOverlaps)).toEqual([undefined, undefined, ['first-trip']])
+})
+
+test('the tracking date filter opens the shared calendar, shows the chosen day and clears', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-11T05:00:00+07:00'))
+  await operationFixture(page, requestRow(), route => route.abort())
+  await enterDispatcher(page, '/dispatcher/tracking')
+  const filter = page.getByRole('button', { name: /^วันรับผู้ป่วย/ })
+  await filter.click()
+  const picker = page.getByRole('dialog', { name: 'วันรับผู้ป่วย' })
+  await expect(picker.getByRole('button', { name: dayText('2026-11-11') })).toHaveAttribute('aria-current', 'date')
+  for (const [width, height] of [[1280, 800], [320, 700]]) {
+    await page.setViewportSize({ width, height })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/filter-${width}.png` })
+    expect((await new AxeBuilder({ page }).include('dialog[open]').analyze()).violations).toEqual([])
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveCount(0)
+  await expect(filter).toBeFocused()
+  await filter.click()
+  await picker.getByRole('button', { name: 'เดือนถัดไป', exact: true }).click()
+  await picker.getByRole('button', { name: dayText('2026-12-02') }).click()
+  await expect(filter).toContainText('2 ธ.ค. 2569')
+  if (process.env.SHOTS) await page.locator('.dispatch-filters').first().screenshot({ path: `${process.env.SHOTS}/filter-chosen.png` })
+  await filter.click()
+  await picker.getByRole('button', { name: 'วันนี้', exact: true }).click()
+  await expect(filter).toContainText('(วันนี้)')
+  await page.getByRole('button', { name: 'ล้างวันที่ที่เลือก' }).click()
+  await expect(filter).toContainText('เลือกวันรับผู้ป่วย')
 })

@@ -1,3 +1,4 @@
+import { dateButton, monthText, pickMonth } from './helpers/date.ts'
 import {test,expect} from '@playwright/test'
 import ExcelJS from 'exceljs'
 import {startOperationalTestApi} from './helpers/operational-postgres'
@@ -32,13 +33,13 @@ test('monthly cohort includes pending/proposed/ended work; admin and dispatcher 
   const reportLink=page.getByRole('button',{name:'ส่งออกรายงานสรุปรายเดือน',exact:true})
   await reportLink.click()
   const report=page.getByRole('dialog',{name:'ส่งออกรายงานสรุปรายเดือน',exact:true})
-  await report.getByLabel('เดือนนัดหมายสำหรับรายงาน').fill('2030-01')
+  await pickMonth(report, 'เดือนนัดหมายสำหรับรายงาน', '2030-01')
   // A real failed export must retain the month and permit a later real download.
   const body=report.getByRole('button',{name:'ดาวน์โหลดรายงานรายเดือน (.xlsx)',exact:true})
   await f.pool.query(`CREATE FUNCTION patient_transfer.reject_monthly_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='EXPORT_MONTHLY_REPORT' THEN RAISE EXCEPTION 'injected audit failure'; END IF; RETURN NEW; END $$;
    CREATE TRIGGER reject_monthly_test BEFORE INSERT ON patient_transfer.audit_logs FOR EACH ROW EXECUTE FUNCTION patient_transfer.reject_monthly_test()`)
   await body.click();await expect(report.getByRole('alert')).toBeVisible()
-  await expect(report.getByLabel('เดือนนัดหมายสำหรับรายงาน')).toHaveValue('2030-01')
+  await expect(dateButton(report, 'เดือนนัดหมายสำหรับรายงาน')).toContainText(monthText('2030-01'))
   expect((await f.pool.query("SELECT * FROM patient_transfer.audit_logs WHERE action='EXPORT_MONTHLY_REPORT'")).rowCount).toBe(0)
   await f.pool.query('DROP TRIGGER reject_monthly_test ON patient_transfer.audit_logs; DROP FUNCTION patient_transfer.reject_monthly_test()')
   const event=page.waitForEvent('download');await body.click();const download=await event

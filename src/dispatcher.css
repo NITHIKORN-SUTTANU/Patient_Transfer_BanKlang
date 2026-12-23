@@ -191,8 +191,6 @@
 .dispatch-filters .dispatch-search input { background: white; border: 1px solid transparent; font-size: 16px; padding: 10px 12px; }
 .dispatch-filters select { color: var(--color-primary); font-weight: 700; background: #eaf7f3; }
 .dispatch-date-filter { position: relative; display: flex; align-items: center; gap: 12px; min-width: 155px; height: 48px; padding: 10px 14px; border: 1px solid #d9e8e3; border-radius: 10px; background: var(--color-canvas); font-size: 16px; font-weight: 700; }
-.dispatch-filters .dispatch-date-filter input { position: absolute; inset: 0; width: 100%; opacity: 0; }
-.dispatch-filters .dispatch-date-filter input:focus-visible { opacity: 1; }
 .dispatch-monitoring { margin-top: 24px; padding: 17px 16px; min-height: 476px; border-radius: 14px; }
 .dispatch-monitoring h2 { font-size: 18px; }
 .dispatch-monitoring > p { margin-top: 8px; font-size: 16px; }
@@ -718,9 +716,8 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-date-picker .dispatch-date-filter:focus-within { border-color: #0f5c52; box-shadow: 0 0 0 3px rgba(15, 92, 82, 0.18); }
 .dispatch-date-picker .dispatch-date-filter:hover { border-color: #9dc2b5; background: white; }
 .dispatch-date-picker .dispatch-date-filter svg { width: 20px; height: 20px; flex: none; color: var(--color-primary); }
-.dispatch-date-filter-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dispatch-date-filter-text { flex: 1 1 auto; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dispatch-date-picker .dispatch-date-filter .dispatch-date-caret { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--color-primary); font-size: 12px; pointer-events: none; }
-.dispatch-date-picker .dispatch-date-filter input, .dispatch-date-picker .dispatch-date-filter input:focus-visible { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .dispatch-date-picker.has-value .dispatch-date-filter { border-color: var(--color-primary); background: #eaf7f3; color: var(--color-primary); font-weight: 700; }
 .dispatch-date-clear { position: absolute; right: 4px; top: 50%; z-index: 2; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--color-primary); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
 .dispatch-date-clear:hover { background: rgba(15, 92, 82, 0.12); }

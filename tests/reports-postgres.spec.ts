@@ -1,3 +1,4 @@
+import { pickDate } from './helpers/date.ts'
 import {test,expect} from '@playwright/test'
 import ExcelJS from 'exceljs'
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -50,7 +51,7 @@ test('daily files preserve committed history, Thai text, string cells, scope and
   const reportLink=page.getByRole('button',{name:'ส่งออกใบงานรายวัน',exact:true})
   await reportLink.click()
   const report=page.getByRole('dialog',{name:'ส่งออกใบงานรายวัน',exact:true})
-  await report.getByLabel('วันนัดหมายสำหรับส่งออก').fill('2030-01-15')
+  await pickDate(report, 'วันนัดหมายสำหรับส่งออก', '2030-01-15')
   const download=page.waitForEvent('download')
   await report.getByRole('button',{name:'ดาวน์โหลด Excel (.xlsx)',exact:true}).click()
   const file=await download

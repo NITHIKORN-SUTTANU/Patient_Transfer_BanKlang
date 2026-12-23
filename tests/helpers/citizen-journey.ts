@@ -1,3 +1,4 @@
+import { pickDate } from './date.ts'
 import { expect, type Browser, type Page } from '@playwright/test'
 import type pg from 'pg'
 import { syntheticPassword } from './admin-postgres.mjs'
@@ -97,7 +98,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
       await dispatch.getByLabel(/^การดำเนินการ/).selectOption('ABORT')
       await dispatch.getByLabel('เหตุผล (ต้องระบุ)', { exact: true }).fill('ยุติการรับส่งจริงหลังรถขัดข้อง')
       const bangkokEnd = new Date(Date.parse(control.now) + 7 * 3600000).toISOString().slice(0, 16)
-      await dispatch.getByLabel('วันที่จบการเดินทางจริง', { exact: true }).fill(bangkokEnd.slice(0, 10))
+      await pickDate(dispatch.locator('form').filter({ hasText: 'สถานที่จบการเดินทาง' }), 'วันที่จบการเดินทางจริง', bangkokEnd.slice(0, 10))
       await pickTime(dispatch.locator('form').filter({ hasText: 'สถานที่จบการเดินทาง' }), 'เวลาจบการเดินทางจริง (เวลาไทย)', bangkokEnd.slice(11, 16))
       await dispatch.getByLabel('สถานที่จบการเดินทาง', { exact: true }).fill('จุดปลอดภัยในหมู่บ้าน')
       await dispatch.getByLabel('การส่งมอบผู้ป่วยหรือแผนรับช่วงต่อ').fill('ส่งมอบให้ผู้ดูแลและรถรับช่วงที่ยืนยันแล้ว')

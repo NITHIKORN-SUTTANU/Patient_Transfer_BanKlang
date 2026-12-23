@@ -1,3 +1,4 @@
+import { dateButton, monthText } from './helpers/date.ts'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { enterAdmin, enterDispatcher, mockDispatcherLogin } from './helpers/dispatcher'
@@ -855,7 +856,7 @@ test('history lists each trip by month and status without patient details (secti
   await page.getByRole('button', { name: 'เดือนก่อนหน้า', exact: true }).click()
   await expect.poll(() => asked.at(-1)!.get('month')).toBe(`${year}-12`)
   await page.getByRole('button', { name: 'ส่งออกรายงานสรุปรายเดือน', exact: true }).click()
-  await expect(page.getByLabel('เดือนนัดหมายสำหรับรายงาน')).toHaveValue(`${year}-12`)
+  await expect(dateButton(page.locator('body'), 'เดือนนัดหมายสำหรับรายงาน')).toContainText(monthText(`${year}-12`))
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 

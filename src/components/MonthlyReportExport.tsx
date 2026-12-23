@@ -2,6 +2,7 @@ import {useRef,useState} from 'react'
 import {staffDownload} from '../services/staffSession'
 import {dispatcherError} from '../services/dispatcherApi'
 import {bangkokDate} from '../services/booking'
+import {DateField} from './DatePicker'
 import {DispatchButton,DispatchModal} from './DispatcherUI'
 import {isInteractiveDemoActive} from '../services/interactiveDemo'
 
@@ -27,7 +28,7 @@ export function MonthlyReportExport({initialMonth}:{initialMonth?:string}={}) {
    <DispatchButton disabled={busy||!month} onClick={()=>void download()}>{busy?'กำลังสร้างรายงาน…':'ดาวน์โหลดรายงานรายเดือน (.xlsx)'}</DispatchButton>
   </>}>
   <p>รวมทุกคำขอตามเดือนนัดหมายเวลาไทย ไม่มีชื่อผู้ป่วย เบอร์ติดต่อ หรือจุดรับ</p>
-  <label className="booking-field">เดือนนัดหมายสำหรับรายงาน<input type="month" required value={month} disabled={busy} onChange={event=>{setMonth(event.target.value);setNotice('')}} /></label>
+  <DateField kind="month" label="เดือนนัดหมายสำหรับรายงาน" value={month} disabled={busy} onChange={value=>{setMonth(value);setNotice('')}} />
   <p>Excel 3 แผ่นงาน: สรุปบริการ หมู่บ้าน และโรงพยาบาล/กองรถ พร้อมเวลาข้อมูล ณ ที่สร้างไฟล์ ยอดเคยอนุมัติแยกจากผลลัพธ์ อัตราสำเร็จ = ส่งสำเร็จ ÷ (ส่งสำเร็จ + ยุติ + รับไม่สำเร็จ)</p>
   {error&&<p role="alert" className="dispatch-alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   </DispatchModal>}

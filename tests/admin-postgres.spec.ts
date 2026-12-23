@@ -1,3 +1,4 @@
+import { pickDate } from './helpers/date.ts'
 import { test, expect } from '@playwright/test'
 import { startAdminTestApi, syntheticPassword } from './helpers/admin-postgres.mjs'
 
@@ -121,7 +122,7 @@ test('original admin screens manage resources, windows and driver revocation thr
     await page.getByRole('button', { name: /^วันปิดบริการ/ }).click()
     await page.getByRole('button', { name: '+ เพิ่มวันปิดบริการ', exact: true }).click()
     dialog = page.getByRole('dialog')
-    await dialog.getByLabel('วันที่ปิดบริการ', { exact: true }).fill('2030-01-26')
+    await pickDate(dialog, 'วันที่ปิดบริการ', '2030-01-26')
     await dialog.getByLabel('เหตุผลในการเปลี่ยนแปลง (ต้องระบุ)', { exact: true }).fill('ปิดบริการทดสอบ')
     await dialog.getByRole('button', { name: 'บันทึก', exact: true }).click()
     await expect(dialog).toHaveCount(0)

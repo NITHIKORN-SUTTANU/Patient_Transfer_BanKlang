@@ -267,11 +267,6 @@ input:is([type=date],[type=time],[type=datetime-local]):focus {
  outline:2px solid transparent;
  outline-offset:0;
 }
-label:has(input:is([type=date],[type=time])):focus-within {
- outline:2px solid transparent;
- outline-offset:0;
- border-radius:10px;
-}
 .dispatch-filters .dispatch-date-filter:focus-within {
  border-color:#0f5c52;
  box-shadow:0 0 0 3px rgba(15, 92, 82, 0.18);
