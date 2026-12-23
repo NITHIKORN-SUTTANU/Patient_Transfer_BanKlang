@@ -3,7 +3,7 @@ import { FieldNeed } from '../components/BookingUI'
 import { MunicipalLogo } from '../components/MunicipalLogo'
 import { useMunicipality } from '../services/municipality'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, NavLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Booking } from '../data/seed'
 import { bangkokDate } from '../services/booking'
@@ -787,7 +787,7 @@ export function DispatcherPage() {
           <div>
             <p role="status">อนุมัติคำขอ {undoableApproval.booking.reference ?? undoableApproval.booking.id} · {undoableApproval.booking.patientName} แล้ว</p>
             <span className="dispatch-undo-caption">{undoing ? 'กำลังเลิกทำ…' : `เลิกทำได้อีก ${undoSecondsLeft} วินาที`}</span>
-            <span className={`dispatch-undo-progress${undoing ? ' is-undoing' : ''}`} aria-hidden="true"><i style={undoing ? undefined : { animationDuration: `${APPROVAL_UNDO_TOAST_MS}ms` }} /></span>
+            <span key={undoableApproval.booking.id} className={`dispatch-undo-progress${undoing ? ' is-undoing' : ''}`} aria-hidden="true"><i style={{ '--undo-time': `${APPROVAL_UNDO_TOAST_MS}ms` } as CSSProperties} /></span>
           </div>
           <button ref={undoButton} type="button" className="dispatch-undo-button" disabled={undoing} aria-busy={undoing} onClick={() => void undoApproval()}>{undoing && <i className="loading-ring" aria-hidden="true" />}เลิกทำ</button>
         </div>}

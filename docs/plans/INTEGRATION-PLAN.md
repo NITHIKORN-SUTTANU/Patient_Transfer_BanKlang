@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Undo time bar (24 December 2026, owner request):** the bar in the approval undo message was still when animations were switched off on the computer. It now always shrinks with the 5 seconds left, is thicker, and restarts when another trip is approved. No rule change.
+
 - **อนุมัติทันที in the map and calendar views (24 December 2026, owner request):** it was only in the table view. The map card and the calendar day list now have it for a trip waiting for approval, with the same undo, error message and loading sign; an overdue trip does not get it, as in the table. Checked with intercepted browser specs; no server, database or rule change.
 
 - **Loading signs everywhere (24 December 2026, owner request):** every place that loads or saves, in every role, uses one sign from `src/components/Loading.tsx`: `Loading` for a page or section, `Busy` inside a button. The ring turns even when animations are switched off on the computer. New signs where nothing was shown: first opening (in `index.html`), sign-out, admin statistics, dispatcher daily map, citizen consent and free hours, and the button that was pressed in the reports, review and alert panels. `tests/loading-signs.test.mjs` (part of `test:domain`) fails when a กำลัง… text is added without the ring. No server or database change.

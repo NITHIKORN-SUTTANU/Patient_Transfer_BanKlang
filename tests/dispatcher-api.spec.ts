@@ -1439,3 +1439,48 @@ for (const view of ['map', 'calendar'] as const) test(`อนุมัติท�
     await page.screenshot({ path: `${process.env.SHOTS}/approve-${view}-${width}.png` })
   }
 })
+
+for (const motion of ['no-preference', 'reduce'] as const) test(`the undo bar shrinks with the time left when the computer's animation setting is ${motion}`, async ({ page }) => {
+  const row = requestRow()
+  let status = 'REQUESTED'
+  await page.emulateMedia({ reducedMotion: motion })
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    if (route.request().method() !== 'GET') status = 'APPROVED'
+    return route.fulfill({ json: route.request().method() === 'GET' ? { bookings: [{ ...row, status }] } : { ...row, status } })
+  })
+  await enterDispatcher(page)
+  await page.getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  // The share of the bar still filled, against the share of its five seconds still left.
+  const read = () => page.locator('.dispatch-undo-progress i').evaluate(bar => ({
+    filled: bar.getBoundingClientRect().width / bar.parentElement!.getBoundingClientRect().width,
+    left: 1 - Number(bar.getAnimations()[0]?.currentTime ?? 0) / 5000,
+  }))
+  const early = await read()
+  if (process.env.SHOTS) { await page.waitForTimeout(1500); await page.locator('.dispatch-undo-toast').screenshot({ path: `${process.env.SHOTS}/undo-${motion}.png` }) }
+  await expect.poll(async () => (await read()).filled).toBeLessThan(0.6)
+  const later = await read()
+  expect(early.filled).toBeGreaterThan(later.filled)
+  expect(Math.abs(later.filled - later.left)).toBeLessThan(0.05)
+  await expect(page.locator('.dispatch-undo-toast')).toHaveCount(0)
+})
+
+test('approving another trip starts the undo bar again', async ({ page }) => {
+  const rows = ['first', 'second'].map(id => ({ ...requestRow(), id, reference: `BK-${id}`, status: 'REQUESTED' }))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: rows } })
+    const row = rows.find(item => route.request().url().includes(item.id))!
+    row.status = 'APPROVED'
+    return route.fulfill({ json: row })
+  })
+  await enterDispatcher(page)
+  const passed = () => page.locator('.dispatch-undo-progress i').evaluate(bar => Number(bar.getAnimations()[0]?.currentTime ?? -1))
+  await page.locator('tr[data-booking-id="first"]').getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  await expect.poll(passed).toBeGreaterThan(2000)
+  await page.locator('tr[data-booking-id="second"]').getByRole('button', { name: 'อนุมัติทันที', exact: true }).click()
+  await expect(page.locator('.dispatch-undo-toast')).toContainText('BK-second')
+  expect(await passed()).toBeLessThan(1500)
+})

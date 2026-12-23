@@ -795,8 +795,8 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-undo-toast p { margin: 0; font-weight: 600; }
 .dispatch-undo-caption { color: #c9eadd; font-size: 13px; }
 .dispatch-undo-button:disabled { opacity: .6; cursor: progress; }
-.dispatch-undo-progress { display: block; height: 3px; border-radius: 3px; background: #ffffff33; overflow: hidden; }
-.dispatch-undo-progress i { display: block; height: 100%; background: #9fe0c8; transform-origin: left; animation: dispatch-undo-countdown linear forwards; }
+.dispatch-undo-progress { display: block; height: 6px; border-radius: 6px; background: #ffffff33; overflow: hidden; }
+.dispatch-undo-progress i { display: block; height: 100%; background: #9fe0c8; transform-origin: left; animation: dispatch-undo-countdown var(--undo-time, 5s) linear forwards; }
 @keyframes dispatch-undo-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .dispatch-toasts .dispatch-undo-toast .dispatch-undo-button { flex: none; min-width: 0; min-height: 44px; padding: 8px 16px; border: 1px solid #9fe0c8; border-radius: 10px; background: transparent; color: #9fe0c8; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .dispatch-undo-button:hover { background: #ffffff14; }
@@ -806,7 +806,12 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-undo-progress.is-undoing i { width: 40%; transform: none; animation: dispatch-undo-rewind 900ms ease-in-out infinite; }
 @keyframes dispatch-undo-rewind { from { transform: translateX(250%); } to { transform: translateX(-100%); } }
 .dispatch-toasts .dispatch-undo-toast .dispatch-undo-button { display: inline-flex; align-items: center; gap: 8px; }
-@media (prefers-reduced-motion: reduce) { .dispatch-undo-progress i, .dispatch-undo-progress.is-undoing i { animation: none; } }
+/* Owner request: the bar shows how much time is left, so it also moves when animations are switched off on the computer.
+   !important is needed to pass the general rule in styles.css that stops every animation. */
+@media (prefers-reduced-motion: reduce) {
+  .dispatch-undo-progress i { animation: dispatch-undo-countdown var(--undo-time, 5s) linear forwards !important; }
+  .dispatch-undo-progress.is-undoing i { animation: dispatch-undo-rewind 900ms ease-in-out infinite !important; }
+}
 /* Appointment urgency chips in the queues */
 .dispatch-urgency { display: inline-flex; align-items: center; width: fit-content; margin: 4px 0 2px; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .dispatch-urgency.overdue { background: #fde8ea; color: #a1202c; }
