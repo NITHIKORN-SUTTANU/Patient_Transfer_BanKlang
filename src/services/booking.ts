@@ -1,10 +1,14 @@
 import { isAppointmentClock } from '../domain/appointmentHours'
 import { getServiceHours } from './municipality'
+import type { TripDirection } from '../domain/direction'
+import { bookingWording } from './bookingWording'
 
 export const PATIENT_TITLES = ['นาย', 'นาง', 'นางสาว'] as const
 type PatientTitle = typeof PATIENT_TITLES[number]
 
 export interface BookingDetails {
+  /** FR-058: not chosen yet while missing in a draft. */
+  direction?: TripDirection
   bookingFor: 'self' | 'other' | 'unknown'
   patientName: string
   patientTitle?: PatientTitle
@@ -60,6 +64,7 @@ export const dayOffLabel = (day: string, long = false) => new Intl.DateTimeForma
 export const thaiDate = (date: string, long = false) => date ? new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: long ? 'long' : 'short', year: 'numeric' }).format(new Date(`${date}T12:00:00+07:00`)) : ''
 export function validatePatient(d: BookingDetails, now = Date.now()) {
   const errors: Record<string, string> = {}
+  const words = bookingWording(d.direction)
   if (!d.patientName.trim()) errors.patientName = 'กรุณากรอกชื่อผู้ป่วย'
   else if ([...patientNameWithTitle(d)].length > 120) errors.patientName = 'ชื่อผู้ป่วยต้องไม่เกิน 120 ตัวอักษร'
   if (!/^0\d{9}$/.test(d.phone.replace(/[\s-]/g, '').replace(/^\+66/, '0'))) errors.phone = 'กรุณากรอกหมายเลขโทรศัพท์ให้ถูกต้อง (10 หลัก หรือ +66)'
@@ -69,9 +74,9 @@ export function validatePatient(d: BookingDetails, now = Date.now()) {
     if (!d.relationship) errors.relationship = 'กรุณาเลือกความสัมพันธ์กับผู้ป่วย'
   }
   if (!d.hospital) errors.hospital = 'กรุณาเลือกโรงพยาบาล'
-  if (!d.date) errors.date = 'กรุณาเลือกวันนัดหมาย'
-  if (!d.time) errors.time = 'กรุณาเลือกเวลานัดหมาย'
-  else if (!isAppointmentClock(d.time, getServiceHours())) errors.time = `กรุณาเลือกเวลานัดระหว่าง ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
+  if (!d.date) errors.date = words.dateMissing
+  if (!d.time) errors.time = words.timeMissing
+  else if (!isAppointmentClock(d.time, getServiceHours())) errors.time = `${words.timeOutside} ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
   else if (d.date && !meetsLeadTime(d.date, d.time, now)) errors.time = 'กรุณาจองล่วงหน้าอย่างน้อย 48 ชั่วโมง'
   return errors
 }
@@ -98,10 +103,11 @@ export function formatPickupSummary(address?: string | null, label?: string | nu
 
 export function validatePickup(d: BookingDetails) {
   const errors: Record<string, string> = {}
-  if (d.pickupMethod !== 'address' && (!Number.isFinite(d.pickup?.latitude) || Math.abs(d.pickup!.latitude!) > 90 || !Number.isFinite(d.pickup?.longitude) || Math.abs(d.pickup!.longitude!) > 180)) errors.pickup = 'กรุณาเลือกพิกัดจุดรับ หรือเลือกกรอกที่อยู่แทนแผนที่'
+  const words = bookingWording(d.direction)
+  if (d.pickupMethod !== 'address' && (!Number.isFinite(d.pickup?.latitude) || Math.abs(d.pickup!.latitude!) > 90 || !Number.isFinite(d.pickup?.longitude) || Math.abs(d.pickup!.longitude!) > 180)) errors.pickup = words.pinError
   if (!d.villageId) errors.villageId = 'กรุณาเลือกหมู่บ้านในเขตบริการ'
   if (d.pickupMethod === 'address') {
-    if (!d.pickupAddress?.trim() || [...d.pickupAddress.trim()].length > 1000) errors.pickupAddress = 'กรุณากรอกที่อยู่จุดรับ ไม่เกิน 1,000 ตัวอักษร'
+    if (!d.pickupAddress?.trim() || [...d.pickupAddress.trim()].length > 1000) errors.pickupAddress = words.addressError
     if ([...(d.landmark ?? '').trim()].length > 1000) errors.landmark = 'จุดสังเกตต้องไม่เกิน 1,000 ตัวอักษร'
   }
   if (!['เดินได้', 'รถเข็น', 'เปลนอน'].includes(d.assistance)) errors.assistance = 'กรุณาเลือกการช่วยเหลือ'

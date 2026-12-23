@@ -1,3 +1,4 @@
+import { chooseDirection } from './helpers/direction'
 import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
 import { test, expect } from '@playwright/test'
@@ -39,6 +40,7 @@ for (const scenario of [null, 'profile', 'intake', 'notice-profile', 'notice-int
     async function begin(profileId?: string) {
       await page.goto('/booking')
       await page.getByRole('button', { name: 'เริ่มจองรถ →', exact: true }).click()
+      await chooseDirection(page)
       await page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ }).check()
       await page.getByRole('button', { name: 'รับทราบและถัดไป', exact: true }).click()
       if (profileId) {
@@ -112,6 +114,7 @@ if (profileId && staleAction) {
           } else {
             await other.goto('/booking')
             await other.getByRole('button', { name: 'เริ่มจองรถ →', exact: true }).click()
+            await chooseDirection(other)
             const refusal = other.waitForResponse(r => r.url().endsWith('/api/consents') && r.request().method() === 'POST')
             await other.getByRole('button', { name: 'ไม่ยินยอมใช้ข้อมูล', exact: true }).click()
             expect((await refusal).status()).toBe(201)

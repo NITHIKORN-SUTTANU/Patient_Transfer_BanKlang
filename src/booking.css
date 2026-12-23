@@ -270,3 +270,15 @@ a.booking-button.booking-secondary { color: var(--color-primary); }
 
 /* Required or optional note beside a field label. */
 .field-need { font-size: 14px; font-weight: 400; color: #4b625d; }
+
+/* FR-058: first booking step. One tap chooses the direction and continues. */
+.booking-directions { display: grid; gap: 12px; }
+.booking-directions button { display: grid; justify-items: start; gap: 6px; min-height: 120px; padding: 18px; border: 1.5px solid var(--color-border); border-radius: 16px; background: white; color: var(--color-ink); text-align: left; box-shadow: var(--shadow-card); }
+.booking-directions button:hover { border-color: var(--color-primary); box-shadow: var(--shadow-card-hover); }
+.booking-directions button[aria-pressed=true] { border: 2px solid var(--color-primary); background: var(--color-accent); }
+.booking-directions strong { color: var(--color-primary); font-size: 21px; font-weight: 700; line-height: 1.4; }
+.booking-directions button > span:last-child { color: var(--color-muted); font-size: 16px; }
+.booking-direction-icons { display: inline-flex; align-items: center; gap: 8px; color: var(--color-primary); font-size: 20px; }
+.booking-direction-icons svg { width: 32px; height: 32px; }
+.booking-direction-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.booking-review-section > .direction-label { margin-top: 8px; }

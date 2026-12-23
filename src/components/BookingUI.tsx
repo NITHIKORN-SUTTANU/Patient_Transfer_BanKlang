@@ -17,8 +17,8 @@ export function BookingHeader({ title, subtitle }: { title: string; subtitle?: s
   const { name } = useMunicipality()
   return <header className="booking-header"><p>{name}</p><h1 tabIndex={-1}>{title}</h1>{subtitle && <p className="booking-subtitle">{subtitle}</p>}</header>
 }
-export function BookingProgress({ step }: { step: number }) {
-  return <nav className="booking-progress" aria-label={`ขั้นตอนที่ ${step} จาก 3`}><p>ขั้นตอนที่ {step} จาก 3</p><ol>{['ข้อมูลผู้ป่วย', 'จุดรับ', 'ตรวจสอบข้อมูล'].map((label, index) => <li key={label} aria-current={index + 1 === step ? 'step' : undefined} className={index + 1 < step ? 'complete' : ''}><span aria-hidden="true">{index + 1 < step ? '✓' : index + 1}</span><strong>{label}</strong></li>)}</ol></nav>
+export function BookingProgress({ step, place = 'จุดรับ' }: { step: number; place?: string }) {
+  return <nav className="booking-progress" aria-label={`ขั้นตอนที่ ${step} จาก 3`}><p>ขั้นตอนที่ {step} จาก 3</p><ol>{['ข้อมูลผู้ป่วย', place, 'ตรวจสอบข้อมูล'].map((label, index) => <li key={label} aria-current={index + 1 === step ? 'step' : undefined} className={index + 1 < step ? 'complete' : ''}><span aria-hidden="true">{index + 1 < step ? '✓' : index + 1}</span><strong>{label}</strong></li>)}</ol></nav>
 }
 export function BookingCard({ icon, title, children, action }: { icon?: keyof typeof icons; title: string; children?: ReactNode; action?: ReactNode }) {
   return <section className="booking-card">{icon && <span className="booking-icon-tile"><BookingIcon name={icon} /></span>}<div className="booking-card-copy"><h2>{title}</h2>{children}</div>{action}</section>

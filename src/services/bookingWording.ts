@@ -1,0 +1,22 @@
+import { tripDirection } from '../domain/direction'
+
+const toHospital = {
+  date: 'วันนัดหมาย', time: 'เวลานัดหมาย', pickDate: 'เลือกวันนัดหมาย', pickTime: 'เลือกเวลานัดหมาย', timeRange: 'เลือกเวลานัดระหว่าง',
+  dateMissing: 'กรุณาเลือกวันนัดหมาย', timeMissing: 'กรุณาเลือกเวลานัดหมาย', timeOutside: 'กรุณาเลือกเวลานัดระหว่าง', leadTime: 'วัน/เวลานัดต้องห่างอย่างน้อย 48 ชั่วโมง',
+  assistanceTitle: 'การช่วยเหลือและจุดรับ', place: 'จุดรับ', placeTitle: 'จุดรับผู้ป่วย', placeAddress: 'ที่อยู่จุดรับ', placeChosen: 'จุดรับที่เลือก', placeMissing: 'กรุณาเลือกจุดรับก่อนดำเนินการ',
+  placeRow: 'สถานที่รับ', placeMap: 'ดูแผนที่จุดรับ', placeMapTitle: 'แผนที่จุดรับผู้ป่วย', pinned: 'จุดรับที่เลือกบนแผนที่', typed: 'จุดรับที่ระบุพิกัดเอง',
+  pickOnMap: 'เลือกจุดรับบนแผนที่', pinError: 'กรุณาเลือกพิกัดจุดรับ หรือเลือกกรอกที่อยู่แทนแผนที่', addressError: 'กรุณากรอกที่อยู่จุดรับ ไม่เกิน 1,000 ตัวอักษร',
+  summaryTime: 'นัดหมาย', reminder: 'นัด', nextReminder: 'นัดถัดไป',
+  aborted: 'ไม่ได้ส่งถึงโรงพยาบาล กรุณาติดต่อเทศบาลเพื่อทราบการจัดการต่อ', completed: 'ผู้ป่วยเดินทางถึงโรงพยาบาลแล้ว',
+}
+const toHome: typeof toHospital = {
+  date: 'วันเดินทางกลับ', time: 'เวลาที่ให้ไปรับที่โรงพยาบาล', pickDate: 'เลือกวันเดินทางกลับ', pickTime: 'เลือกเวลาที่ให้ไปรับ', timeRange: 'เลือกเวลาที่ให้ไปรับระหว่าง',
+  dateMissing: 'กรุณาเลือกวันเดินทางกลับ', timeMissing: 'กรุณาเลือกเวลาที่ให้ไปรับ', timeOutside: 'กรุณาเลือกเวลาที่ให้ไปรับระหว่าง', leadTime: 'วัน/เวลาที่ให้ไปรับต้องห่างอย่างน้อย 48 ชั่วโมง',
+  assistanceTitle: 'การช่วยเหลือและที่อยู่บ้าน', place: 'บ้าน', placeTitle: 'บ้านที่จะไปส่ง', placeAddress: 'ที่อยู่บ้าน', placeChosen: 'ตำแหน่งบ้านที่เลือก', placeMissing: 'กรุณาเลือกตำแหน่งบ้านก่อนดำเนินการ',
+  placeRow: 'สถานที่ส่ง', placeMap: 'ดูแผนที่บ้าน', placeMapTitle: 'แผนที่บ้านผู้ป่วย', pinned: 'บ้านที่เลือกบนแผนที่', typed: 'บ้านที่ระบุพิกัดเอง',
+  pickOnMap: 'เลือกตำแหน่งบ้านบนแผนที่', pinError: 'กรุณาเลือกตำแหน่งบ้าน หรือเลือกกรอกที่อยู่แทนแผนที่', addressError: 'กรุณากรอกที่อยู่บ้าน ไม่เกิน 1,000 ตัวอักษร',
+  summaryTime: 'ให้ไปรับที่โรงพยาบาล', reminder: 'รับกลับบ้าน', nextReminder: 'รับกลับบ้าน',
+  aborted: 'ไม่ได้ส่งถึงบ้าน กรุณาติดต่อเทศบาลเพื่อทราบการจัดการต่อ', completed: 'ผู้ป่วยเดินทางถึงบ้านแล้ว',
+}
+/** FR-058: citizen wording by direction, kept side by side so both stay complete. */
+export const bookingWording = (direction: unknown) => tripDirection(direction) === 'TO_HOME' ? toHome : toHospital

@@ -1,3 +1,4 @@
+import { chooseDirection } from './helpers/direction'
 import { chooseSlot } from './time-picker'
 import { test, expect } from '@playwright/test'
 import { startOperationalTestApi, ids } from './helpers/operational-postgres'
@@ -55,6 +56,7 @@ for (const operation of ['intake', 'profile-replace', 'profile-update'] as const
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis|line\.me|line-scdn).*/, route => route.abort())
     await page.goto('/booking')
     await page.getByRole('button', { name: 'เริ่มจองรถ →', exact: true }).click()
+    await chooseDirection(page)
     await page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ }).check()
     await page.getByRole('button', { name: 'รับทราบและถัดไป', exact: true }).click()
     await page.getByRole('button', { name: 'จองให้ผู้อื่น', exact: true }).click()

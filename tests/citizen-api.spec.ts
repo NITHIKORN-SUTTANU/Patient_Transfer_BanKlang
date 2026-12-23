@@ -1,3 +1,4 @@
+import { chooseDirection } from './helpers/direction'
 import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
 import { test, expect, type Page } from '@playwright/test'
@@ -64,9 +65,10 @@ async function setup(page: Page, enabled = true) {
   })
   return { config, profiles, rows, decisions, writes, profileWrites, controls }
 }
-async function consent(page: Page) {
+async function consent(page: Page, direction?: Parameters<typeof chooseDirection>[1]) {
   await page.goto('/booking')
   await page.getByRole('button', { name: 'เริ่มจองรถ →', exact: true }).click()
+  await chooseDirection(page, direction)
   await page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ }).check()
   await page.getByRole('button', { name: 'รับทราบและถัดไป', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'ข้อมูลผู้ป่วย', exact: true, level: 1 })).toBeVisible()
@@ -84,7 +86,7 @@ async function patient(page: Page, profile = true) {
   await page.locator('.booking-input-trigger').nth(1).click()
   await chooseSlot(page, '10:00')
   await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'การช่วยเหลือและจุดรับ', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^การช่วยเหลือและ(จุดรับ|ที่อยู่บ้าน)$/ })).toBeVisible()
 }
 
 test('appointment picker offers only whole hours from 08:00 through 16:00 by default', async ({ page }) => {
@@ -228,6 +230,7 @@ test('direct route/browser storage cannot bypass consent; refusal persists and o
   const fixture = await setup(page)
   await page.addInitScript(() => localStorage.setItem('booking-consent', 'true'))
   await page.goto('/booking/review')
+  await chooseDirection(page)
   await expect(page.getByRole('heading', { name: 'ข้อมูลส่วนบุคคล', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: '← กลับหน้าหลัก', exact: true })).toBeInViewport()
   await page.getByRole('button', { name: 'อ่านประกาศความเป็นส่วนตัว', exact: true }).click()
@@ -254,6 +257,7 @@ test('missing LINE configuration fails closed', async ({ page }) => {
 test('consent service failure keeps intake locked and permits retry', async ({ page }) => {
   const fixture = await setup(page)
   await page.goto('/booking/privacy')
+  await chooseDirection(page)
   fixture.controls.failConsent = true
   await page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ }).check()
   await page.getByRole('button', { name: 'รับทราบและถัดไป', exact: true }).click()
@@ -405,6 +409,7 @@ test('a rejected booking offers จองใหม่, which starts a new reques
   await expect(page.getByRole('button', { name: 'จองใหม่ →', exact: true })).toHaveCount(0)
   await page.goto('/booking/status/old')
   await page.getByRole('button', { name: 'จองใหม่ →', exact: true }).click()
+  await chooseDirection(page)
   await expect(page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ })).toBeVisible()
 })
 
@@ -458,4 +463,99 @@ test('date picker confirm stays reachable in a 320 × 320 viewport and Escape re
   await noSidewaysScroll(page)
   await page.keyboard.press('Escape')
   await expect(date).toBeFocused()
+})
+
+const HOME = 'โรงพยาบาล → บ้าน'
+test('FR-058 the first step asks for the direction and passes checks at 320 px', async ({ page }) => {
+  await setup(page)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/booking/patient')
+  await expect(page).toHaveURL(/\/booking\/direction$/)
+  const choices = page.getByRole('group', { name: 'เที่ยวเดินทาง' }).getByRole('button')
+  await expect(choices).toHaveCount(2)
+  await expect(choices.nth(0)).toContainText('บ้าน → โรงพยาบาล')
+  await expect(choices.nth(1)).toContainText(HOME)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/direction-320.png` })
+  for (const box of [await choices.nth(0).boundingBox(), await choices.nth(1).boundingBox()]) expect(box!.height).toBeGreaterThanOrEqual(48)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  await choices.nth(1).click()
+  await expect(page.getByRole('heading', { name: 'ข้อมูลส่วนบุคคล', exact: true, level: 1 })).toBeVisible()
+})
+
+test('FR-058 a trip home asks for the collection time and the home, and says so on every page', async ({ page }) => {
+  const fixture = await setup(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await consent(page, HOME)
+  await page.getByRole('button', { name: 'ใช้ข้อมูลบันทึกไว้', exact: true }).click()
+  await page.getByLabel('โรงพยาบาล *', { exact: true }).selectOption('hospital')
+  await expect(page.getByText('วันเดินทางกลับ *', { exact: true })).toBeVisible()
+  await expect(page.getByText('เวลาที่ให้ไปรับที่โรงพยาบาล *', { exact: true })).toBeVisible()
+  await expect(page.locator('#booking-main')).not.toContainText('นัดหมาย')
+  const triggers = page.locator('.booking-input-trigger')
+  await triggers.nth(0).click()
+  await expect(page.getByRole('dialog', { name: 'เลือกวันเดินทางกลับ' })).toBeVisible()
+  await page.getByRole('button', { name: /15 มกราคม/ }).click()
+  await page.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
+  await triggers.nth(1).click()
+  const dialog = page.getByRole('dialog', { name: 'เลือกเวลาที่ให้ไปรับ' })
+  await expect(dialog).not.toContainText('นัด')
+  await dialog.getByRole('button', { name: '14:00', exact: true }).click()
+  await dialog.getByRole('button', { name: 'ยืนยันเวลา', exact: true }).click()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/patient-home.png`, fullPage: true })
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'การช่วยเหลือและที่อยู่บ้าน', exact: true })).toBeVisible()
+  await expect(page.locator('#booking-main')).not.toContainText('จุดรับ')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/assistance-home.png`, fullPage: true })
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  const main = page.locator('#booking-main')
+  await expect(main.locator('.booking-review-section').first()).toContainText(HOME)
+  await expect(main).toContainText('เวลาที่ให้ไปรับที่โรงพยาบาล')
+  await expect(main).not.toContainText('จุดรับ')
+  await expect(main).not.toContainText('นัดหมาย')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/review-home.png`, fullPage: true })
+  await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'ส่งคำขอแล้ว', exact: true })).toBeVisible()
+  expect(fixture.writes[0]).toMatchObject({ direction: 'TO_HOME', appointmentAt: '2030-01-15T07:00:00.000Z', latitude: 18.59, longitude: 99.05 })
+  await page.getByRole('button', { name: 'ดูสถานะการจอง', exact: true }).click()
+  await expect(main).toContainText(HOME)
+  await expect(main).toContainText('ให้ไปรับที่โรงพยาบาล')
+  await expect(main).not.toContainText('จุดรับ')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/status-home.png`, fullPage: true })
+  await page.getByText('ดูทุกขั้นตอน', { exact: true }).click()
+  await expect(page.getByRole('list', { name: 'ความคืบหน้าการเดินทาง' })).toContainText('กำลังเดินทางกลับบ้าน')
+  await expect(page.getByRole('list', { name: 'ความคืบหน้าการเดินทาง' })).toContainText('ส่งผู้ป่วยถึงบ้านแล้ว')
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  Object.assign(fixture.rows[0], { status: 'COMPLETED', startedAt: '2030-01-15T06:40:00Z' })
+  await page.goto('/booking/status/booking')
+  await expect(main).toContainText('ผู้ป่วยเดินทางถึงบ้านแล้ว')
+  Object.assign(fixture.rows[0], { status: 'ABORTED' })
+  await page.goto('/booking/status/booking')
+  await expect(main).toContainText('ไม่ได้ส่งถึงบ้าน กรุณาติดต่อเทศบาลเพื่อทราบการจัดการต่อ')
+})
+
+test('FR-058 changing direction keeps the details and clears only the time; an outbound booking sends no direction', async ({ page }) => {
+  const fixture = await setup(page)
+  await consent(page, HOME)
+  await patient(page)
+  await page.getByRole('button', { name: 'ย้อนกลับ', exact: true }).click()
+  await page.getByRole('button', { name: 'เปลี่ยน เที่ยวเดินทาง', exact: true }).click()
+  await expect(page.getByRole('button', { name: HOME })).toHaveAttribute('aria-pressed', 'true')
+  await chooseDirection(page, 'บ้าน → โรงพยาบาล')
+  // The privacy decision is already recorded, so the form opens again at once.
+  await expect(page.getByLabel('ชื่อผู้ป่วย *', { exact: true })).toHaveValue('ผู้ป่วยที่บันทึกไว้')
+  await expect(page.getByLabel('โรงพยาบาล *', { exact: true })).toHaveValue('hospital')
+  const triggers = page.locator('.booking-input-trigger')
+  await expect(triggers.nth(0)).toContainText('15 มกราคม')
+  await expect(triggers.nth(1)).toContainText('เลือกชั่วโมงและนาที')
+  await triggers.nth(1).click()
+  await chooseSlot(page, '10:00')
+  // Choosing the same direction again changes nothing.
+  await page.getByRole('button', { name: 'เปลี่ยน เที่ยวเดินทาง', exact: true }).click()
+  await chooseDirection(page, 'บ้าน → โรงพยาบาล')
+  await expect(triggers.nth(1)).toContainText('10:00')
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'ส่งคำขอแล้ว', exact: true })).toBeVisible()
+  expect(fixture.writes[0]).not.toHaveProperty('direction')
 })

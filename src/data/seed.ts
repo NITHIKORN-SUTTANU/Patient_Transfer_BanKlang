@@ -1,5 +1,6 @@
 import type { ActorId } from './actors'
 import type { BookingDetails } from '../services/booking'
+import type { TripDirection } from '../domain/direction'
 
 // Shared domain contracts for the next implementation steps. No patient records are seeded yet.
 export type BookingStatus = 'pending' | 'approved' | 'rejected' | 'in_transit' | 'completed' | 'cancelled'
@@ -10,6 +11,8 @@ export interface Booking { apiStatus?: string; revision?: number; executionVersi
 export interface Booking { startedAt?: string | null; originName?: string; vehicleName?: string }
 export interface Booking { reference?: string; cancellationLocked?: boolean; villageName?: string; expired?: boolean }
 export interface Booking { destinationRevision?: { version: number; arrivalAt: string; readyAt: string; latenessSeconds: number; appointmentLatenessSeconds: number; originalHospitalName: string; originalArrivalAt: string; recordedAt: string } }
+/** FR-058: missing means a trip to hospital. Hospital coordinates are for the driver's first stop on a trip home. */
+export interface Booking { direction?: TripDirection; hospitalPoint?: { latitude: number; longitude: number } }
 export interface DemoSchedule {
   departureAt: string
   pickupAt: string

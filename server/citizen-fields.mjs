@@ -17,7 +17,7 @@ export function pickupCoordinates(body) {
 export function citizenFields(body) {
   const patientName=citizenText(body.patientName,'patientName',120)
   const mapOnly=body.pickupMethod==='map'
-  const pickupAddress=mapOnly?'จุดรับบนแผนที่':citizenText(body.pickupAddress,'pickupAddress',1000)
+  const pickupAddress=mapOnly?body.direction==='TO_HOME'?'บ้านบนแผนที่':'จุดรับบนแผนที่':citizenText(body.pickupAddress,'pickupAddress',1000)
   const landmark=mapOnly?'':citizenText(body.landmark,'landmark',1000,true)
   check(typeof body.contactPhone==='string',400,'Invalid contact phone',{field:'contactPhone'})
   const contactPhone=body.contactPhone.replace(/[\s-]/g,'').replace(/^\+66/,'0')

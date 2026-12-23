@@ -1,3 +1,4 @@
+import { tripDirection, type TripDirection } from '../domain/direction'
 import { getServiceHours } from './municipality'
 import { vehicleLabel } from './vehicleLabel'
 import { useEffect, useState } from 'react'
@@ -15,6 +16,8 @@ export interface ApiBooking {
   latitude: number | null; longitude: number | null; mobility: string; vehicleId: string | null; driverId: string | null;
   startedAt: string | null; incidentOpen: boolean; resourceHold: boolean; scheduleReviewRequired: boolean; expired?: boolean;
   originName?: string; vehicleName?: string;
+  /** FR-058: missing means a trip to hospital. */
+  direction?: TripDirection; hospitalLatitude?: number | null; hospitalLongitude?: number | null;
   hospitalName?: string; hospitalLocationId?: string; depotLocationId?: string;
   configurationChanges?: {id: string; type: string; proposed: {name?: string; date?: string; active?: boolean; latitude?: number; longitude?: number; radiusMetres?: number}}[];
   assistance?: string[]; landmark?: string; requesterName?: string; bookingFor?: 'self' | 'other' | null; villageId?: string | null;
@@ -40,10 +43,14 @@ export const statusLabels: Record<string, string> = {
   ASSIGNED: 'มอบหมายแล้ว', PICKING_UP: 'กำลังไปรับผู้ป่วย', PICKED_UP: 'รับผู้ป่วยขึ้นรถแล้ว',
   IN_TRANSIT: 'กำลังเดินทางไปโรงพยาบาล', COMPLETED: 'ส่งถึงโรงพยาบาลแล้ว', CANCELLED: 'ยกเลิกแล้ว', REJECTED: 'ปฏิเสธแล้ว', ABORTED: 'ยุติการเดินทางโดยไม่ส่งถึงโรงพยาบาล',
 }
+const homeStatusLabels: Record<string, string> = { IN_TRANSIT: 'กำลังเดินทางกลับบ้าน', COMPLETED: 'ส่งผู้ป่วยถึงบ้านแล้ว', ABORTED: 'ยุติการเดินทางโดยไม่ส่งถึงบ้าน' }
+/** FR-058: the status in words that fit where the patient is going. */
+export const tripStatusLabel = (status: string, direction?: TripDirection): string =>
+  (tripDirection(direction) === 'TO_HOME' ? homeStatusLabels[status] : undefined) ?? statusLabels[status] ?? status
 // FR-056: a booking closed because its appointment day passed shows เลยวันนัด instead of ยกเลิกแล้ว.
 export const EXPIRED_REASON = 'เลยวันนัด'
-export const bookingStatusLabel = (booking: { apiStatus?: string; expired?: boolean }) =>
-  booking.expired ? EXPIRED_REASON : statusLabels[booking.apiStatus || ''] || booking.apiStatus || 'ไม่ทราบสถานะ'
+export const bookingStatusLabel = (booking: { apiStatus?: string; expired?: boolean; direction?: TripDirection }) =>
+  booking.expired ? EXPIRED_REASON : tripStatusLabel(booking.apiStatus || '', booking.direction) || 'ไม่ทราบสถานะ'
 const bangkokDay = (value: string | number) => new Date(new Date(value).getTime() + 7 * 3600000).toISOString().slice(0, 10)
 /** FR-056: the appointment's Bangkok day is before today and the trip never started. */
 export const isPastAppointment = (booking: { apiStatus?: string; appointmentAt: string; startedAt?: string | null }, now = Date.now()) =>
@@ -130,10 +137,11 @@ export function dispatcherScheduleError(error: unknown) {
 export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {
   const status: Booking['status'] = row.status === 'REQUESTED' ? 'pending' : row.status === 'REJECTED' ? 'rejected' : row.status === 'COMPLETED' ? 'completed' : ['CANCELLED', 'ABORTED'].includes(row.status) ? 'cancelled' : ['PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status) ? 'in_transit' : 'approved'
   return {
-    id: row.id, patientName: row.patientName, appointmentAt: row.appointmentAt, status, apiStatus: row.status,
+    id: row.id, direction: tripDirection(row.direction), patientName: row.patientName, appointmentAt: row.appointmentAt, status, apiStatus: row.status,
     revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true,
     startedAt: row.startedAt, originName: row.originName, vehicleName: row.vehicleName,
     destinationRevision: row.destinationRevision ?? undefined,
+    ...(typeof row.hospitalLatitude === 'number' && typeof row.hospitalLongitude === 'number' ? { hospitalPoint: { latitude: row.hospitalLatitude, longitude: row.hospitalLongitude } } : {}),
     vehicleId: row.vehicleId ?? undefined, driverId: row.driverId ?? undefined,
     details: { bookingFor: row.bookingFor ?? 'unknown', patientName: row.patientName, contactName: row.requesterName ?? '', phone: row.contactPhone, relationship: '',
       hospital: row.hospitalName ?? catalog.hospitals.find(h => h.id === row.hospitalId)?.name ?? row.hospitalId, date: '', time: '',

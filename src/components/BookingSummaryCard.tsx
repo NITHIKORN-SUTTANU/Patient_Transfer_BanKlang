@@ -7,6 +7,8 @@ import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { BookingModal } from './BookingUI'
 import { PickupMap } from './LocationMap'
 import { ServiceSymbol } from './ServiceSymbol'
+import { DirectionLabel } from './DirectionLabel'
+import { bookingWording } from '../services/bookingWording'
 
 function mobilityIcon(assistance?: string) {
   if (assistance === 'รถเข็น') return 'wheel' as const
@@ -32,6 +34,7 @@ function statusIcon(booking: Booking) {
 
 export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Booking; statusLabel: string; to?: string }) {
   const [showPickupMap, setShowPickupMap] = useState(false)
+  const words = bookingWording(booking.direction)
   const pickup = booking.details?.pickup
   const hasPickupCoordinates = pickup?.latitude !== undefined && pickup.longitude !== undefined
     && Number.isFinite(pickup.latitude) && Number.isFinite(pickup.longitude)
@@ -54,13 +57,14 @@ export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Book
       </div>
       <span className={`booking-summary-stage-icon ${booking.status} ${booking.apiStatus?.toLowerCase() ?? ''}`} aria-hidden="true"><ServiceSymbol kind={statusIcon(booking)} /></span>
     </div>
-    <div className="booking-summary-appointment"><span className="booking-small">นัดหมาย</span><div><strong>{dispatchDate(booking.appointmentAt)}</strong><strong>{dispatchTime(booking.appointmentAt)} น.</strong></div></div>
+    <DirectionLabel direction={booking.direction} large />
+    <div className="booking-summary-appointment"><span className="booking-small">{words.summaryTime}</span><div><strong>{dispatchDate(booking.appointmentAt)}</strong><strong>{dispatchTime(booking.appointmentAt)} น.</strong></div></div>
     <p className="booking-summary-hospital">{booking.details?.hospital || 'โรงพยาบาลที่เลือก'}</p>
     {booking.details?.assistance && <div className="booking-summary-mobility" aria-label={`การเคลื่อนย้าย: ${booking.details.assistance}`}><ServiceSymbol kind={mobilityIcon(booking.details.assistance)} /><span>{booking.details.assistance}</span></div>}
     {!!booking.details?.extras.length && <div className="booking-summary-extra-assistance"><span>ช่วยเหลือเพิ่มเติม</span><ul>{booking.details.extras.map(extra => <li key={extra}><ServiceSymbol kind={extra.includes('ผู้ดูแลเดินทาง') ? 'people' : 'person'} />{additionalAssistanceLabel(extra)}</li>)}</ul></div>}
     {!to && contact && <p className="booking-summary-contact">ผู้ติดต่อ · {contact}</p>}
-    {!to && (pickup?.label || booking.villageName) && <p className="booking-summary-pickup-compact">จุดรับ · {[pickup?.label, booking.villageName].filter(Boolean).join(' · ')}</p>}
-    {!to && mapUrl && <button type="button" className="booking-summary-map-link" onClick={() => setShowPickupMap(true)}><ServiceSymbol kind="pin" />ดูแผนที่จุดรับ</button>}
+    {!to && (pickup?.label || booking.villageName) && <p className="booking-summary-pickup-compact">{words.place} · {[pickup?.label, booking.villageName].filter(Boolean).join(' · ')}</p>}
+    {!to && mapUrl && <button type="button" className="booking-summary-map-link" onClick={() => setShowPickupMap(true)}><ServiceSymbol kind="pin" />{words.placeMap}</button>}
     {!to && booking.schedule && !['rejected', 'cancelled'].includes(booking.status) && <div className="booking-summary-pickup-time"><span>เวลารับ </span><strong>{dispatchTime(booking.schedule.pickupAt)} น.</strong></div>}
     {to && <div className="booking-summary-next"><strong>เปิดรายละเอียด <span aria-hidden="true">›</span></strong></div>}
     {!to && <span className="booking-summary-reference" title={reference} aria-label={`เลขที่คำขอ ${reference}`}>เลขที่คำขอ · {reference}</span>}
@@ -68,12 +72,12 @@ export function BookingSummaryCard({ booking, statusLabel, to }: { booking: Book
   if (to) return <Link to={to} className={`booking-summary-card ${booking.status}`}>{content}</Link>
   return <>
     <section className={`booking-summary-card ${booking.status}`} aria-label="รายละเอียดคำขอจองรถ">{content}</section>
-    {showPickupMap && pickup && mapUrl && <BookingModal title="แผนที่จุดรับผู้ป่วย" className="booking-location-modal" onClose={() => setShowPickupMap(false)} footer={<>
+    {showPickupMap && pickup && mapUrl && <BookingModal title={words.placeMapTitle} className="booking-location-modal" onClose={() => setShowPickupMap(false)} footer={<>
       <a className="booking-button booking-link-button booking-map-external-link" href={mapUrl} target="_blank" rel="noopener noreferrer">เปิดใน Google Maps<span aria-hidden="true">↗</span><span className="visually-hidden"> (เปิดหน้าต่างใหม่)</span></a>
       <button type="button" className="booking-button booking-secondary" onClick={() => setShowPickupMap(false)}>ปิด</button>
     </>}>
-      <div className="booking-location-address"><ServiceSymbol kind="pin" /><div><span>ที่อยู่จุดรับ</span><p>{pickup.label}</p></div></div>
-      <PickupMap value={pickup} locationName="จุดรับผู้ป่วย" />
+      <div className="booking-location-address"><ServiceSymbol kind="pin" /><div><span>{words.placeAddress}</span><p>{pickup.label}</p></div></div>
+      <PickupMap value={pickup} locationName={words.placeTitle} />
     </BookingModal>}
   </>
 }

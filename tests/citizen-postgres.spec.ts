@@ -1,3 +1,4 @@
+import { chooseDirection } from './helpers/direction'
 import { chooseSlot } from './time-picker'
 import { chooseCitizenPickup } from './helpers/citizen-gps'
 import { test, expect } from '@playwright/test'
@@ -56,6 +57,7 @@ test(`original citizen screens submit and ${outcome} through real API/PostgreSQL
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis|line\.me|line-scdn).*/, route => route.abort())
     await page.goto('/booking')
     await page.getByRole('button', { name: 'เริ่มจองรถ →', exact: true }).click()
+    await chooseDirection(page)
     await page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ }).check()
     await page.getByRole('button', { name: 'รับทราบและถัดไป', exact: true }).click()
     await page.getByRole('button', { name: 'จองให้ผู้อื่น', exact: true }).click()

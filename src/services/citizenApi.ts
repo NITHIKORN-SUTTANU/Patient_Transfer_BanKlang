@@ -28,6 +28,8 @@ export function intakeFields(draft: BookingDetails, consentId: string) {
   const profile = profileFields(draft)
   return { ...profile, consentId, bookingFor: draft.bookingFor, requesterName: draft.bookingFor === 'self' ? profile.patientName : draft.contactName,
     hospitalId: draft.hospital, appointmentAt: new Date(appointmentTimestamp(draft.date, draft.time)).toISOString(),
+    // Sent only for a trip home, so this page also works while the server is still being updated.
+    ...(draft.direction === 'TO_HOME' ? { direction: draft.direction } : {}),
     ...(draft.patientProfileId ? { patientProfileId: draft.patientProfileId } : {}) }
 }
 export function applyProfile(draft: BookingDetails, profile: PatientProfile): BookingDetails {
