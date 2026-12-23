@@ -42,6 +42,7 @@
     "notifications:send": "node --env-file-if-exists=.env scripts/database/send-notifications.mjs",
     "test:configuration:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/configuration-postgres.spec.ts --workers=1",
     "test:destination:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/destination-postgres.spec.ts --workers=1",
+    "test:direction:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/hospital-to-home-postgres.spec.ts --workers=1",
     "test:notifications:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/notifications-postgres.spec.ts --workers=1",
     "test:capacity:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/capacity-postgres.spec.ts --workers=1",
     "test:review:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/review-postgres.spec.ts --workers=1",

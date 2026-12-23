@@ -54,6 +54,7 @@ npm.cmd run test:admin:integration
 npm.cmd run test:configuration:integration
 npm.cmd run test:reassignment:integration
 npm.cmd run test:destination:integration
+npm.cmd run test:direction:integration
 npm.cmd run test:notifications:integration
 npm.cmd run test:messages
 npm.cmd run test:messages:integration

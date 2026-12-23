@@ -2,7 +2,7 @@
 
 ## Resume here — 29 November 2026
 
-- **Hospital-to-home trips: design approved, build plan ready (23 December 2026):** the owner approved the design with two changes: both directions share one hourly limit (default one booking per hour in total), and there is no building/ward field. The 48-hour notice and 16:00 latest collection stay. Design: `docs/superpowers/specs/2026-12-23-hospital-to-home-trips-design.md`; plan: `docs/superpowers/plans/2026-12-23-hospital-to-home-trips.md`. No code, migration or SRS change has been made. Next: the owner reviews the plan and chooses how to run it.
+- **Hospital-to-home trips built on branch `feat/hospital-to-home` (23 December 2026, FR-058):** citizens choose **บ้าน → โรงพยาบาล** or **โรงพยาบาล → บ้าน** first. A trip home is collected at exactly the chosen time and its times are worked forward; both directions share one hourly limit; every role sees a direction label. Migration `036_trip_direction` adds the direction; the previous API passed `test:api` on the new schema. Design and plan are in `docs/superpowers/`. Next: the owner tries it, applies migration 036 to Supabase (`npm run db:migrate` after confirming the database URL), then authorizes merge and push. Not tested with live LINE.
 
 - **Straight to work after sign-in (23 December 2026, owner request):** administrators and drivers now go directly to their page after sign-in, or to the page of their role they asked for, as dispatchers already did. บัญชีเจ้าหน้าที่ remains for someone already signed in.
 

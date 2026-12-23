@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { chooseSlot } from './time-picker'
+import { chooseDirection } from './helpers/direction'
 
 // Demo smoke suite: real screens + the in-browser demo API backend (`npm run test:demo`).
 // Each test runs in a fresh browser context, so it starts from the seeded demo database.
@@ -11,8 +12,9 @@ function collectErrors(page: Page) {
   return errors
 }
 
-async function startCitizenBooking(page: Page, patient: string) {
-  await page.goto('/booking/privacy')
+async function startCitizenBooking(page: Page, patient: string, direction?: Parameters<typeof chooseDirection>[1]) {
+  await page.goto('/booking/direction')
+  await chooseDirection(page, direction)
   await page.getByRole('checkbox', { name: /รับทราบการใช้ข้อมูล/ }).check()
   await page.getByRole('button', { name: 'รับทราบและถัดไป', exact: true }).click()
   await page.getByLabel('ชื่อผู้ป่วย *', { exact: true }).fill(patient)
@@ -20,25 +22,25 @@ async function startCitizenBooking(page: Page, patient: string) {
   await page.locator('#hospital').selectOption({ index: 1 })
   // Pick the second open day (always past the 48-hour lead time) and 14:00, independent of the real clock.
   await page.locator('.booking-input-trigger').nth(0).click()
-  const dateDialog = page.getByRole('dialog', { name: 'เลือกวันนัดหมาย' })
+  const dateDialog = page.getByRole('dialog', { name: /^เลือกวัน(นัดหมาย|เดินทางกลับ)$/ })
   const openDays = dateDialog.locator('.booking-calendar button:not([disabled])')
   if (await openDays.count() < 2) await dateDialog.getByRole('button', { name: 'เดือนถัดไป' }).click()
   await openDays.nth(await openDays.count() > 1 ? 1 : 0).click()
   await dateDialog.getByRole('button', { name: 'ยืนยันวันที่', exact: true }).click()
   await expect(dateDialog).toBeHidden()
   await page.locator('.booking-input-trigger').nth(1).click()
-  const timeDialog = page.getByRole('dialog', { name: 'เลือกเวลานัดหมาย' })
+  const timeDialog = page.getByRole('dialog', { name: /^เลือกเวลา(นัดหมาย|ที่ให้ไปรับ)$/ })
   await chooseSlot(page, '14:00')
   await expect(timeDialog).toBeHidden()
   await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
 }
 
-async function submitAddressBooking(page: Page, patient: string) {
-  await startCitizenBooking(page, patient)
+async function submitAddressBooking(page: Page, patient: string, direction?: Parameters<typeof chooseDirection>[1]) {
+  await startCitizenBooking(page, patient, direction)
   await page.getByRole('button', { name: 'รถเข็น', exact: true }).click()
   await page.getByRole('radio', { name: 'กรอกที่อยู่แทนแผนที่' }).check()
   await page.getByLabel(/หมู่บ้านในเขตบริการ/).selectOption({ index: 2 })
-  await page.getByLabel('ที่อยู่จุดรับ *', { exact: true }).fill('7 หมู่ 2')
+  await page.getByLabel(/^ที่อยู่(จุดรับ|บ้าน) \*$/).fill('7 หมู่ 2')
   await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'ตรวจสอบข้อมูล', exact: true })).toBeVisible()
   await expect(page.getByText('081-234-5678', { exact: true })).toBeVisible()
@@ -210,4 +212,12 @@ test('main routes have no horizontal overflow on a 320 px phone and in landscape
       expect(overflow, `${route} at ${width}×${height}`).toBeLessThanOrEqual(0)
     }
   }
+})
+
+test('FR-058 a trip home keeps its direction and collection time in the demo', async ({ page }) => {
+  const errors = collectErrors(page)
+  await submitAddressBooking(page, 'สมหญิง กลับบ้าน', 'โรงพยาบาล → บ้าน')
+  await expect(page.locator('.booking-summary-card')).toContainText('โรงพยาบาล → บ้าน')
+  await expect(page.locator('.booking-summary-card')).toContainText('14:00 น.')
+  expect(errors).toEqual([])
 })
