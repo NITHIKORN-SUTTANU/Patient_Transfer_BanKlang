@@ -2,7 +2,7 @@
 
 ## Resume here — 29 November 2026
 
-- **Waiting layer (24 December 2026):** after a save, the dispatcher, driver and admin pages kept showing old data until the reload finished (about 3 seconds on the trial). `src/components/WaitingLayer.tsx` now shows a spinner and holds taps until the new data is shown; automatic refresh stays silent and undo stays usable. Server speed is unchanged.
+- **Waiting layer (24 December 2026):** after a save, the dispatcher, driver and admin pages kept showing old data until the reload finished (about 3 seconds on the trial). `src/components/WaitingLayer.tsx` now shows a spinner and holds taps until the new data is shown; automatic refresh stays silent and undo stays usable. The assignment form also says กำลังหารถและคนขับที่เหมาะสม… until the FR-061 suggestion arrives; choosing by hand meanwhile still works. Server speed is unchanged.
 
 - **Driver days off in the calendar (24 December 2026, FR-059, FR-060):** a day when a driver is off shows **ขับได้ 1/3**, and choosing it names who is off. A waiting trip on a day when every driver is off leads the waiting trips in ต้องทำตอนนี้. The dispatcher catalog returns `driverDaysOff` without reasons; no migration. Days off are still changed only by the administrator.
 

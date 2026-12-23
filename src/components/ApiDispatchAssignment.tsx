@@ -39,6 +39,8 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
   // FR-061: the server's advice for this trip. It fills in the best pair only where nothing was chosen or saved.
   const [advice, setAdvice] = useState<ResourceAdvice | null>(null)
   const canSuggest = !modifying && !baselineProposal
+  const [adviceDone, setAdviceDone] = useState('')
+  const finding = !advice && adviceDone !== booking.id
   useEffect(() => {
     let active = true
     staffRequest<ResourceAdvice>(`/bookings/${encodeURIComponent(booking.id)}/resource-options`).then(result => {
@@ -48,7 +50,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
       setVehicleId(current => current || suggested(result.vehicles))
       setDriverId(current => current || suggested(result.drivers))
     // Advice only: without it the lists work as before.
-    }).catch(() => undefined)
+    }).catch(() => undefined).finally(() => { if (active) setAdviceDone(booking.id) })
     return () => { active = false }
   }, [booking.id, canSuggest])
   const needsHandoff = modifying && !!booking.startedAt
@@ -136,9 +138,10 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     <fieldset aria-labelledby={resourceHeadingId} disabled={checking}>
       <h2 id={resourceHeadingId}>2. เลือกรถและคนขับ</h2>
       <div className="dispatch-resource-row">
-        <ResourcePicker label="รถรับส่ง" placeholder="เลือกรถ" value={vehicleId} options={adviseOptions(catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active })), advice?.vehicles, booking.mobility, vehicleId)} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
-        <ResourcePicker label="คนขับ" placeholder="เลือกคนขับ" value={driverId} options={adviseOptions(catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active })), advice?.drivers, booking.mobility, driverId)} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />
+        <ResourcePicker label="รถรับส่ง" placeholder={finding && canSuggest ? 'กำลังหารถ…' : 'เลือกรถ'} value={vehicleId} options={adviseOptions(catalog.vehicles.filter(v => !v.deleted).map(v => ({ id: v.id, label: vehicleLabel(v), active: v.active })), advice?.vehicles, booking.mobility, vehicleId)} onChange={id => { setVehicleId(id); setPreviousBookingId(''); setError('') }} />
+        <ResourcePicker label="คนขับ" placeholder={finding && canSuggest ? 'กำลังหาคนขับ…' : 'เลือกคนขับ'} value={driverId} options={adviseOptions(catalog.drivers.filter(d => !d.deleted).map(d => ({ id: d.id, label: d.name, active: d.active })), advice?.drivers, booking.mobility, driverId)} onChange={id => { setDriverId(id); setPreviousBookingId(''); setError('') }} />
       </div>
+      {finding && <p role="status" className="dispatch-small dispatch-finding"><i aria-hidden="true" />{canSuggest ? 'กำลังหารถและคนขับที่เหมาะสม… เลือกเองได้โดยไม่ต้องรอ' : 'กำลังตรวจสอบความพร้อมของรถและคนขับ…'}</p>}
       {advice && !modifying && [['รถ', advice.vehicles], ['คนขับ', advice.drivers]].map(([name, list]) => !suggested(list as ResourceOption[]) && <p key={name as string} className="dispatch-small">ไม่มี{name as string}ที่ว่างและเหมาะสมในเวลานี้ กรุณาเลือกจากรายการ</p>)}
       {advice && !advice.timesKnown && <p className="dispatch-small">คำนวณเส้นทางไม่ได้ชั่วคราว รายการนี้ยังไม่บอกเวลาที่ทับกับงานอื่น</p>}
       <div className="dispatch-assignment-fields">

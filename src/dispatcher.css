@@ -1000,3 +1000,8 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-calendar-view .booking-calendar small.is-nobody { color: var(--color-error); }
 .dispatch-calendar-view .booking-calendar button.selected :is(small.is-drivers, small.is-nobody) { color: white; }
 .dispatch-calendar-crew { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; color: var(--color-ink); font-size: 14px; }
+
+/* FR-061: the suggestion is still on its way. */
+.dispatch-finding { display: flex; align-items: center; gap: 8px; color: var(--color-primary); font-weight: 600; }
+.dispatch-finding i { flex: none; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: refresh-spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .dispatch-finding i { animation: none; } }

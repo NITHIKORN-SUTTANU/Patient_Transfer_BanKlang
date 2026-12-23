@@ -128,3 +128,40 @@ test('admin: reloading after a change holds the screen until the new data is sho
   loading.open()
   await expect(layer(page)).toHaveCount(0)
 })
+
+test('dispatcher: opening a trip says a vehicle and driver are being found until the suggestion appears', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T01:00:00Z'))
+  let reply = gate(), answer: 'advice' | 'fail' = 'advice'
+  const free = (id: string) => ({ id, status: 'FREE', trips: 0 })
+  await mockDispatcherLogin(page)
+  await page.route('https://**', route => route.abort())
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...catalog, locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot',
+    vehicles: ['one', 'two'].map(id => ({ id, name: `รถ ${id}`, plate: 'กข 1', active: true, held: false, capabilities: ['standard'] })), drivers: ['ann', 'bee'].map(id => ({ id, name: `คนขับ ${id}`, active: true, held: false })) } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [booking({ status: 'APPROVED' }), booking({ id: 'next', reference: 'BK-2', status: 'APPROVED' })] } }))
+  await page.route('**/api/bookings/*/resource-options', async route => {
+    await reply.wait
+    return answer === 'fail' ? route.fulfill({ status: 503, json: { error: 'x' } }) : route.fulfill({ json: { timesKnown: true, vehicles: [free('one'), free('two')], drivers: [free('ann'), free('bee')] } })
+  })
+  await enterDispatcher(page, '/dispatcher/assignment?booking=trip')
+  const form = page.locator('.dispatch-api-assignment'), finding = form.getByText(/กำลังหารถและคนขับที่เหมาะสม…/)
+  const vehicle = page.getByRole('button', { name: /^รถรับส่ง: / }), driver = page.getByRole('button', { name: /^คนขับ: / })
+  await expect(finding).toBeVisible()
+  await expect(vehicle).toContainText('กำลังหารถ…')
+  await expect(driver).toContainText('กำลังหาคนขับ…')
+  if (process.env.SHOTS) for (const width of [1280, 320]) { await page.setViewportSize({ width, height: 900 }); await form.screenshot({ path: `${process.env.SHOTS}/finding-${width}.png` }) }
+  expect((await new AxeBuilder({ page }).include('.dispatch-api-assignment').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  // The dispatcher need not wait: an own choice is kept when the suggestion arrives.
+  await vehicle.click()
+  await page.getByRole('option', { name: /รถ two/ }).click()
+  reply.open()
+  await expect(driver).toContainText('คนขับ ann แนะนำ')
+  await expect(vehicle).toContainText('รถ two')
+  await expect(finding).toHaveCount(0)
+  // Without an answer the sign goes away and the usual prompt returns.
+  reply = gate(); answer = 'fail'
+  await page.getByRole('button', { name: 'เลือกงานนี้ →', exact: true }).click()
+  await expect(finding).toBeVisible()
+  reply.open()
+  await expect(finding).toHaveCount(0)
+  await expect(vehicle).toContainText('เลือกรถ')
+})
