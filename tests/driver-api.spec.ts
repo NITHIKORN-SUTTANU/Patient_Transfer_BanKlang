@@ -343,5 +343,10 @@ test('an early third trip makes both trips before it leave earlier, each naming 
   const card = (name: string) => page.locator('article.driver-trip').filter({ has: page.locator('.driver-patient-name', { hasText: name }) })
   await expect(card('ผู้ป่วยงานที่สอง').locator('.driver-early-note')).toHaveText('ออกรถงานนี้ให้เร็วขึ้น ต้องส่งผู้ป่วยให้เสร็จก่อน 08:16 น. เพื่อไปรับ ผู้ป่วยงานที่สาม (นัด 11:00 น.) ต่อ')
   await expect(card('ผู้ป่วยงานแรก').locator('.driver-early-note')).toContainText('ก่อน 07:26 น.')
+  // The note names another patient, so it stays above this trip's own details; its appointment time matches that patient's card.
+  expect(await card('ผู้ป่วยงานแรก').evaluate(node => !!(node.querySelector('.driver-early-note')!.compareDocumentPosition(node.querySelector('.driver-pickup-label')!) & 4))).toBe(true)
+  await expect(card('ผู้ป่วยงานแรก')).toContainText('เวลารับผู้ป่วยตามแผน')
+  await expect(card('ผู้ป่วยงานที่สอง').locator('dl')).toContainText('เวลานัด10:00 น.')
+  await expect(card('ผู้ป่วยงานที่สาม')).not.toContainText('ตามแผน')
   await expect(note).toHaveCount(2)
 })

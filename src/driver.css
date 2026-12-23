@@ -182,4 +182,9 @@
   .driver-history-sheet { grid-template-columns:minmax(0,1fr); grid-template-areas:'summary' 'route'; max-width:760px; }
 }
 .driver-early-note { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--color-warning-border); border-left: 4px solid #d97706; border-radius: 10px; background: var(--color-warning-bg); color: var(--color-warning-ink); font-size: 16px; line-height: 1.5; }
+.driver-early-title, .driver-early-line { display: block; }
+.driver-early-title { font-size: 17px; }
+.driver-early-line :is(strong, span) { display: inline-block; }
+.driver-early-line strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.driver-trip .driver-early-note { margin: 14px 0 0; }
 .driver-early-note svg { flex: 0 0 22px; width: 22px; height: 22px; margin-top: 1px; }

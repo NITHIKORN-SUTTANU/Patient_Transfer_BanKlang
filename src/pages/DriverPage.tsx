@@ -25,17 +25,20 @@ import { RefreshIconButton } from '../components/RefreshIconButton'
 
 const DRIVER_REFRESH_MS = 25_000
 
-function DriverTripCard({ state, reference, pickupAt, date, className = '', children }: {
+function DriverTripCard({ state, reference, pickupAt, date, note, className = '', children }: {
   state: string
   reference: string
   pickupAt: string
   date?: string
+  note?: ReactNode
   className?: string
   children: ReactNode
 }) {
   return <article className={`driver-card driver-trip ${className}`}>
-    <div className="driver-card-top"><span className="driver-trip-state">{state}</span><span>{reference}</span></div>
-    <span className="driver-pickup-label">{date ? `วันที่ ${date} · เวลารับผู้ป่วย` : 'เวลารับผู้ป่วย'}</span>
+    <div className="driver-card-top"><span className="driver-trip-state">{state}</span><span className="driver-trip-reference">{reference}</span></div>
+    {/* Above this trip's own details: the note names another patient. */}
+    {note}
+    <span className="driver-pickup-label">{date && `วันที่ ${date} · `}{note ? 'เวลารับผู้ป่วยตามแผน' : 'เวลารับผู้ป่วย'}</span>
     <time className="driver-time" dateTime={pickupAt}>{dispatchTime(pickupAt)} น.</time>
     {children}
   </article>
@@ -130,14 +133,14 @@ export function DriverPage() {
   // FR-021: two trips may be planned close together; tell the driver on the first one to leave early.
   function earlyNote(b: Booking) {
     const following = closeNextTrip(b, [...jobs, ...future])
-    return following && <p className="driver-early-note" role="note"><ServiceSymbol kind="clock" /><span><strong>{b.startedAt ? 'มีงานต่อทันที' : 'ออกรถงานนี้ให้เร็วขึ้น'}</strong> ต้องส่งผู้ป่วยให้เสร็จก่อน <strong>{dispatchTime(following.leaveBy)} น.</strong> เพื่อไปรับ {following.trip.patientName} (นัด {dispatchTime(following.trip.appointmentAt)} น.) ต่อ</span></p>
+    return following && <p className="driver-early-note" role="note"><ServiceSymbol kind="clock" /><span><strong className="driver-early-title">{b.startedAt ? 'มีงานต่อทันที' : 'ออกรถงานนี้ให้เร็วขึ้น'}</strong> <span className="driver-early-line">ต้องส่งผู้ป่วยให้เสร็จก่อน <strong>{dispatchTime(following.leaveBy)} น.</strong></span> <span className="driver-early-line">เพื่อไปรับ <span>{following.trip.patientName}</span> <span>(นัด {dispatchTime(following.trip.appointmentAt)} น.) ต่อ</span></span></span></p>
   }
   function tripCard(b: Booking, primary = false, later = false) {
     const active = !!b.startedAt
-    return <DriverTripCard key={b.id} state={driverLabels[driverStage(b)]} reference={b.id} pickupAt={b.schedule!.pickupAt} date={later ? dispatchDate(b.schedule!.pickupAt) : undefined}
+    return <DriverTripCard key={b.id} state={driverLabels[driverStage(b)]} reference={b.id} pickupAt={b.schedule!.pickupAt} date={later ? dispatchDate(b.schedule!.pickupAt) : undefined} note={earlyNote(b)}
       className={`${b.status === 'cancelled' ? 'is-cancelled' : ''} ${active ? 'is-active' : ''} ${primary ? 'is-primary' : ''}`}>
       {b.status === 'cancelled' && b.cancellation?.reason && <p className="driver-helper">เหตุผล: {b.cancellation.reason}</p>}
-      {earlyNote(b)}<DestinationRevisionSummary revision={b.destinationRevision} /><p className="driver-patient-name"><ServiceSymbol kind="person" />{b.patientName}</p><dl><div><dt>จุดรับ</dt><dd>{b.details?.pickup?.label || 'ไม่มีข้อมูลจุดรับ'}</dd></div>{b.villageName && <div><dt>หมู่บ้าน</dt><dd>{b.villageName}</dd></div>}<div><dt>ปลายทาง</dt><dd>{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</dd></div></dl>
+      <DestinationRevisionSummary revision={b.destinationRevision} /><p className="driver-patient-name"><ServiceSymbol kind="person" />{b.patientName}</p><dl><div><dt>จุดรับ</dt><dd>{b.details?.pickup?.label || 'ไม่มีข้อมูลจุดรับ'}</dd></div>{b.villageName && <div><dt>หมู่บ้าน</dt><dd>{b.villageName}</dd></div>}<div><dt>ปลายทาง</dt><dd>{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</dd></div><div><dt>เวลานัด</dt><dd>{dispatchTime(b.appointmentAt)} น.</dd></div></dl>
       <BookingButton className="driver-button" secondary={!primary} onClick={() => navigate(`/driver/${active && primary ? 'status' : 'details'}?booking=${encodeURIComponent(b.id)}`, { state: { from: pathname + locationSearch } })}>{active && primary ? 'ติดตามสถานะงาน' : primary ? 'ดูรายละเอียดงาน' : 'ดูรายละเอียด'} <span aria-hidden="true">→</span></BookingButton>
     </DriverTripCard>
   }
