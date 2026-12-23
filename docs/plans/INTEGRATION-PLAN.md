@@ -2,7 +2,7 @@
 
 ## Resume here — 29 November 2026
 
-- **Hospital-to-home trips built on branch `feat/hospital-to-home` (23 December 2026, FR-058):** citizens choose **บ้าน → โรงพยาบาล** or **โรงพยาบาล → บ้าน** first. A trip home is collected at exactly the chosen time and its times are worked forward; both directions share one hourly limit; every role sees a direction label. Migration `036_trip_direction` adds the direction; the previous API passed `test:api` on the new schema. Design and plan are in `docs/superpowers/`. Next: the owner tries it, applies migration 036 to Supabase (`npm run db:migrate` after confirming the database URL), then authorizes merge and push. Not tested with live LINE.
+- **Hospital-to-home trips live (23 December 2026, FR-058):** citizens choose **บ้าน → โรงพยาบาล** or **โรงพยาบาล → บ้าน** first. A trip home is collected at exactly the chosen time and its times are worked forward; both directions share one hourly limit; every role sees a direction label. Migration `036_trip_direction` adds the direction; the previous API passed `test:api` on the new schema. Design and plan are in `docs/superpowers/`. The owner applied migration 036, `main` was pushed, and the owner confirmed it works on the live site. Follow-up fixes: driver and dispatcher maps use the hospital's current position at once when it is corrected (planned times still wait for the dispatcher), and the remaining messages and screen-reader labels fit a trip home. No migration.
 
 - **Straight to work after sign-in (23 December 2026, owner request):** administrators and drivers now go directly to their page after sign-in, or to the page of their role they asked for, as dispatchers already did. บัญชีเจ้าหน้าที่ remains for someone already signed in.
 

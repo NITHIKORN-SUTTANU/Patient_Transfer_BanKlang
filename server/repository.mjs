@@ -48,11 +48,14 @@ async function readBookingRows(client, id, lock = false) {
     EXISTS(SELECT 1 FROM patient_transfer.resource_holds rh WHERE rh.booking_id=b.id AND rh.ends_at IS NULL) AS resource_hold,
     EXISTS(SELECT 1 FROM patient_transfer.trip_events xe WHERE xe.booking_id=b.id AND xe.command='CANCEL' AND xe.command_data->>'expired'='true') AS expired
     FROM patient_transfer.bookings b JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
-    LEFT JOIN patient_transfer.locations hl ON hl.id=b.hospital_location_snapshot
     LEFT JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
     LEFT JOIN patient_transfer.locations o ON o.id=s.origin_location_id
     LEFT JOIN patient_transfer.vehicles v ON v.id=s.vehicle_id
     LEFT JOIN LATERAL (SELECT * FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) r ON true
+    -- For maps only (FR-058): the current position of the current hospital, so a corrected pin is used at once.
+    -- Planning keeps hospital_location_snapshot until the dispatcher accepts the change.
+    LEFT JOIN patient_transfer.hospitals ch ON ch.id=coalesce(r.hospital_id,b.hospital_id)
+    LEFT JOIN patient_transfer.locations hl ON hl.id=ch.location_id
     LEFT JOIN patient_transfer.schedules os ON os.id=r.schedule_id
     LEFT JOIN LATERAL (SELECT json_build_object('vehicleId',ps.vehicle_id,'driverId',ps.driver_id,'originLocationId',ps.origin_location_id,'originKind',ps.origin_kind,'previousBookingId',ps.previous_booking_id,
       'departureAt',ps.departure_at,'pickupAt',ps.pickup_at,'arrivalAt',ps.arrival_at,'readyAt',ps.ready_at,'pickupWaitingMinutes',ps.pickup_waiting_seconds/60.0) AS proposed_schedule

@@ -1049,6 +1049,8 @@ test('FR-058 a trip home is labelled and worded as one on every dispatcher scree
   await expect(onMap).toContainText(HOME)
   await onMap.click()
   await expect(page.locator('.dispatch-map-inspector-grid')).toContainText('โรงพยาบาลที่ไปรับ')
+  await expect(page.getByRole('article', { name: 'ข้อมูลงาน ผู้ป่วยกลับบ้าน' })).toBeVisible()
+  await expect(page.getByLabel(/^แผนที่บ้านผู้ป่วยรายวัน/)).toBeVisible()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dispatch-map.png`, fullPage: true })
   await views.nth(0).click()
   await row.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
@@ -1066,6 +1068,12 @@ test('FR-058 a trip home is labelled and worded as one on every dispatcher scree
   await expect(form).toContainText(HOME)
   await expect(form).toContainText('เวลาถึงบ้าน')
   await expect(form).not.toContainText('เวลาถึงโรงพยาบาล')
+  await page.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
+  await page.getByRole('option', { name: /รถทดสอบ/ }).click()
+  await page.getByRole('button', { name: 'คนขับ: เลือกคนขับ', exact: true }).click()
+  await page.getByRole('option', { name: /คนขับทดสอบ/ }).click()
+  await page.getByLabel('เวลารอที่โรงพยาบาลเพิ่มเติม (นาที)').fill('-1')
+  await expect(form).toContainText('ระบุเวลารอเป็นตัวเลขตั้งแต่ 0 นาที')
 })
 
 test('FR-058 a trip home offers no hospital change, and no trip can start from where it ended', async ({ page }) => {

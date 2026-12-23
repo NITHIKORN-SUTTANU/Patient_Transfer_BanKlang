@@ -195,7 +195,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     if (error instanceof ApiError && error.field) {
       const field = ({ contactPhone: 'phone', requesterName: 'contactName', latitude: 'pickup', longitude: 'pickup', hospitalId: 'hospital', mobility: 'assistance', assistance: 'extras' } as Record<string, string>)[error.field] ?? error.field
       go(['patientName', 'contactName', 'phone', 'hospital', 'time'].includes(field) ? 'patient' : 'assistance')
-      showErrors({ [field]: ['PICKUP_VILLAGE_UNAVAILABLE', 'BOOKING_HOUR_FULL', 'BOOKING_NOT_HOURLY'].includes(error.code ?? '') ? citizenError(error) : 'กรุณาตรวจสอบข้อมูลในช่องนี้อีกครั้ง' })
+      showErrors({ [field]: ['PICKUP_VILLAGE_UNAVAILABLE', 'BOOKING_HOUR_FULL', 'BOOKING_NOT_HOURLY'].includes(error.code ?? '') ? citizenError(error, draft.direction) : 'กรุณาตรวจสอบข้อมูลในช่องนี้อีกครั้ง' })
     }
   }
   function patientNext() {
@@ -249,7 +249,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     } catch (error) {
       if (error instanceof ApiError && [400,403,404,409,415,422].includes(error.status)) pendingIntake.current = null
       setIntakeUncertain(!!pendingIntake.current)
-      setSaveError(citizenError(error))
+      setSaveError(citizenError(error, draft.direction))
       if (error instanceof ApiError && error.field === 'consentId') {
         setConsent(null); update('acknowledged', false); setConsentError('กรุณาอ่านประกาศและบันทึกการตัดสินใจล่าสุดอีกครั้ง')
         await refreshCitizenConfig().catch(() => undefined)
@@ -306,7 +306,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       setProfiles(current => [...current.filter(row => row.id !== profile.id), profile]); update('patientProfileId', profile.id)
       setSaveProfile(false)
     } catch (error) {
-      setProfileError(`บันทึกข้อมูลผู้ป่วยไม่สำเร็จ: ${citizenError(error)}`)
+      setProfileError(`บันทึกข้อมูลผู้ป่วยไม่สำเร็จ: ${citizenError(error, draft.direction)}`)
       if (error instanceof ApiError && error.field === 'consentId') {
         setConsent(null); update('acknowledged', false); go('privacy'); return
       }

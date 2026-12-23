@@ -562,3 +562,19 @@ test('FR-058 changing direction keeps the details and clears only the time; an o
   await expect(page.getByRole('heading', { name: 'ส่งคำขอแล้ว', exact: true })).toBeVisible()
   expect(fixture.writes[0]).not.toHaveProperty('direction')
 })
+
+test('FR-058 server refusals of a trip home speak of the collection time and the home', async ({ page }) => {
+  await setup(page)
+  await consent(page, HOME)
+  await patient(page)
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  let refusal: Record<string, unknown> = {}
+  await page.route('**/api/bookings', route => route.request().method() === 'POST' ? route.fulfill({ status: 422, json: { error: 'Refused', details: refusal } }) : route.fallback())
+  const alert = page.locator('.booking-error-box[role="alert"]')
+  for (const [code, text] of [['BOOKING_OUTSIDE_HOURS', 'กรุณาเลือกเวลาที่ให้ไปรับระหว่าง 08:00–16:00 น.'], ['BOOKING_LEAD_TIME', 'กรุณาเลือกวันและเวลาที่ให้ไปรับล่วงหน้าอย่างน้อย 48 ชั่วโมง'],
+    ['BOOKING_DATE_CLOSED', 'งดให้บริการในวันที่เลือก กรุณาเลือกวันเดินทางกลับอื่น'], ['UNKNOWN', 'ข้อมูลไม่ผ่านเงื่อนไข กรุณาตรวจสอบข้อมูล ที่อยู่บ้าน และประกาศความเป็นส่วนตัวล่าสุด']]) {
+    refusal = { code }
+    await page.getByRole('button', { name: /^(ยืนยันและส่งคำขอ|ลองส่งคำขออีกครั้ง)$/ }).click()
+    await expect(alert).toHaveText(text)
+  }
+})

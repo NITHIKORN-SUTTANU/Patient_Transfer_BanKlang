@@ -128,7 +128,11 @@ test('started trips retain their destination and reject master configuration acc
     const before=await f.snapshot(booking.id)
     const changed=await f.changeHospital()
     expect(changed.affectedCount).toBe(0)
-    expect(await f.snapshot(booking.id)).toEqual(before)
+    // FR-058: only the map position follows the correction; destination, plan and times stay.
+    const after=await f.snapshot(booking.id)
+    expect(after.booking.hospitalLatitude).toBeCloseTo(before.booking.hospitalLatitude!+0.001,6)
+    before.booking.hospitalLatitude=after.booking.hospitalLatitude
+    expect(after).toEqual(before)
     await f.request(`/bookings/${booking.id}/configuration-preview`,'dispatcher',f.selection(booking),409)
     const data=await f.request('/admin/service-data','admin')
     await f.request(`/bookings/${booking.id}/modification`,'dispatcher',f.selection(booking,{acceptConfiguration:true,expectedConfigurationRevision:data.settings.revision,reason:'Must not redirect active trip'}),409)

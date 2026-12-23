@@ -784,11 +784,14 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       booking=await command(booking,'APPROVE')
       booking=await request('/bookings/'+booking.id+'/schedule','officer',scheduleBody(booking))
       const original=booking.hospitalLocationId
+      assert.equal(booking.hospitalLatitude,18.61)
       const changed=await request('/admin/hospitals/'+hospital.id,'admin',{...master,latitude:18.62,expectedRevision:hospital.revision})
       assert.notEqual(changed.locationId,original);assert.equal(changed.affectedCount,1)
       await request('/admin/hospitals/'+hospital.id,'admin',{...master,expectedRevision:hospital.revision},409)
       booking=await request('/bookings/'+booking.id,'officer')
       assert.equal(booking.hospitalLocationId,original);assert.equal(booking.status,'SCHEDULED');assert.equal(booking.scheduleReviewRequired,true)
+      // FR-058: maps open the corrected position at once; the planned location and times still wait for the dispatcher.
+      assert.equal(booking.hospitalLatitude,18.62)
       const untouchedSchedule=booking.schedule
       await request('/bookings/'+booking.id+'/schedule','officer',scheduleBody(booking),409)
       await request('/bookings/'+booking.id+'/configuration-preview','admin',scheduleBody(booking),403)

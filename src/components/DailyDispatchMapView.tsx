@@ -365,7 +365,7 @@ export function DailyDispatchMapView({
               ref={mapContainerRef}
               className="dispatch-map-canvas"
               role="region"
-              aria-label={`แผนที่จุดรับผู้ป่วยรายวัน${municipality.areaName}`}
+              aria-label={`แผนที่บ้านผู้ป่วยรายวัน${municipality.areaName}`}
             />
             <ul className="dispatch-map-legend" aria-label="คำอธิบายสีหมุด">
               {LEGEND.map(item => (
@@ -383,7 +383,7 @@ export function DailyDispatchMapView({
           )}
 
           {selectedBooking && selectedWindow && selectedStatus && (
-            <article className="dispatch-map-popup-card" aria-live="polite" aria-label={`ข้อมูลจุดรับ ${selectedBooking.patientName}`}>
+            <article className="dispatch-map-popup-card" aria-live="polite" aria-label={`ข้อมูลงาน ${selectedBooking.patientName}`}>
               <header>
                 <div className="dispatch-map-popup-title">
                   <strong>{selectedBooking.patientName}</strong>

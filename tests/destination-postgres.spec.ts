@@ -68,6 +68,8 @@ test('dispatcher changes an onboard destination through original screens; driver
     expect(row.status).toBe('IN_TRANSIT');expect(row.startedAt).toBe(f.booking.startedAt)
     expect(row.reference).toBe(f.booking.reference);expect(row.appointmentAt).toBe(f.booking.appointmentAt)
     expect(row.hospitalId).toBe(f.hospital.id);expect(row.executionVersion).toBe(f.booking.executionVersion+1)
+    // Map coordinates follow the new hospital, like its name.
+    expect(row.hospitalLatitude).toBeCloseTo(f.hospital.latitude,6);expect(row.hospitalLongitude).toBeCloseTo(f.hospital.longitude,6)
     expect(row.destinationRevision!.latenessSeconds).toBeGreaterThan(0)
     expect(after.schedules).toEqual(before.schedules)
     expect(after.events.filter((e:{command:string})=>e.command==='CONFIRM_PICKUP')).toEqual(before.events.filter((e:{command:string})=>e.command==='CONFIRM_PICKUP'))

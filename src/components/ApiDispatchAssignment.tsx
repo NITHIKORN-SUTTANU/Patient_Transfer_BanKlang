@@ -55,7 +55,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
     : !vehicleId ? 'เลือกรถรับส่งก่อน'
     : !driverId ? 'เลือกคนขับก่อน'
     : !scheduleOriginId ? 'เลือกต้นทางก่อน'
-    : !Number.isFinite(Number(waiting)) || Number(waiting) < 0 ? 'ระบุเวลารอที่จุดรับเป็นตัวเลขตั้งแต่ 0 นาที'
+    : !Number.isFinite(Number(waiting)) || Number(waiting) < 0 ? 'ระบุเวลารอเป็นตัวเลขตั้งแต่ 0 นาที'
     : booking.scheduleReviewRequired && !booking.startedAt && !acceptConfiguration ? 'ยืนยันการนำการตั้งค่าปัจจุบันมาคำนวณใหม่ก่อน'
     : acceptConfiguration && !currentPreview ? 'คำนวณข้อเสนอใหม่ก่อน'
     : (acceptConfiguration || modifying) && !reason.trim() ? 'ระบุเหตุผลการเปลี่ยนแปลงก่อน'

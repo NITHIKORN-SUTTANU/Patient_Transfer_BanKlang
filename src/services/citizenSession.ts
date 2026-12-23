@@ -1,3 +1,4 @@
+import type { TripDirection } from '../domain/direction'
 import { getServiceHours, setServiceHours } from './municipality'
 import { useSyncExternalStore } from 'react'
 import { apiRequest, ApiError } from './api'
@@ -18,18 +19,26 @@ const bookingValidationMessages: Record<string,string> = {
   BOOKING_NOT_HOURLY: 'กรุณาเลือกเวลานัดเป็นชั่วโมงเต็ม เช่น 09:00',
   BOOKING_DATE_CLOSED: 'งดให้บริการในวันที่เลือก กรุณาเลือกวันนัดหมายอื่น',
 }
+// FR-058: the same refusals for a trip home, where the citizen chose a collection time and gave a home.
+const homeValidationMessages: Record<string,string> = {
+  PICKUP_VILLAGE_UNAVAILABLE: 'หมู่บ้านที่เลือกไม่เปิดให้บริการ กรุณาตรวจสอบหมู่บ้านของบ้านที่จะไปส่ง',
+  BOOKING_LEAD_TIME: 'กรุณาเลือกวันและเวลาที่ให้ไปรับล่วงหน้าอย่างน้อย 48 ชั่วโมง',
+  BOOKING_NOT_HOURLY: 'กรุณาเลือกเวลาที่ให้ไปรับเป็นชั่วโมงเต็ม เช่น 09:00',
+  BOOKING_DATE_CLOSED: 'งดให้บริการในวันที่เลือก กรุณาเลือกวันเดินทางกลับอื่น',
+}
 const listeners = new Set<() => void>()
 function publish(next: Session) { state = next; listeners.forEach(listener => listener()) }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
-export function citizenError(error: unknown) {
+export function citizenError(error: unknown, direction?: TripDirection) {
+  const toHome = direction === 'TO_HOME'
   if (error instanceof LineConnectionError) return error.message
   if (error instanceof ApiError) {
     if (error.code === 'CAPACITY_FULL') return error.serverMessage || 'ช่วงเวลาเต็ม / รถไม่ว่าง สำหรับอุปกรณ์หรือเวลานัดหมายนี้ กรุณาเลือกเวลาอื่น'
     if (error.status === 401) return 'เซสชันหมดอายุ กรุณายืนยันตัวตนผ่าน LINE อีกครั้ง'
     if (error.status === 403 || error.status === 404) return 'ไม่มีสิทธิ์เข้าถึงรายการนี้ หรือไม่พบรายการ'
     if (error.status === 409) return 'สถานะเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุดก่อนทำรายการอีกครั้ง'
-    if (error.status === 422 && error.code === 'BOOKING_OUTSIDE_HOURS') return `กรุณาเลือกเวลานัดระหว่าง ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
-    if (error.status === 400 || error.status === 422) return (error.code && Object.hasOwn(bookingValidationMessages,error.code) ? bookingValidationMessages[error.code] : undefined) ?? 'ข้อมูลไม่ผ่านเงื่อนไข กรุณาตรวจสอบข้อมูล จุดรับ และประกาศความเป็นส่วนตัวล่าสุด'
+    if (error.status === 422 && error.code === 'BOOKING_OUTSIDE_HOURS') return `กรุณาเลือก${toHome ? 'เวลาที่ให้ไปรับ' : 'เวลานัด'}ระหว่าง ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
+    if (error.status === 400 || error.status === 422) return (toHome && error.code && Object.hasOwn(homeValidationMessages, error.code) ? homeValidationMessages[error.code] : undefined) ?? (error.code && Object.hasOwn(bookingValidationMessages,error.code) ? bookingValidationMessages[error.code] : undefined) ?? `ข้อมูลไม่ผ่านเงื่อนไข กรุณาตรวจสอบข้อมูล ${toHome ? 'ที่อยู่บ้าน' : 'จุดรับ'} และประกาศความเป็นส่วนตัวล่าสุด`
   }
   return 'เชื่อมต่อบริการไม่ได้ ข้อมูลที่กรอกยังอยู่'
 }
