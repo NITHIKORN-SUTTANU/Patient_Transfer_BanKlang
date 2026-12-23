@@ -27,6 +27,7 @@ import { PaginationControls } from '../components/PaginationControls'
 import { copyToClipboard } from '../services/clipboard'
 import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
+import { departureMinutesLate } from '../domain/urgentWork'
 import { UrgentWork } from '../components/UrgentWork'
 import { DispatchCalendarView } from '../components/DispatchCalendarView'
 import { DateFilterButton } from '../components/DateFilterButton'
@@ -45,7 +46,7 @@ import '../booking.css'
 import '../dispatcher.css'
 import { RefreshIconButton } from '../components/RefreshIconButton'
 
-const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานรับส่ง' }, { path: '/dispatcher/assignment', label: 'จัดตารางและมอบหมาย' }, { path: '/dispatcher/tracking', label: 'ติดตามงานรับส่ง' }]
+const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานรับส่ง' }, { path: '/dispatcher/assignment', label: 'จัดรถและคนขับ' }, { path: '/dispatcher/tracking', label: 'ติดตามงานรับส่ง' }]
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
 const dispatchStatus = (booking: Booking) => bookingStatusLabel(booking)
 const AUTO_REFRESH_MS = 25_000
@@ -194,7 +195,7 @@ export function DispatcherPage() {
   const [rejectionKind, setRejectionKind] = useState<'' | 'capacity' | 'other'>('')
   const [search, setSearch] = useState('')
   const [date, setDate] = useState('')
-  const [trackingScope, setTrackingScope] = useState<'today' | 'all' | 'active' | 'incidents'>('all')
+  const [trackingScope, setTrackingScope] = useState<'today' | 'all' | 'active' | 'incidents' | null>(null)
   const [filter, setFilter] = useState('')
   const [queuePage, setQueuePage] = useState(1)
   const [waitingPage, setWaitingPage] = useState(1)
@@ -443,7 +444,9 @@ export function DispatcherPage() {
   const endedIncidentHolds = new Map((remote.data?.catalog.holds ?? []).filter(hold => hold.bookingId && hold.event && hold.event.command !== 'CONFIRM_HANDOVER').map(hold => [hold.bookingId!, hold]))
   const needsIncidentAttention = (b: Booking) => isActiveIncident(b) || endedIncidentHolds.has(b.id)
   const incidentAttentionCount = assigned.filter(needsIncidentAttention).length
-  const effectiveTrackingScope = (trackingScope === 'incidents' && incidentAttentionCount === 0) || (trackingScope === 'active' && inProgressTripsCount === 0) ? 'all' : trackingScope
+  // Until the dispatcher chooses, and when a chosen group empties: today, or everything on a day without trips.
+  const defaultTrackingScope = todaysJobs.length ? 'today' : 'all'
+  const effectiveTrackingScope = !trackingScope || (trackingScope === 'incidents' && incidentAttentionCount === 0) || (trackingScope === 'active' && inProgressTripsCount === 0) ? defaultTrackingScope : trackingScope
   const monitoring = assigned.filter(b => {
     const needle = search.trim().toLocaleLowerCase()
     const driver = state.drivers.find(d => d.id === b.driverId)?.name || ''
@@ -936,6 +939,9 @@ export function DispatcherPage() {
               onAssigned={() => {
                 remote.reload()
                 setNotice({ message: `มอบหมายงาน ${selected.id} แล้ว` })
+                // Open the list on this trip's day, so the new assignment is in view.
+                const day = bangkokDate(Date.parse(selected.appointmentAt))
+                setTrackingScope(null); setFilter(''); setSearch(''); setDate(day === today ? '' : day)
                 navigate('/dispatcher/tracking')
               }}
             />
@@ -972,24 +978,8 @@ export function DispatcherPage() {
         </section>
         <div className="dispatch-filters dispatch-tracking-filters">
           <div className="dispatch-tracking-scopes" role="group" aria-label="ช่วงเวลาของงานรับส่ง">
-            {([['all', 'ทั้งหมด'], ['today', 'วันนี้']] as const).map(([scope, label]) => (
-              <button type="button" key={scope} aria-pressed={!date && effectiveTrackingScope === scope} onClick={() => { setTrackingScope(scope); setDate(''); scrollToTrackingTop() }}>{label}</button>
-            ))}
-            {inProgressTripsCount > 0 && (
-              <button type="button" aria-pressed={!date && effectiveTrackingScope === 'active'} onClick={() => { setTrackingScope('active'); setDate(''); scrollToTrackingTop() }}>
-                กำลังรับส่ง ({inProgressTripsCount})
-              </button>
-            )}
-            {activeIncidentBookings.length > 0 && (
-              <button
-                type="button"
-                className="dispatch-scope-incident"
-                aria-pressed={!date && effectiveTrackingScope === 'incidents'}
-                onClick={() => { setTrackingScope('incidents'); setDate(''); scrollToTrackingTop() }}
-              >
-                เฉพาะเหตุขัดข้อง ({activeIncidentBookings.length})
-              </button>
-            )}
+            {/* The cards above filter by today, moving trips and incidents. */}
+            <button type="button" aria-pressed={!date && !filter && effectiveTrackingScope === 'all'} onClick={() => { setTrackingScope('all'); setFilter(''); setDate(''); scrollToTrackingTop() }}>ทั้งหมด</button>
           </div>
           <label className="dispatch-search"><span className="sr-only">ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ</span><svg className="dispatch-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg><input type="search" value={search} placeholder="ค้นหารหัสงาน ชื่อผู้ป่วย หรือคนขับ" onChange={e => { setSearch(e.target.value); scrollToTrackingTop() }} /></label>
           <DateFilterButton value={date} label="วันรับผู้ป่วย" placeholder="เลือกวันรับผู้ป่วย" onChange={value => { setDate(value); scrollToTrackingTop() }} />
@@ -1002,6 +992,8 @@ export function DispatcherPage() {
             const activeInc = isActiveIncident(b)
             const endedHold = endedIncidentHolds.get(b.id)
             const underway = hasStartedTrip(b)
+            const minutesLate = departureMinutesLate(b, now)
+            const driverPhone = minutesLate !== null && remote.data?.catalog.drivers.find(d => d.id === b.driverId)?.phone
             const vehicleLabel = state.vehicles.find(v => v.id === b.vehicleId)?.label || remote.data?.catalog.vehicles.find(v => v.id === b.vehicleId)?.name || b.vehicleId || 'ยังไม่ระบุรถ'
             const driverName = driverLabelFor(b.driverId) || 'ยังไม่ระบุคนขับ'
             return <tr key={b.id} className={[activeInc || endedHold ? 'dispatch-row-incident' : '', underway ? 'is-working' : ''].filter(Boolean).join(' ') || undefined}>
@@ -1012,11 +1004,13 @@ export function DispatcherPage() {
               <td><div className="dispatch-status-stack">
                 <StatusBadge booking={b} glyph />
                 <TripProgress booking={b} />
+                {minutesLate !== null && <span className="dispatch-incident-row-badge">เลยเวลาออก {minutesLate} นาที</span>}
                 {activeInc && <span className="dispatch-incident-row-badge">มีเหตุขัดข้อง — รอจัดรถใหม่</span>}
                 {isPastAppointment(b, now) && <span className="dispatch-incident-row-badge">เลยวันนัด — รอปิดงาน</span>}
                 {!activeInc && endedHold && <span className="dispatch-incident-row-badge">{endedHold.event?.command === 'FAILED_PICKUP' ? 'รับผู้ป่วยไม่สำเร็จ' : 'เกิดเหตุขัดข้อง'} — รอยืนยันพร้อมรับงาน</span>}
               </div></td>
-              <td><DispatchButton secondary onClick={() => openDetails(b)}>ดูสถานะ →</DispatchButton></td>
+              <td><div className="dispatch-tracking-actions"><DispatchButton secondary onClick={() => openDetails(b)}>ดูสถานะ →</DispatchButton>
+                {driverPhone && <a className="dispatch-urgent-call" href={`tel:${driverPhone.replace(/[^0-9+]/g, '')}`}><ServiceSymbol kind="phone" />โทรคนขับ</a>}</div></td>
             </tr>
           }) : <tr><td colSpan={6} className="dispatch-empty">{!date && effectiveTrackingScope === 'today' && !search && !filter ? 'ไม่มีงานรับส่งวันนี้ เลือกทั้งหมดเพื่อดูงานวันอื่น' : 'ไม่พบงานรับส่งที่ตรงกับตัวกรอง'}</td></tr>}</ServiceTable>
           <PaginationControls totalItems={monitoring.length} pageSize={DISPATCHER_PAGE_SIZE} page={monitoringPage} onPageChange={nextPage => { setMonitoringPage(nextPage); scrollToTrackingTop() }} label="แบ่งหน้าตารางติดตามงานรับส่ง" />

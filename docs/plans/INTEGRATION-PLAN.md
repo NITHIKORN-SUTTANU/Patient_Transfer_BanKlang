@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Dispatcher tracking and assignment tabs (24 December 2026, owner request):** tracking opens on today (everything when today has no trips), marks a trip whose driver has not recorded leaving, with โทรคนขับ, keeps one set of filters and keeps the direction label on one line. After assigning, it opens on that trip's day. The menu and page are both named จัดรถและคนขับ. No server or database change. Next: design suggested vehicle and driver when assigning.
+
 - **ต้องทำตอนนี้ on the dispatcher dashboard (24 December 2026, FR-060):** urgent work first in every view, including a trip whose driver has not recorded leaving 10 minutes after the plan, with โทรคนขับ. Rules: `src/domain/urgentWork.ts`. The dispatcher catalog now includes driver phone numbers. It replaces the dashboard's incident link and schedule-review message. No migration.
 
 - **Dispatcher calendar view (24 December 2026, FR-059):** a third dashboard view shows trips, waiting work and closed days per day, with the chosen day's trips and next steps. Calendar, map and timeline share one date. Design: `docs/superpowers/specs/2026-12-24-dispatcher-calendar-design.md`. Checked with intercepted browser specs; no server or database change. Next idea: driver days off in the calendar (needs a server addition).

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEPARTURE_GRACE_MINUTES, urgentWork } from '../src/domain/urgentWork.ts'
+import { DEPARTURE_GRACE_MINUTES, departureMinutesLate, urgentWork } from '../src/domain/urgentWork.ts'
 
 const at = (day, clock) => `2026-12-${day}T${clock}:00+07:00`
 const now = Date.parse(at('01', '08:10'))
@@ -17,6 +17,15 @@ test('FR-060 a trip is late to leave from exactly 10 minutes after the plan unti
   // Pressing เริ่มงาน alone is not leaving; ออกจากต้นทาง is.
   assert.equal(list([{ ...late, startedAt: at('01', '07:55') }]).length, 1)
   assert.deepEqual(list([{ ...late, apiStatus: 'PICKING_UP', startedAt: at('01', '07:55') }]), [])
+})
+test('FR-060 tracking uses the same late-departure rule as the urgent list', () => {
+  const late = trip('late', 'ASSIGNED', '01', '10:00', planned('01', '08:00'))
+  assert.equal(departureMinutesLate(late, now), 10)
+  assert.equal(departureMinutesLate(late, now - 1), null)
+  assert.equal(departureMinutesLate({ ...late, apiStatus: 'PICKING_UP' }, now), null)
+  assert.equal(departureMinutesLate({ ...late, schedule: undefined }, now), null)
+  // Another day's trip is closed as past, not called late.
+  assert.equal(departureMinutesLate(late, now + 24 * 3600000), null)
 })
 test('FR-060 unapproved or unassigned trips count today and tomorrow only, by Bangkok day', () => {
   assert.deepEqual(names(list([trip('later', 'APPROVED', '03', '00:00'), trip('tomorrow', 'REQUESTED', '02', '16:00'), trip('today', 'SCHEDULED', '01', '16:00'), trip('done', 'COMPLETED', '01', '08:00'), trip('ready', 'ASSIGNED', '02', '09:00', planned('02', '08:00'))])),

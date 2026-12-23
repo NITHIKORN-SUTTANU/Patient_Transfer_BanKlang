@@ -382,6 +382,8 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
   await page.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()
   await expect(page).toHaveURL(/dispatcher\/tracking$/)
+  // The list opens on the assigned trip's day, so the new trip is in view.
+  await expect(page.getByRole('button', { name: /^วันรับผู้ป่วย/ })).toContainText('1 ธ.ค. 2569')
   await expect(page.getByRole('cell', { name: 'มอบหมายแล้ว', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'ดูสถานะ →' }).click()
   const tracking = page.getByRole('dialog', { name: 'ติดตามสถานะงานรับส่ง' })
@@ -1243,4 +1245,51 @@ test('FR-060 the dashboard lists what needs action now, most urgent first, with 
   await enterDispatcher(page)
   await expect(list).toHaveText(/ไม่มีงานเร่งด่วน/)
   await expect(items).toHaveCount(0)
+})
+
+test('tracking opens on today, marks a trip that has not left, and keeps one set of filters', async ({ page }) => {
+  const at = (day: string, clock: string) => `2026-12-${day}T${clock}:00+07:00`
+  const trip = (id: string, patientName: string, day: string, clock: string, extra = {}) => ({ ...requestRow(), id, reference: `BK-${id}`, patientName, status: 'ASSIGNED', appointmentAt: at(day, clock), vehicleId: 'vehicle', driverId: 'driver',
+    schedule: { ...schedule, departureAt: at(day, clock), pickupAt: at(day, clock), arrivalAt: at(day, clock) }, ...extra })
+  let rows = [trip('late', 'ผู้ป่วยรอรถ', '01', '08:00'), trip('moving', 'ผู้ป่วยบนรถ', '01', '07:00', { status: 'IN_TRANSIT', startedAt: at('01', '07:00'), direction: 'TO_HOME' }), trip('later', 'ผู้ป่วยวันอื่น', '04', '09:00')]
+  await page.clock.setFixedTime(new Date(at('01', '08:12')))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], vehicles: [{ id: 'vehicle', name: 'รถทดสอบ', plate: 'กข 1234', active: true, held: false }],
+    drivers: [{ id: 'driver', name: 'คนขับทดสอบ', active: true, held: false, phone: '0822222222' }] } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: rows } }))
+  await page.route('https://**', route => route.abort())
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await enterDispatcher(page, '/dispatcher/tracking')
+  const table = page.locator('.dispatch-tracking-table')
+  const row = (name: string) => table.getByRole('row').filter({ hasText: name })
+  const cards = page.getByRole('region', { name: 'ภาพรวมการรับส่ง' })
+  await expect(cards.getByRole('button', { name: /^งานวันนี้/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(row('ผู้ป่วยรอรถ')).toContainText('เลยเวลาออก 12 นาที')
+  await expect(row('ผู้ป่วยรอรถ').getByRole('link', { name: 'โทรคนขับ', exact: true })).toHaveAttribute('href', 'tel:0822222222')
+  await expect(row('ผู้ป่วยบนรถ')).not.toContainText('เลยเวลาออก')
+  await expect(row('ผู้ป่วยบนรถ').getByRole('link', { name: 'โทรคนขับ' })).toHaveCount(0)
+  await expect(row('ผู้ป่วยวันอื่น')).toHaveCount(0)
+  // The cards filter by today, moving and incidents; only ทั้งหมด is added beside the search.
+  const scopes = page.getByRole('group', { name: 'ช่วงเวลาของงานรับส่ง' }).getByRole('button')
+  await expect(scopes).toHaveText(['ทั้งหมด'])
+  // The direction label stays on one line at desktop widths.
+  for (const width of [1440, 1280, 1100]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const box of await table.locator('.direction-label').evaluateAll(labels => labels.map(label => ({ height: label.getBoundingClientRect().height, over: label.getBoundingClientRect().right - label.closest('th')!.getBoundingClientRect().right })))) {
+      expect(box.height, `${width}`).toBeLessThanOrEqual(36); expect(box.over, `${width}`).toBeLessThanOrEqual(0)
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/track-${width}.png`, fullPage: true })
+  }
+  await scopes.first().click()
+  await expect(row('ผู้ป่วยวันอื่น')).toHaveCount(1)
+  await cards.getByRole('button', { name: /^กำลังรับส่ง/ }).click()
+  await expect(row('ผู้ป่วยรอรถ')).toHaveCount(0)
+  await page.setViewportSize({ width: 320, height: 850 })
+  if (process.env.SHOTS) { await cards.getByRole('button', { name: /^งานวันนี้/ }).click(); await page.screenshot({ path: `${process.env.SHOTS}/track-320.png`, fullPage: true }) }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  // No trips today: show everything instead of an empty page.
+  rows = [rows[2]]
+  await enterDispatcher(page, '/dispatcher/tracking')
+  await expect(row('ผู้ป่วยวันอื่น')).toHaveCount(1)
+  await expect(scopes.first()).toHaveAttribute('aria-pressed', 'true')
 })

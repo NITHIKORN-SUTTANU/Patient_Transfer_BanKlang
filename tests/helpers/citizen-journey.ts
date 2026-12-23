@@ -35,7 +35,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
     await dispatch.getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
     await dispatch.getByRole('button', { name: 'อนุมัติคำขอ', exact: true }).click()
     await dispatch.getByRole('button', { name: 'ยืนยันอนุมัติ', exact: true }).click()
-    await dispatch.getByRole('link', { name: 'จัดตารางและมอบหมาย', exact: true }).click()
+    await dispatch.getByRole('link', { name: 'จัดรถและคนขับ', exact: true }).click()
     await dispatch.getByRole('button', { name: 'รถรับส่ง: เลือกรถ', exact: true }).click()
     await dispatch.getByRole('option', { name: /Synthetic vehicle 1/ }).click()
     await dispatch.getByRole('button', { name: 'คนขับ: เลือกคนขับ', exact: true }).click()

@@ -822,11 +822,11 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-trip-caption { display: block; margin-top: 4px; color: #52685f; font-size: 13px; text-align: center; white-space: nowrap; }
 .dispatch-urgency { display: flex; }
 /* Tracking table columns: room for the status labels and the ดูสถานะ button. */
-.dispatch-tracking-table thead th:nth-child(1) { width: 16%; }
+.dispatch-tracking-table thead th:nth-child(1) { width: 19%; }
 .dispatch-tracking-table thead th:nth-child(2) { width: 13%; }
-.dispatch-tracking-table thead th:nth-child(3) { width: 16%; }
-.dispatch-tracking-table thead th:nth-child(4) { width: 17%; }
-.dispatch-tracking-table thead th:nth-child(5) { width: 23%; }
+.dispatch-tracking-table thead th:nth-child(3) { width: 15%; }
+.dispatch-tracking-table thead th:nth-child(4) { width: 16%; }
+.dispatch-tracking-table thead th:nth-child(5) { width: 22%; }
 .dispatch-tracking-table thead th:nth-child(6) { width: 15%; }
 .dispatch-tracking-table tbody td:last-child .booking-button { white-space: normal; overflow-wrap: anywhere; padding-inline: 10px; }
 /* Long status labels wrap inside the status column instead of spilling over the ดูสถานะ button. */
@@ -980,3 +980,9 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-urgent-call svg { width: 18px; height: 18px; }
 .dispatch-urgent > .dispatch-details-link { min-height: 44px; justify-self: start; }
 @media (max-width: 767px) { .dispatch-urgent { padding: 12px; } .dispatch-urgent li { flex-direction: column; align-items: stretch; } .dispatch-urgent-actions > * { flex: 1 1 auto; justify-content: center; } }
+
+/* Tracking rows: the direction stays on one line; a late trip can be called from its row. */
+.dispatch-tracking-table .direction-label { gap: 4px; padding: 3px 7px; font-size: 12px; white-space: nowrap; }
+.dispatch-tracking-table .direction-label svg { width: 13px; height: 13px; }
+.dispatch-tracking-actions { display: grid; gap: 8px; }
+.dispatch-tracking-actions .dispatch-urgent-call { justify-content: center; padding-inline: 8px; }
