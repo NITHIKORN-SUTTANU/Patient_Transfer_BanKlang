@@ -94,7 +94,7 @@ test('งานวันอื่น uses the same card as today, opens details,
   await expect(page.getByRole('heading', { name: 'งานวันอื่น', exact: true })).toBeVisible()
   const card = page.locator('article.driver-trip').filter({ hasText: 'future-id' })
   await expect(card.getByText('09:00 น.', { exact: true })).toBeVisible()
-  await expect(card).toContainText('วันที่')
+  await expect(page.getByRole('region', { name: /^วันพฤหัสบดีที่ 12 พ\.ย\. 2569$/ }).locator(card)).toHaveCount(1)
   await expect(card.getByText('ผู้ป่วยวันอื่น', { exact: true })).toBeVisible()
   await expect(card).toContainText('โรงพยาบาลปลายทาง')
   await expect(card).toContainText('หมู่ 3 บ้านทดสอบ')
@@ -111,6 +111,28 @@ test('งานวันอื่น uses the same card as today, opens details,
   await page.getByRole('button', { name: /เปิดแผนที่ไปจุดรับ/ }).click()
   await expect(page.getByRole('dialog', { name: 'จุดรับผู้ป่วย' })).toContainText('จุดรับวันอื่น')
   expect(writes).toEqual([])
+})
+
+test('งานวันอื่น is grouped by travel day, in date and appointment order', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-11T05:00:00+07:00'))
+  const later = (id: string, day: string, hour: string) => ({ ...fixture(), id, reference: `BK-${id}`, patientName: `ผู้ป่วย ${id}`, appointmentAt: `2026-11-${day}T${hour}:00:00+07:00`,
+    schedule: { ...fixture().schedule, departureAt: `2026-11-${day}T${Number(hour) - 1}:10:00+07:00`.replace(/T(\d):/, 'T0$1:'), pickupAt: `2026-11-${day}T${Number(hour) - 1}:20:00+07:00`.replace(/T(\d):/, 'T0$1:'), arrivalAt: `2026-11-${day}T${Number(hour) - 1}:40:00+07:00`.replace(/T(\d):/, 'T0$1:') } })
+  await setup(page, fixture(), route => route.abort())
+  await page.route('**/api/driver/future', route => route.fulfill({ json: { bookings: [later('c', '14', '09'), later('b', '12', '13'), later('a', '12', '08')] } }))
+  await page.getByRole('link', { name: 'งานวันนี้', exact: true }).click()
+  await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
+  const days = page.locator('.driver-day')
+  await expect(days).toHaveCount(2)
+  await expect(days.nth(0).locator('.driver-day-heading')).toHaveText(/วันพฤหัสบดีที่ 12 พ\.ย\. 2569\s*พรุ่งนี้\s*2 งาน/)
+  await expect(days.nth(1).locator('.driver-day-heading')).toHaveText(/วันเสาร์ที่ 14 พ\.ย\. 2569\s*1 งาน/)
+  await expect(days.nth(0).locator('.driver-patient-name')).toHaveText(['ผู้ป่วย a', 'ผู้ป่วย b'])
+  await expect(days.nth(1).locator('.driver-patient-name')).toHaveText(['ผู้ป่วย c'])
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    if (process.env.SHOTS) await page.locator('.driver-future').screenshot({ path: `${process.env.SHOTS}/future-${width}.png` })
+  }
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
 })
 
 test('a typed-address trip tells the driver to call for directions instead of opening a map', async ({ page }) => {

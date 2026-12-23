@@ -269,3 +269,10 @@
  .driver-key-facts { grid-template-columns:repeat(3,minmax(0,1fr)); }
  .driver-key-facts .is-vehicle { grid-column:auto; }
 }
+/* งานวันอื่น: one block per travel day. */
+.driver-day + .driver-day { margin-top:28px; }
+.driver-day-heading { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:12px; padding:10px 14px; border-left:4px solid var(--color-primary); border-radius:10px; background:var(--color-accent); }
+.driver-content .driver-day-heading h3 { margin:0; color:var(--color-primary); font-size:17px; line-height:1.5; }
+.driver-day-tomorrow { padding:1px 10px; border-radius:999px; background:var(--color-primary); color:white; font-size:14px; font-weight:700; }
+.driver-day-count { margin-left:auto; color:var(--color-muted); font-size:15px; }
+.driver-day .driver-trip + .driver-trip { margin-top:0; }
