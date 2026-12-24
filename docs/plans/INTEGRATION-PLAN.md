@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **LINE cards and fewer messages (24 December 2026, owner approved, FR-040):** every citizen message is now a LINE card (`server/notification-messages.mjs`), and a normal trip sends 5 messages instead of 8: driver start, undone start, patient pickup, departure with the patient and readiness confirmation send none. Closing as เลยวันนัด stays silent. The stored `message_text` holds the whole card, so retries are identical and older text rows still send; no migration. Checked with real API/PostgreSQL and a synthetic LINE sender; how the card looks in the real LINE app is not checked yet.
+
 - **Staff stay signed in after a refresh (24 December 2026, owner approved, FR-066):** the staff session moved from page memory to a protected cookie for 12 hours (`server/staff-cookie.mjs`, `src/services/staffSession.ts`). One browser holds one staff account and other tabs follow. API clients without the `X-Staff-Session` header still use bearer tokens for 8 hours. No migration. Checked with real API/PostgreSQL and intercepted browser tests; the cookie through Vercel to Render still has to be checked on the live site. Next: LINE cards (Flex Messages).
 
 - **Audit follow-up (24 December 2026, owner request):** the relationship chosen when booking for someone else is now saved and shown to dispatchers beside the contact name (FR-065, migration `037_requester_relationship`: run `npm run db:migrate` before pushing). A failed pickup shows รับผู้ป่วยไม่สำเร็จ in the driver's history and the administrator's trip list instead of เจ้าหน้าที่ยกเลิก. The direction label in tracking wraps on small phones with large text instead of scrolling sideways. Checked with real API/PostgreSQL and intercepted browser tests; no live LINE test.

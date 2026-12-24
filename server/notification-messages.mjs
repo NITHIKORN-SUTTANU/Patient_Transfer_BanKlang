@@ -63,75 +63,79 @@ export function approvedAppOrigin(value) {
  } catch {return null}
 }
 const localTime=value=>new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(new Date(value))
-// Citizen LINE messages: formal, plain Thai without status codes or system terms.
+// FR-040: steps the citizen follows on the status page, and staff-only corrections,
+// send no LINE message. The dispatcher alert is still recorded.
+const withoutLine=new Set(['TRIP_START_TRIP','TRIP_UNDO_START','TRIP_CONFIRM_PICKUP','TRIP_DEPART_FOR_HOSPITAL','TRIP_CONFIRM_READY'])
+export const sendsLine=event=>!withoutLine.has(event)
+// Citizen LINE cards: formal, plain Thai without status codes or system terms.
 // Content stays minimized (no patient name, phone or address); details open
-// through the authenticated link.
-const citizenText={
- REQUEST_RECEIVED:'เทศบาลได้รับคำขอรถรับส่งผู้ป่วยของท่านแล้ว เจ้าหน้าที่จะตรวจสอบและแจ้งผลให้ทราบอีกครั้ง',
- TRIP_APPROVE:'คำขอของท่านได้รับการอนุมัติแล้ว ขณะนี้เจ้าหน้าที่กำลังจัดรถและคนขับ และจะแจ้งเวลารับให้ทราบอีกครั้ง',
- TRIP_UNDO_APPROVE:'ขออภัย คำขอของท่านต้องได้รับการตรวจสอบเพิ่มเติม และกลับไปอยู่ระหว่างการพิจารณา เจ้าหน้าที่จะแจ้งผลให้ทราบอีกครั้ง',
- SCHEDULE_CONFIRMED:'เจ้าหน้าที่ได้กำหนดเวลารับเบื้องต้นแล้ว และกำลังยืนยันรถและคนขับ',
- ASSIGNED:'เทศบาลได้จัดรถและคนขับสำหรับการเดินทางของท่านเรียบร้อยแล้ว กรุณาเตรียมผู้ป่วยให้พร้อม ณ จุดรับก่อนเวลารับ',
- ASSIGNMENT_CHANGED:'มีการปรับเวลารับหรือรถที่จะไปรับ กรุณาตรวจสอบเวลารับล่าสุด',
- DESTINATION_CHANGED:'ระหว่างการเดินทาง เจ้าหน้าที่ได้ปรับโรงพยาบาลปลายทาง กรุณาดูรายละเอียดล่าสุดจากลิงก์ด้านล่าง',
- TRIP_REJECT:'ขออภัย เทศบาลไม่สามารถให้บริการตามคำขอนี้ได้ ท่านสามารถดูเหตุผลได้จากลิงก์ด้านล่าง หากมีข้อสงสัยกรุณาติดต่อเทศบาล',
- TRIP_CANCEL:'การจองนี้ถูกยกเลิกแล้ว หากยังต้องการเดินทาง ท่านสามารถจองใหม่ผ่าน LINE หรือติดต่อเทศบาล',
- TRIP_FAILED_PICKUP:'คนขับไปถึงจุดรับแล้วแต่ไม่สามารถรับผู้ป่วยได้ การเดินทางครั้งนี้จึงถูกยกเลิก หากยังต้องการเดินทาง กรุณาติดต่อเทศบาล',
- TRIP_REPORT_INCIDENT:'การเดินทางมีเหตุขัดข้อง เจ้าหน้าที่กำลังดำเนินการแก้ไข หากต้องการสอบถามกรุณาติดต่อเทศบาล',
- TRIP_RESOLVE_INCIDENT:'เหตุขัดข้องได้รับการแก้ไขแล้ว กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง',
- TRIP_START_TRIP:'คนขับเริ่มงานแล้วและกำลังเตรียมออกเดินทางไปรับผู้ป่วย กรุณาเตรียมพร้อม ณ จุดรับ',
- TRIP_UNDO_START:'มีการแก้ไขสถานะการเริ่มงานของคนขับ กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง',
- TRIP_DEPART_ORIGIN:'คนขับกำลังเดินทางไปยังจุดรับ กรุณาเตรียมผู้ป่วยให้พร้อม',
- TRIP_CONFIRM_PICKUP:'ผู้ป่วยขึ้นรถเรียบร้อยแล้ว',
- TRIP_DEPART_FOR_HOSPITAL:'รถกำลังเดินทางไปโรงพยาบาล',
- TRIP_CONFIRM_HANDOVER:'ผู้ป่วยเดินทางถึงโรงพยาบาลเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ',
- TRIP_ABORT:'การเดินทางครั้งนี้สิ้นสุดลงก่อนถึงโรงพยาบาล กรุณาติดต่อเทศบาลเพื่อสอบถามรายละเอียด',
- TRIP_CONFIRM_READY:'มีการปรับปรุงข้อมูลการเดินทางของท่าน กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง',
- TRIP_CORRECT_MILESTONE:'มีการแก้ไขข้อมูลสถานะการเดินทางให้ถูกต้อง กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง',
+// through the authenticated link. White header text keeps 4.5:1 on every colour.
+const colours={good:'#065a53',info:'#1d4f91',changed:'#8a5200',problem:'#a92b39'}
+const citizenCards={
+ REQUEST_RECEIVED:['info','ได้รับคำขอแล้ว','เจ้าหน้าที่จะตรวจสอบและแจ้งผลให้ทราบ'],
+ TRIP_APPROVE:['good','อนุมัติคำขอแล้ว','เจ้าหน้าที่กำลังจัดรถและคนขับ และจะแจ้งเวลารับให้ทราบ'],
+ TRIP_UNDO_APPROVE:['changed','กลับไปรอตรวจสอบ','ขออภัย คำขอของท่านต้องตรวจสอบเพิ่มเติม เจ้าหน้าที่จะแจ้งผลให้ทราบอีกครั้ง'],
+ SCHEDULE_CONFIRMED:['info','กำหนดเวลารับเบื้องต้นแล้ว','เจ้าหน้าที่กำลังยืนยันรถและคนขับ'],
+ ASSIGNED:['good','จัดรถและคนขับแล้ว','กรุณาเตรียมผู้ป่วยให้พร้อม ณ จุดรับก่อนเวลารับ'],
+ ASSIGNMENT_CHANGED:['changed','เปลี่ยนเวลารับหรือรถที่ไปรับ','กรุณาตรวจสอบเวลารับล่าสุด'],
+ DESTINATION_CHANGED:['changed','เปลี่ยนโรงพยาบาลปลายทาง','เจ้าหน้าที่ได้ปรับโรงพยาบาลปลายทางระหว่างการเดินทาง'],
+ TRIP_REJECT:['problem','ไม่สามารถให้บริการได้','ขออภัย เทศบาลไม่สามารถให้บริการตามคำขอนี้ได้ กดดูรายละเอียดเพื่ออ่านเหตุผล หากมีข้อสงสัยกรุณาติดต่อเทศบาล'],
+ TRIP_CANCEL:['problem','ยกเลิกการจองแล้ว','หากยังต้องการเดินทาง ท่านสามารถจองใหม่ผ่าน LINE หรือติดต่อเทศบาล'],
+ TRIP_FAILED_PICKUP:['problem','รับผู้ป่วยไม่สำเร็จ','คนขับไปถึงจุดรับแล้วแต่ไม่สามารถรับผู้ป่วยได้ การเดินทางครั้งนี้จึงถูกยกเลิก หากยังต้องการเดินทาง กรุณาติดต่อเทศบาล'],
+ TRIP_REPORT_INCIDENT:['problem','การเดินทางมีเหตุขัดข้อง','เจ้าหน้าที่กำลังดำเนินการแก้ไข หากต้องการสอบถามกรุณาติดต่อเทศบาล'],
+ TRIP_RESOLVE_INCIDENT:['good','แก้ไขเหตุขัดข้องแล้ว','กรุณาตรวจสอบสถานะล่าสุด'],
+ TRIP_DEPART_ORIGIN:['info','รถกำลังไปรับผู้ป่วย','กรุณาเตรียมผู้ป่วยให้พร้อม ณ จุดรับ'],
+ TRIP_CONFIRM_HANDOVER:['good','ถึงโรงพยาบาลแล้ว','ผู้ป่วยเดินทางถึงโรงพยาบาลเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ'],
+ TRIP_ABORT:['problem','การเดินทางสิ้นสุดก่อนกำหนด','การเดินทางครั้งนี้สิ้นสุดลงก่อนถึงโรงพยาบาล กรุณาติดต่อเทศบาลเพื่อสอบถามรายละเอียด'],
+ TRIP_CORRECT_MILESTONE:['changed','แก้ไขสถานะการเดินทาง','มีการแก้ไขข้อมูลสถานะการเดินทางให้ถูกต้อง กรุณาตรวจสอบสถานะล่าสุด'],
 }
-const homeCitizenText={
- REQUEST_RECEIVED:'เทศบาลได้รับคำขอรถรับผู้ป่วยจากโรงพยาบาลกลับบ้านของท่านแล้ว เจ้าหน้าที่จะตรวจสอบและแจ้งผลให้ทราบอีกครั้ง',
- ASSIGNED:'เทศบาลได้จัดรถและคนขับสำหรับการเดินทางกลับบ้านของท่านเรียบร้อยแล้ว กรุณาเตรียมผู้ป่วยให้พร้อมที่โรงพยาบาลก่อนเวลารับ',
- TRIP_FAILED_PICKUP:'คนขับไปรับที่โรงพยาบาลแล้วแต่ไม่สามารถรับผู้ป่วยได้ การเดินทางครั้งนี้จึงถูกยกเลิก หากยังต้องการเดินทาง กรุณาติดต่อเทศบาล',
- TRIP_START_TRIP:'คนขับเริ่มงานแล้วและกำลังเตรียมออกเดินทางไปรับผู้ป่วย กรุณาเตรียมพร้อมที่โรงพยาบาล',
- TRIP_DEPART_ORIGIN:'คนขับกำลังเดินทางไปรับที่โรงพยาบาล กรุณาเตรียมผู้ป่วยให้พร้อม',
- TRIP_DEPART_FOR_HOSPITAL:'รถกำลังเดินทางกลับบ้าน',
- TRIP_CONFIRM_HANDOVER:'ผู้ป่วยเดินทางถึงบ้านเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ',
- TRIP_ABORT:'การเดินทางครั้งนี้สิ้นสุดลงก่อนถึงบ้าน กรุณาติดต่อเทศบาลเพื่อสอบถามรายละเอียด',
+const homeCitizenCards={
+ ASSIGNED:['good','จัดรถและคนขับแล้ว','กรุณาเตรียมผู้ป่วยให้พร้อมที่โรงพยาบาลก่อนเวลารับ'],
+ TRIP_FAILED_PICKUP:['problem','รับผู้ป่วยไม่สำเร็จ','คนขับไปรับที่โรงพยาบาลแล้วแต่ไม่สามารถรับผู้ป่วยได้ การเดินทางครั้งนี้จึงถูกยกเลิก หากยังต้องการเดินทาง กรุณาติดต่อเทศบาล'],
+ TRIP_DEPART_ORIGIN:['info','รถกำลังไปรับผู้ป่วย','กรุณาเตรียมผู้ป่วยให้พร้อมที่โรงพยาบาล'],
+ TRIP_CONFIRM_HANDOVER:['good','ถึงบ้านแล้ว','ผู้ป่วยเดินทางถึงบ้านเรียบร้อยแล้ว ขอบคุณที่ใช้บริการ'],
+ TRIP_ABORT:['problem','การเดินทางสิ้นสุดก่อนกำหนด','การเดินทางครั้งนี้สิ้นสุดลงก่อนถึงบ้าน กรุณาติดต่อเทศบาลเพื่อสอบถามรายละเอียด'],
 }
-const thaiDateTime=value=>{
- const date=new Date(value)
- const day=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'long',year:'numeric'}).format(date)
- const time=new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hour12:false}).format(date)
- return `${day} เวลา ${time} น.`
-}
+// Also covers messages queued before their event stopped sending LINE.
+const otherCard=['info','อัปเดตการเดินทาง','กรุณาตรวจสอบสถานะล่าสุด']
 const bangkokDay=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok'}).format(new Date(value))
-const thaiTime=value=>`${new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(value))} น.`
-// The recipient's own LINE display name (never the patient's name), cleaned for a greeting.
-function greeting(name) {
- // Line breaks and control characters become spaces; invisible formatting characters are dropped.
- // eslint-disable-next-line no-control-regex -- stripping control characters is the purpose
- const clean=typeof name==='string'?name.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,' ').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,30).trim():''
- if(!clean) return 'เรียน ท่านผู้ใช้บริการ'
- return `เรียน ${/^คุณ/.test(clean)?clean:`คุณ${clean}`}`
-}
+const thaiTime=value=>`${new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value))} น.`
+const thaiDateTime=value=>`${new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',year:'numeric'}).format(new Date(value))} ${thaiTime(value)}`
 const shortReference=reference=>typeof reference==='string'&&reference.length>20?`${reference.slice(0,11)}…${reference.slice(-4)}`:reference
-function citizenMessage(data,link,profile,recipientName) {
+const line=(text,style={})=>({type:'text',text,wrap:true,size:'sm',color:'#122a29',...style})
+function citizenCard(data,link,profile) {
  const home=data.direction==='TO_HOME'
- const lines=[greeting(recipientName),'',(home?homeCitizenText[data.event]:undefined)??citizenText[data.event]??'มีการปรับปรุงข้อมูลการจองของท่าน กรุณาดูสถานะล่าสุดจากลิงก์ด้านล่าง']
- const details=[]
- if(data.hospitalName) details.push(`โรงพยาบาล: ${data.hospitalName}`)
- if(data.appointmentAt) details.push(`${home?'วันเดินทางกลับ':'วันนัด'}: ${thaiDateTime(data.appointmentAt)}`)
+ const [tone,title,advice]=(home?homeCitizenCards[data.event]:undefined)??citizenCards[data.event]??otherCard
  // Same-day pickup/arrival show the time only, so the date is not repeated.
  const when=value=>data.appointmentAt&&bangkokDay(value)===bangkokDay(data.appointmentAt)?thaiTime(value):thaiDateTime(value)
- if(data.pickupAt) details.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับเบื้องต้น':'รถจะมารับ'}: ${when(data.pickupAt)}`)
- if(data.arrivalAt) details.push(`คาดว่าจะถึง${home?'บ้าน':'โรงพยาบาล'}: ${when(data.arrivalAt)}`)
- if(details.length) lines.push('',...details)
- lines.push('',`หมายเลขการจอง: ${shortReference(data.reference)}`,`ดูรายละเอียด: ${link}`)
- if(profile?.name) lines.push('',profile.name)
- return lines.join('\n')
+ const arrivalLabel=`คาดว่าจะถึง${home?'บ้าน':'โรงพยาบาล'}`
+ const appointmentLabel=home?'วันเดินทางกลับ':'วันนัด'
+ // After a destination change the patient is already on board: only the arrival matters.
+ const pickup=data.pickupAt&&data.event!=='DESTINATION_CHANGED'
+ const main=pickup?[data.event==='SCHEDULE_CONFIRMED'?'เวลารับเบื้องต้น':'รถจะมารับ',when(data.pickupAt)]:data.arrivalAt?[arrivalLabel,when(data.arrivalAt)]:null
+ const muted='#46605c'
+ const body=[{type:'box',layout:'vertical',spacing:'xs',contents:[
+  line(home?'โรงพยาบาล → บ้าน':'บ้าน → โรงพยาบาล',{color:muted}),
+  ...(data.hospitalName?[line(data.hospitalName,{size:'md',weight:'bold'})]:[]),
+  ...(data.appointmentAt?[{type:'box',layout:'horizontal',spacing:'sm',contents:[line(appointmentLabel,{color:muted,flex:2}),line(thaiDateTime(data.appointmentAt),{flex:4,align:'end'})]}]:[]),
+ ]}]
+ if(main) body.push({type:'separator',color:'#d8e4e0'},{type:'box',layout:'vertical',spacing:'xs',contents:[
+  line(main[0],{color:muted}),line(main[1],{size:'xl',weight:'bold',color:colours[tone]}),
+  ...(pickup&&data.arrivalAt?[line(`${arrivalLabel} ${when(data.arrivalAt)}`)]:[]),
+ ]})
+ body.push(line(advice))
+ const summary=main?`${main[0]} ${main[1]}`:data.appointmentAt?`${appointmentLabel} ${thaiDateTime(data.appointmentAt)}`:null
+ return {type:'flex',altText:summary?`${title} · ${summary}`:title,contents:{type:'bubble',
+  header:{type:'box',layout:'vertical',backgroundColor:colours[tone],paddingAll:'16px',contents:[line(title,{size:'lg',weight:'bold',color:'#ffffff'})]},
+  body:{type:'box',layout:'vertical',spacing:'lg',backgroundColor:'#ffffff',paddingAll:'16px',contents:body},
+  footer:{type:'box',layout:'vertical',spacing:'md',backgroundColor:'#ffffff',paddingAll:'16px',paddingTop:'none',contents:[
+   {type:'button',style:'primary',color:'#065a53',action:{type:'uri',label:'ดูรายละเอียด',uri:link}},
+   line([`เลขที่ ${shortReference(data.reference)}`,profile?.name].filter(Boolean).join(' · '),{size:'xs',color:muted,align:'center'}),
+  ]},
+ }}
 }
-export function renderNotification(data,publicAppUrl,profile,recipientName) {
+// Returns the exact stored payload: a serialized LINE card for citizens, plain text for older staff rows.
+export function renderNotification(data,publicAppUrl,profile) {
  const origin=approvedAppOrigin(publicAppUrl)
  if(!origin) return null
  // These paths originate from trusted server snapshots, never notification text,
@@ -140,7 +144,7 @@ export function renderNotification(data,publicAppUrl,profile,recipientName) {
  if(data.audience==='citizen') {
   let municipality=profile
   if(municipality===undefined) {try {municipality=municipalityProfile()} catch {municipality=null}}
-  return citizenMessage(data,new URL(data.linkPath,origin).href,municipality,recipientName)
+  return JSON.stringify(citizenCard(data,new URL(data.linkPath,origin).href,municipality))
  }
  const lines=[`คำขอรับส่ง ${data.reference}`,eventDescription(data),`สถานะงานเมื่อบันทึก: ${data.status}`]
  if(data.pickupAt) lines.push(`${data.event==='SCHEDULE_CONFIRMED'?'เวลารับตามตารางเสนอ':'เวลารับที่ยืนยัน'} ${localTime(data.pickupAt)} น.`)

@@ -19,6 +19,15 @@ export function lineIdentityVerifier(channelId, fetcher=globalThis.fetch) {
   }
 }
 
+// A prepared message is a serialized card, or plain text when it was queued before cards existed.
+function lineMessage(text) {
+  try {
+    const card=JSON.parse(text)
+    if(card?.type==='flex') return card
+  } catch { /* plain text */ }
+  return {type:'text',text}
+}
+
 export function linePushSender(accessToken, fetcher=globalThis.fetch) {
   check(accessToken,503,'LINE messaging is not configured')
   return async ({recipient,text,retryKey}) => {
@@ -26,7 +35,7 @@ export function linePushSender(accessToken, fetcher=globalThis.fetch) {
     try {
       response=await fetcher('https://api.line.me/v2/bot/message/push',{
         method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json','X-Line-Retry-Key':retryKey},
-        body:JSON.stringify({to:recipient,messages:[{type:'text',text}]}),signal:AbortSignal.timeout(8000),
+        body:JSON.stringify({to:recipient,messages:[lineMessage(text)]}),signal:AbortSignal.timeout(8000),
       })
     } catch {return {ok:false,retry:true,code:'LINE_NETWORK'}}
     if(response.ok||(response.status===409&&response.headers?.get('x-line-accepted-request-id'))) return {ok:true}

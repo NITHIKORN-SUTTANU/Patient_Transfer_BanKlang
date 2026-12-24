@@ -10,7 +10,7 @@ import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { citizenFields, citizenText } from './citizen-fields.mjs'
 import { municipalityProfile } from './municipality.mjs'
 import { requireCurrentConsent } from './consents.mjs'
-import {messageSnapshot} from './notification-messages.mjs'
+import { messageSnapshot, sendsLine } from './notification-messages.mjs'
 
 const iso = date => date?.toISOString()
 const terminal = ['COMPLETED','CANCELLED','REJECTED','ABORTED']
@@ -221,6 +221,7 @@ export async function enqueue(client,row,notices,eventId,now) {
     recipients.set(notice.recipientId,notice)
   }
   for(const [recipient,notice] of recipients) {
+    if(!sendsLine(notice.event)) continue
     await client.query(`INSERT INTO patient_transfer.notifications(booking_id,recipient_id,event_id,deduplication_key,template_key,next_attempt_at,message_data)
       VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[row.id,recipient,eventId,`${eventId??`request:${row.id}`}:recipient:${recipient}`,notice.event,notice.notBefore??now,messageSnapshot(current,notice.event,notice.recipient,now)])
   }

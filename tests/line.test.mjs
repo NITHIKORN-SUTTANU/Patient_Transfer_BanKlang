@@ -35,6 +35,16 @@ test('LINE push uses stable retry key; already-accepted retries count as success
   assert.equal((await invalid({recipient:claims.sub,text:'Update',retryKey:'key'})).retry,false)
 })
 
+test('FR-040 LINE push sends a stored card as a card and any other stored text as text',async()=>{
+  const bodies=[]
+  const sender=linePushSender('synthetic',async(_url,options)=>{bodies.push(JSON.parse(options.body).messages);return {ok:true}})
+  const card={type:'flex',altText:'จัดรถและคนขับแล้ว',contents:{type:'bubble'}}
+  await sender({recipient:claims.sub,text:JSON.stringify(card),retryKey:'key'})
+  // Messages prepared before cards existed keep retrying as text.
+  for(const text of ['เรียน ท่านผู้ใช้บริการ','{not json','{"type":"image"}']) await sender({recipient:claims.sub,text,retryKey:'key'})
+  assert.deepEqual(bodies,[[card],...['เรียน ท่านผู้ใช้บริการ','{not json','{"type":"image"}'].map(text=>[{type:'text',text}])])
+})
+
 test('retry delays use 1/5/30/120 minutes and later valid provider instructions',()=>{
   for(const [attempt,minutes] of [[1,1],[2,5],[3,30],[4,120]]) assert.equal(Date.parse(retryTime(attempt,now))-Date.parse(now),minutes*60000)
   assert.equal(retryTime(5,now),null)

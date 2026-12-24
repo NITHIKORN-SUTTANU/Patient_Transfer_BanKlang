@@ -157,7 +157,7 @@ test('original driver reconciles committed Start Trip and departure after lost b
       const events = (await f.pool.query('SELECT id,actor_id,recorded_at FROM patient_transfer.trip_events WHERE booking_id=$1 AND command=$2', [booking.id, stage.type])).rows
       expect(events).toEqual([{ id: attempts[index].eventId, actor_id: '00000000-0000-4000-8000-000000000003', recorded_at: new Date(f.control.now) }])
       expect((await f.pool.query('SELECT 1 FROM patient_transfer.audit_logs WHERE entity_id=$1 AND action=$2', [booking.id, stage.type])).rowCount).toBe(1)
-      expect((await f.pool.query('SELECT 1 FROM patient_transfer.notifications WHERE event_id=$1', [attempts[index].eventId])).rowCount).toBe(1)
+      expect((await f.pool.query('SELECT 1 FROM patient_transfer.notifications WHERE event_id=$1', [attempts[index].eventId])).rowCount).toBe(index) // FR-040: starting sends no LINE; departing does
     }
     await expect(page.getByRole('button', { name: 'รับผู้ป่วยขึ้นรถแล้ว', exact: true })).toBeEnabled()
     const final = await f.get(booking.id)
