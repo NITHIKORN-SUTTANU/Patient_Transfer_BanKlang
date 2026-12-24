@@ -239,7 +239,7 @@ test('dashboard keeps the review and assignment queues independently scannable w
 })
 
 test('dispatcher reviews, schedules and assigns through API without prototype data', async ({ page }) => {
-  const row = { ...requestRow(), villageId: 'village', bookingFor: 'other', requesterName: 'ผู้ติดต่อทดสอบ', assistance: ['boarding_support'] }
+  const row = { ...requestRow(), villageId: 'village', bookingFor: 'other', requesterName: 'ผู้ติดต่อทดสอบ', relationship: 'child', assistance: ['boarding_support'] }
   let conflict = false
   let routingDown = true
   let shiftConflict = true
@@ -279,7 +279,7 @@ test('dispatcher reviews, schedules and assigns through API without prototype da
   await expect(review.locator('.dispatch-appointment')).toContainText('โรงพยาบาลทดสอบ')
   await expect(review.locator('.dispatch-detail-section').filter({ hasText: 'จุดรับและความช่วยเหลือ' })).toContainText('ช่วยขึ้นลงรถ')
   const contact = review.locator('.dispatch-detail-section').filter({ has: page.getByRole('heading', { name: 'ผู้ติดต่อ', exact: true }) })
-  await expect(contact).toContainText(row.requesterName)
+  await expect(contact).toContainText(`${row.requesterName} · บุตร`)
   await expect(contact.getByRole('link', { name: '080-000-0000' })).toHaveAttribute('href', `tel:${row.contactPhone}`)
   const pickupMap = review.locator('.dispatch-pickup-map')
   await expect(pickupMap).not.toHaveAttribute('open')

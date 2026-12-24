@@ -66,7 +66,7 @@ The current UI is the final visual baseline. The team shall preserve its layouts
 | RPO / RTO | Recovery point objective (maximum acceptable data loss: one hour) / recovery time objective (restore verified service within four hours) |
 | SUS | System Usability Scale; report results if collected, without an invented acceptance threshold |
 
-“Shall” denotes a requirement. Must requirements are mandatory for acceptance. Should requirements require implementation or an explicit, recorded stakeholder decision to defer them. Detailed FR-001–FR-050 retain their existing identifiers; FR-051 extends the baseline for post-pickup destination changes; FR-052 adds the reusable municipality profile; FR-053 adds administrator-set service hours; FR-054 adds the administrator-set municipal contact phone; FR-055 adds daily driver working hours; FR-056 adds closing bookings whose appointment day passed; FR-057 adds the administrator-set number of bookings per hour; FR-058 adds hospital-to-home trips; FR-059 adds the dispatcher calendar view; FR-060 adds the dispatcher's urgent work list; FR-061 adds suggested vehicles and drivers; FR-062 adds staff cancellation; FR-063 adds staff change of appointment time; FR-064 adds the sign-in limit. Original reference FR-01–FR-12 are a separate namespace. No original FR-13–FR-26 catalog is assumed.
+“Shall” denotes a requirement. Must requirements are mandatory for acceptance. Should requirements require implementation or an explicit, recorded stakeholder decision to defer them. Detailed FR-001–FR-050 retain their existing identifiers; FR-051 extends the baseline for post-pickup destination changes; FR-052 adds the reusable municipality profile; FR-053 adds administrator-set service hours; FR-054 adds the administrator-set municipal contact phone; FR-055 adds daily driver working hours; FR-056 adds closing bookings whose appointment day passed; FR-057 adds the administrator-set number of bookings per hour; FR-058 adds hospital-to-home trips; FR-059 adds the dispatcher calendar view; FR-060 adds the dispatcher's urgent work list; FR-061 adds suggested vehicles and drivers; FR-062 adds staff cancellation; FR-063 adds staff change of appointment time; FR-064 adds the sign-in limit; FR-065 saves the requester's relationship. Original reference FR-01–FR-12 are a separate namespace. No original FR-13–FR-26 catalog is assumed.
 
 ### 1.5 Assumptions, dependencies and items requiring confirmation
 
@@ -113,6 +113,7 @@ Confirmed project-owner decisions, including the revised November completion tar
 | FR-012 | Must | The system shall issue a unique booking reference and display the request's authoritative status. | TC-C05 |
 | FR-013 | Should | Valid draft input shall survive validation/service errors and remain editable before submission. After submission, changes shall be handled by a dispatcher, not direct citizen editing. | TC-C02, TC-C06, TC-F01 |
 | FR-014 | Must | A citizen shall cancel only their own booking before the designated driver's Start Trip has occurred. Reassignment shall not reset this cutoff. | TC-C05, TC-R01 |
+| FR-065 | Must | When booking for someone else, the requester shall choose their relationship to the patient: child, relative or caregiver (24 December 2026). The system shall save it with the booking and show it beside the contact name to dispatchers only among staff. A self booking has no relationship; earlier bookings remain not recorded. | TC-C02 |
 
 Citizen flow: verify LINE identity → display notice → record decision → enter/reuse patient and appointment details → assistance and pickup → review/correct → submit REQUESTED → display reference/status. A refused notice or unverified identity shall not be bypassed by a direct route or browser storage.
 
@@ -134,7 +135,7 @@ Client validation shall provide immediate guidance; server validation shall enfo
 | Appointment | Required timezone-aware date/time | Interpret/display in Bangkok time; enforce the 48-hour rule at submission and scheduling rules thereafter |
 | Mobility | Exactly one: `standard`, `wheelchair`, `stretcher` | Match required resource capabilities |
 | Additional assistance | Set of controlled codes; empty means none | `boarding_support` = assistance getting on/off the vehicle; `caregiver_accompanies` = caregiver travels with patient. These preserve the current UI choices; no free-text clinical category. Dispatcher confirms operational feasibility before assignment |
-| Booking relationship | Self or caregiver/other patient | Self does not require a separate relationship description; caregiver identification/authority follows the approved notice and O-03 |
+| Booking relationship | Self or caregiver/other patient | Self does not require a separate relationship description; for another patient, exactly one of `child`, `relative` or `caregiver` is chosen on the form and saved (FR-065); caregiver identification/authority follows the approved notice and O-03 |
 | Operational reason/note | Required for the action where specified; 1–1,000 characters | Nonblank after trimming; transport actions/arrangements only. An optional note may be empty but must respect the same length/content boundary |
 | Actual end location and patient disposition | Required for ABORTED; each 1–1,000 characters | Describe actual location and confirmed handoff/next arrangement; never replace with a fabricated hospital completion |
 | Profile, consent, revision and execution references | Valid server-issued values | Enforce authenticated ownership/current notice/current revision or execution; reject unknown intake fields |
@@ -712,7 +713,7 @@ Test evidence shall identify the requirement/test ID, build/version, date, envir
 | Test ID | Requirement coverage | Required scenario/result |
 |---|---|---|
 | TC-C01 | FR-001–FR-003, FR-007 | Current notice gates intake; accept/refuse decisions persist; refusal offers official contact; emergency link remains visible |
-| TC-C02 | FR-004–FR-005, FR-008, FR-011, FR-013 | Self/caregiver and authorized profile flows; correct assistance/review; draft editing and preserved valid input |
+| TC-C02 | FR-004–FR-005, FR-008, FR-011, FR-013, FR-065 | Self/caregiver and authorized profile flows; correct assistance/review; draft editing and preserved valid input |
 | TC-C03 | FR-006 | Exactly 48 hours accepted, earlier rejected, the 90th day accepted and the 91st refused; explicit timezone interpretation |
 | TC-C04 | FR-009–FR-010 | GPS refusal/timeout, manual pin, stale GPS race, required village for map and address pickups, inactive-village refusal, dispatcher approval of a pin without any area check, and approval of a typed address with no coordinates |
 | TC-C05 | FR-012, FR-014 | Unique reference/true status; own-only access and cancellation; Start Trip and reassignment cutoff remain enforced |
@@ -791,7 +792,7 @@ Defects shall record severity, impacted requirement, reproduction, expected/actu
 
 ### 8.2 Traceability and completion rules
 
-The FR tables in section 2 provide individual requirement-to-test mappings for FR-001–FR-064. Sections 2.1.1, 2.3.1, 2.5.1, 2.6.1 and 2.7.1 refine those requirements and are verified by TC-C06, TC-D05, TC-N02, TC-R05 and TC-X02 respectively. The permission matrix maps to TC-P02; NFR-P01–NFR-P06 map to TC-O02. Section 4.2 maps requirements to architectural owners; section 4.3 maps them to actual web routes/source. Section 5 maps the persisted concepts and invariants; section 7 defines acceptance scenarios. A reviewer can therefore trace an SRS requirement to design, app owner, data rule and required test, and trace a real app surface back to its requirements.
+The FR tables in section 2 provide individual requirement-to-test mappings for FR-001–FR-065. Sections 2.1.1, 2.3.1, 2.5.1, 2.6.1 and 2.7.1 refine those requirements and are verified by TC-C06, TC-D05, TC-N02, TC-R05 and TC-X02 respectively. The permission matrix maps to TC-P02; NFR-P01–NFR-P06 map to TC-O02. Section 4.2 maps requirements to architectural owners; section 4.3 maps them to actual web routes/source. Section 5 maps the persisted concepts and invariants; section 7 defines acceptance scenarios. A reviewer can therefore trace an SRS requirement to design, app owner, data rule and required test, and trace a real app surface back to its requirements.
 
 The evidence record for each requirement shall contain: requirement ID, owning use case(s), route/component, API/domain owner, affected entities/constraints, test IDs, executed evidence, result and outstanding defect/decision. A file pointer alone is not proof of completion. The implementation plan may record progress, but shall not redefine this SRS to hide incomplete work.
 

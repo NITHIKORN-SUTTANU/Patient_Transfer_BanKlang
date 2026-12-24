@@ -1,5 +1,5 @@
 import type { BookingDetails } from './booking'
-import { appointmentTimestamp, patientNameWithTitle, splitPatientName } from './booking'
+import { appointmentTimestamp, patientNameWithTitle, relationshipLabels, splitPatientName } from './booking'
 import { viewBooking, type ApiBooking, type Catalog } from './dispatcherApi'
 
 export interface CitizenCatalog { hospitals: { id: string; name: string }[]; villages: { id: string; name: string; number: number }[] }
@@ -27,6 +27,7 @@ export function profileFields(draft: BookingDetails) {
 export function intakeFields(draft: BookingDetails, consentId: string) {
   const profile = profileFields(draft)
   return { ...profile, consentId, bookingFor: draft.bookingFor, requesterName: draft.bookingFor === 'self' ? profile.patientName : draft.contactName,
+    ...(draft.bookingFor === 'other' ? { relationship: Object.keys(relationshipLabels).find(code => relationshipLabels[code] === draft.relationship) } : {}),
     hospitalId: draft.hospital, appointmentAt: new Date(appointmentTimestamp(draft.date, draft.time)).toISOString(),
     // Sent only for a trip home, so this page also works while the server is still being updated.
     ...(draft.direction === 'TO_HOME' ? { direction: draft.direction } : {}),

@@ -9,7 +9,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { BookingTripTimeline } from '../components/BookingTripTimeline'
 import { AppointmentPicker } from '../components/AppointmentPicker'
 import { BookingButton, BookingCard, BookingHeader, BookingIcon, BookingModal, BookingProgress, EmergencyLink } from '../components/BookingUI'
-import { emptyBooking, formatPhone, PATIENT_TITLES, patientNameWithTitle, thaiDate, validatePatient, validatePickup } from '../services/booking'
+import { emptyBooking, formatPhone, PATIENT_TITLES, patientNameWithTitle, relationshipLabels, thaiDate, validatePatient, validatePickup } from '../services/booking'
 import type { BookingDetails } from '../services/booking'
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import { DirectionLabel } from '../components/DirectionLabel'
@@ -199,7 +199,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   function showFieldError(error: unknown) {
     if (error instanceof ApiError && error.field) {
       const field = ({ contactPhone: 'phone', requesterName: 'contactName', latitude: 'pickup', longitude: 'pickup', hospitalId: 'hospital', mobility: 'assistance', assistance: 'extras' } as Record<string, string>)[error.field] ?? error.field
-      go(['patientName', 'contactName', 'phone', 'hospital', 'time'].includes(field) ? 'patient' : 'assistance')
+      go(['patientName', 'contactName', 'relationship', 'phone', 'hospital', 'time'].includes(field) ? 'patient' : 'assistance')
       showErrors({ [field]: ['PICKUP_VILLAGE_UNAVAILABLE', 'BOOKING_HOUR_FULL', 'BOOKING_NOT_HOURLY'].includes(error.code ?? '') ? citizenError(error, draft.direction) : 'กรุณาตรวจสอบข้อมูลในช่องนี้อีกครั้ง' })
     }
   }
@@ -405,7 +405,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       </div>
       {draft.bookingFor === 'other' && field('contactName', 'ชื่อผู้ดูแล / ผู้ติดต่อ', 'ชื่อผู้จองหรือผู้ดูแล')}
       {field('phone', draft.bookingFor === 'self' ? 'เบอร์โทรศัพท์ของคุณ' : 'เบอร์โทรศัพท์ผู้ติดต่อ', '08X-XXX-XXXX')}
-      {draft.bookingFor === 'other' && selection('relationship', 'ความสัมพันธ์กับผู้ป่วย', 'เลือกความสัมพันธ์ เช่น บุตร / ญาติ / ผู้ดูแล', ['บุตร', 'ญาติ', 'ผู้ดูแล'])}
+      {draft.bookingFor === 'other' && selection('relationship', 'ความสัมพันธ์กับผู้ป่วย', 'เลือกความสัมพันธ์ เช่น บุตร / ญาติ / ผู้ดูแล', Object.values(relationshipLabels))}
       <div className="booking-field"><label htmlFor="hospital">โรงพยาบาล *</label><select id="hospital" value={draft.hospital} required aria-invalid={!!errors.hospital} onChange={event => update('hospital', event.target.value)}><option value="">เลือกโรงพยาบาล</option>{catalog.hospitals.map(hospital => <option key={hospital.id} value={hospital.id}>{hospital.name}</option>)}</select>{error('hospital')}</div>
       {(['date', 'time'] as const).map(kind => <div className="booking-field" key={kind}><label id={`${kind}-label`}>{words[kind]} *</label><button type="button" className="booking-input-trigger" aria-labelledby={`${kind}-label ${kind}-value`} aria-haspopup="dialog" aria-invalid={!!errors[kind]} aria-describedby={errors[kind] ? `${kind}-error` : undefined} onClick={() => setPicker(kind)}><ServiceSymbol kind={kind === 'date' ? 'calendar' : 'clock'} /><span id={`${kind}-value`}>{kind === 'date' ? draft.date ? thaiDate(draft.date, true) : words.pickDate : draft.time ? `${draft.time} น.` : 'เลือกชั่วโมงและนาที'}</span><span aria-hidden="true">›</span></button>{error(kind)}{kind === 'time' && !errors.time && chosenHourFull && <span className="booking-error" role="alert">ชั่วโมงนี้มีผู้จองเต็มแล้ว กรุณาเลือกเวลาอื่น</span>}</div>)}
       <p className="booking-notice">จองล่วงหน้า 2 วัน (48 ชั่วโมง)</p><BookingButton type="submit">ถัดไป →</BookingButton>

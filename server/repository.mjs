@@ -403,7 +403,7 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
 
 export async function createBooking(client,user,body,now,noticeVersion) {
   check(user.role==='citizen',403,'Citizen identity required')
-  fields(body,['requestId','consentId','patientName','requesterName','contactPhone','pickupAddress','pickupMethod','latitude','longitude','landmark','villageId','hospitalId','mobility','appointmentAt','patientProfileId','bookingFor','assistance','direction'],
+  fields(body,['requestId','consentId','patientName','requesterName','contactPhone','pickupAddress','pickupMethod','latitude','longitude','landmark','villageId','hospitalId','mobility','appointmentAt','patientProfileId','bookingFor','relationship','assistance','direction'],
     ['consentId','patientName','requesterName','contactPhone','hospitalId','mobility','appointmentAt','bookingFor'])
   const requestId=body.requestId===undefined?null:uuid(body.requestId)
   const requestHash=requestId?createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.keys(body).filter(key=>key!=='requestId').sort().map(key=>[key,body[key]])))).digest('hex'):null
@@ -421,6 +421,8 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   const normalized=citizenFields(body)
   const requesterName=citizenText(body.requesterName,'requesterName',120)
   check(['self','other'].includes(body.bookingFor),400,'Invalid booking relationship',{field:'bookingFor'})
+  // FR-065: only for a booking made for someone else; optional so an older open page can still submit.
+  check(body.relationship===undefined||(body.bookingFor==='other'&&['child','relative','caregiver'].includes(body.relationship)),400,'Invalid relationship',{field:'relationship'})
   check(body.direction===undefined||['TO_HOSPITAL','TO_HOME'].includes(body.direction),400,'Invalid trip direction',{field:'direction'})
   await requireCurrentConsent(client,user,body.consentId,now,noticeVersion)
   // One round trip for the active village (FR-010) and the active hospital.
@@ -451,10 +453,10 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   check(!day.full,422,'Appointment hour is fully booked',{code:'BOOKING_HOUR_FULL',field:'time'})
   const id=randomUUID()
   await client.query(`INSERT INTO patient_transfer.bookings(id,reference,requester_id,patient_profile_id,consent_id,patient_name,requester_name,contact_phone,
-    pickup_address,pickup_point,landmark,village_id,hospital_id,mobility,submitted_at,appointment_at,booking_for,assistance,intake_request_id,intake_request_hash,direction)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($10,$11),4326)::geography,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+    pickup_address,pickup_point,landmark,village_id,hospital_id,mobility,submitted_at,appointment_at,booking_for,assistance,intake_request_id,intake_request_hash,direction,requester_relationship)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,ST_SetSRID(ST_MakePoint($10,$11),4326)::geography,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
   [id,`BK-${id}`,user.id,body.patientProfileId?uuid(body.patientProfileId):null,body.consentId,normalized.patientName,requesterName,normalized.contactPhone,
-    normalized.pickupAddress,body.longitude??null,body.latitude??null,normalized.landmark,villageId,body.hospitalId,body.mobility,now,body.appointmentAt,body.bookingFor,normalized.assistance,requestId,requestHash,tripDirection(body.direction)])
+    normalized.pickupAddress,body.longitude??null,body.latitude??null,normalized.landmark,villageId,body.hospitalId,body.mobility,now,body.appointmentAt,body.bookingFor,normalized.assistance,requestId,requestHash,tripDirection(body.direction),body.relationship??null])
   // Publication leaves this fresh booking unchanged; return only after its writes succeed.
   return enqueue(client,{id},[{recipient:'citizen',recipientId:user.id,event:'REQUEST_RECEIVED'}],null,now)
 }

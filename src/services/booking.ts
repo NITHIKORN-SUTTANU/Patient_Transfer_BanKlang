@@ -28,6 +28,9 @@ export interface BookingDetails {
   landmark?: string
   patientProfileId?: string
 }
+/** Choices for who books for someone else (FR-065): the code saved by the server and its Thai label. */
+export const relationshipLabels: Record<string, string> = { child: 'บุตร', relative: 'ญาติ', caregiver: 'ผู้ดูแล' }
+
 export const emptyBooking = (): BookingDetails => ({ bookingFor: 'self', patientName: '', contactName: '', phone: '', relationship: '', hospital: '', date: '', time: '', assistance: 'เดินได้', extras: [], pickup: null, acknowledged: false })
 export const LEAD_TIME_MS = 48 * 60 * 60 * 1000
 export const appointmentTimestamp = (date: string, time: string) => Date.parse(`${date}T${time}:00+07:00`)

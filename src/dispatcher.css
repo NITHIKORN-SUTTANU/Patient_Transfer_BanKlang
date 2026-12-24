@@ -991,6 +991,8 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 /* Tracking rows: the direction stays on one line; a late trip can be called from its row. */
 .dispatch-tracking-table .direction-label { gap: 4px; padding: 3px 7px; font-size: 12px; white-space: nowrap; }
 .dispatch-tracking-table .direction-label svg { width: 13px; height: 13px; }
+/* Phone cards with large text: wrap instead of scrolling sideways. */
+@container (max-width:760px) { .dispatch-tracking-table .direction-label { white-space: normal; } }
 .dispatch-tracking-actions { display: grid; gap: 8px; }
 .dispatch-tracking-actions .dispatch-urgent-call { justify-content: center; padding-inline: 8px; }
 

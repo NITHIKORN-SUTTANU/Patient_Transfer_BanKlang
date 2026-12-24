@@ -153,12 +153,18 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.equal(audit.count,3) // create, the far-away pin accepted without an area check (FR-010), update
     })
     await t.test('citizen intake normalizes Unicode/phone and persists controlled assistance and relationship',async()=>{
-      const booking=await intake('15',{bookingFor:'other',patientName:` ${'😀'.repeat(120)} `,requesterName:' ผู้ดูแล ',contactPhone:'+66 80-000-0000',landmark:` ${'ก'.repeat(1000)} `,assistance:['boarding_support','caregiver_accompanies']})
+      const booking=await intake('15',{bookingFor:'other',patientName:` ${'😀'.repeat(120)} `,requesterName:' ผู้ดูแล ',relationship:'child',contactPhone:'+66 80-000-0000',landmark:` ${'ก'.repeat(1000)} `,assistance:['boarding_support','caregiver_accompanies']})
       assert.equal(booking.patientName,'😀'.repeat(120))
       assert.equal(booking.requesterName,'ผู้ดูแล')
       assert.equal(booking.contactPhone,'0800000000')
       assert.equal(booking.bookingFor,'other')
       assert.equal(booking.landmark.length,1000)
+      // FR-065: the relationship is saved, shown to the requester and dispatchers only, and never for a self booking.
+      assert.equal(booking.relationship,'child')
+      assert.equal((await request(`/bookings/${booking.id}`,'officer')).relationship,'child')
+      assert.equal((await intake('15',{bookingFor:'other'})).relationship,null,'older pages do not send it')
+      for(const overrides of [{bookingFor:'other',relationship:'friend'},{bookingFor:'other',relationship:null},{bookingFor:'self',relationship:'child'}])
+        assert.equal((await intake('15',overrides,400)).details.field,'relationship')
       assert.deepEqual((await request(`/bookings/${booking.id}`,'officer')).assistance,['boarding_support','caregiver_accompanies'])
       for(const overrides of [{patientName:'ก'.repeat(121)},{requesterName:'😀'.repeat(121)},{landmark:'ก'.repeat(1001)},
         {contactPhone:'+660800000000'},{assistance:['diagnosis']},{assistance:['boarding_support','boarding_support']},
@@ -581,6 +587,9 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       booking=await command(booking,'DEPART_ORIGIN',{},'driver')
       now=stamp('17','08:05');booking=await command(booking,'FAILED_PICKUP',{reason:'Synthetic patient absent'},'driver')
       assert.equal(booking.status,'CANCELLED')
+      // The driver's history and the administrator's trip list name what happened, not a staff cancellation.
+      assert.equal((await request('/driver/history','driver')).bookings.find(row=>row.id===booking.id).endReason,'pickup_failed')
+      assert.equal((await request('/admin/trips?month=2030-01&limit=100&status=CANCELLED','admin')).trips.find(row=>row.id===booking.id).endReason,'pickup_failed')
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM patient_transfer.resource_holds WHERE booking_id=$1 AND ends_at IS NULL',[booking.id])).rows[0].count,2)
       // FR-019/FR-020 (17 December 2026): the dispatcher sees what happened and releases both with one press, at the depot.
       const hold=(await request('/catalog','officer')).holds.find(item=>item.bookingId===booking.id)
@@ -1038,7 +1047,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       assert.deepEqual((await request('/admin/trips?month=2030-01&limit=100&status=CANCELLED,REJECTED','admin')).trips.map(row=>row.id),all.filter(row=>['CANCELLED','REJECTED'].includes(row.status)).map(row=>row.id),'several statuses')
       await request('/admin/trips?month=2030-01&status=CANCELLED,LOST','admin',undefined,400)
       const cancelled=(await request('/admin/trips?month=2030-01&status=CANCELLED','admin')).trips
-      assert.ok(cancelled.length&&cancelled.every(row=>row.status==='CANCELLED'&&['requester_cancelled','staff_cancelled'].includes(row.endReason)))
+      assert.ok(cancelled.length&&cancelled.every(row=>row.status==='CANCELLED'&&['requester_cancelled','staff_cancelled','pickup_failed'].includes(row.endReason)))
       for(const status of ['REJECTED','ABORTED']) for(const row of (await request(`/admin/trips?month=2030-01&status=${status}`,'admin')).trips)
         assert.ok(['no_capacity','not_eligible','pickup_failed','incident'].includes(row.endReason))
     })

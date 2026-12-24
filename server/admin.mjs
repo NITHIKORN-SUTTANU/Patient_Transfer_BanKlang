@@ -137,9 +137,9 @@ export async function adminTrips(client,user,query) {
   const counts=after?undefined:Object.fromEntries((await client.query(`SELECT status,count(*)::int AS count FROM patient_transfer.bookings
     WHERE to_char(appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')=$1 GROUP BY status`,[month])).rows.map(row=>[row.status,row.count]))
   const page=rows.slice(0,limit)
-  const reason=row=>row.status==='CANCELLED'?(row.expired?'expired':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
+  const reason=row=>row.status==='CANCELLED'?(row.expired?'expired':row.lastCommand==='FAILED_PICKUP'?'pickup_failed':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
     :row.status==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
-    :row.status==='ABORTED'?(row.lastCommand==='FAILED_PICKUP'?'pickup_failed':'incident'):null
+    :row.status==='ABORTED'?'incident':null
   const last=page.at(-1)
   return {...(counts&&{counts}),trips:page.map(({lastCommand,rejectionKind,actorRole,expired,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole,expired})})),
     nextCursor:rows.length>limit?Buffer.from(`${last.appointmentAt.toISOString()}|${last.id}`).toString('base64url'):null}

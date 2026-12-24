@@ -79,8 +79,8 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
         villageNumber: row.villageNumber, villageName: row.villageName, hospitalName: row.hospitalName, vehicleName: row.vehicleName, originName: row.originName,
         plannedDepartureAt: row.plannedDepartureAt, plannedPickupAt: row.plannedPickupAt, plannedArrivalAt: row.plannedArrivalAt,
         startedAt: row.startedAt, departedAt: row.departedAt, pickedUpAt: row.pickedUpAt, handoverAt: row.handoverAt, endedAt: row.endedAt,
-        endReason: row.status === 'CANCELLED' ? (row.ended_expired ? 'expired' : row.ended_role === 'citizen' ? 'requester_cancelled' : 'staff_cancelled')
-          : row.status === 'ABORTED' ? (row.ended_command === 'FAILED_PICKUP' ? 'pickup_failed' : 'incident') : null })
+        endReason: row.status === 'CANCELLED' ? (row.ended_expired ? 'expired' : row.ended_command === 'FAILED_PICKUP' ? 'pickup_failed' : row.ended_role === 'citizen' ? 'requester_cancelled' : 'staff_cancelled')
+          : row.status === 'ABORTED' ? 'incident' : null })
       else {
         // Later-day trips carry the same details as today's work, read-only (FR-032).
         const booking = hydrated.get(row.id)

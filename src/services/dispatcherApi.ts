@@ -1,5 +1,5 @@
 import { tripDirection, type TripDirection } from '../domain/direction'
-import { TOO_FAR_MESSAGE } from './booking'
+import { relationshipLabels, TOO_FAR_MESSAGE } from './booking'
 import { getServiceHours } from './municipality'
 import { vehicleLabel } from './vehicleLabel'
 import { useEffect, useState } from 'react'
@@ -23,7 +23,7 @@ export interface ApiBooking {
   direction?: TripDirection; hospitalLatitude?: number | null; hospitalLongitude?: number | null;
   hospitalName?: string; hospitalLocationId?: string; depotLocationId?: string;
   configurationChanges?: {id: string; type: string; proposed: {name?: string; date?: string; active?: boolean; latitude?: number; longitude?: number; radiusMetres?: number}}[];
-  assistance?: string[]; landmark?: string; requesterName?: string; bookingFor?: 'self' | 'other' | null; villageId?: string | null;
+  assistance?: string[]; landmark?: string; requesterName?: string; bookingFor?: 'self' | 'other' | null; relationship?: string | null; villageId?: string | null;
   cancellationLocked?: boolean;
   schedule: Schedule | null; proposedSchedule: (Schedule & { vehicleId: string; driverId: string }) | null;
 }
@@ -163,7 +163,7 @@ export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {
     destinationRevision: row.destinationRevision ?? undefined,
     ...(typeof row.hospitalLatitude === 'number' && typeof row.hospitalLongitude === 'number' ? { hospitalPoint: { latitude: row.hospitalLatitude, longitude: row.hospitalLongitude } } : {}),
     vehicleId: row.vehicleId ?? undefined, driverId: row.driverId ?? undefined,
-    details: { bookingFor: row.bookingFor ?? 'unknown', patientName: row.patientName, contactName: row.requesterName ?? '', phone: row.contactPhone, relationship: '',
+    details: { bookingFor: row.bookingFor ?? 'unknown', patientName: row.patientName, contactName: row.requesterName ?? '', phone: row.contactPhone, relationship: relationshipLabels[row.relationship ?? ''] ?? '',
       hospital: row.hospitalName ?? catalog.hospitals.find(h => h.id === row.hospitalId)?.name ?? row.hospitalId, date: '', time: '',
       assistance: ({ standard: 'เดินได้', wheelchair: 'รถเข็น', stretcher: 'เปลนอน' } as Record<string, string>)[row.mobility] ?? row.mobility,
       extras: (row.assistance ?? []).map(code => ({ boarding_support: 'ต้องการผู้ช่วยพยุงขึ้น-ลงรถ', caregiver_accompanies: 'มีผู้ดูแลเดินทางไปด้วย' } as Record<string, string>)[code]).filter(Boolean),

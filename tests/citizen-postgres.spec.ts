@@ -84,6 +84,7 @@ test(`original citizen screens submit and ${outcome} through real API/PostgreSQL
     expect(saved.requester_name).toBe('ผู้ดูแลสังเคราะห์')
     expect(saved.contact_phone).toBe('0800000000')
     expect(saved.booking_for).toBe('other')
+    expect(saved.requester_relationship).toBe('caregiver')
     expect(saved.assistance).toEqual(['caregiver_accompanies'])
     expect(saved.notice_version).toBe('synthetic-browser-v1')
     expect(saved.line_subject).toBe(`U${'d'.repeat(32)}`)

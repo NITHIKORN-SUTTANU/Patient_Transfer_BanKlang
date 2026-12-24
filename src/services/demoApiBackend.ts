@@ -956,6 +956,7 @@ export async function handleDemoApiRequest<T>(
       requesterName: String(body?.requesterName ?? body?.patientName ?? 'ผู้จองสาธิต'),
       contactPhone: String(body?.contactPhone ?? '080-000-0000'),
       bookingFor: body?.bookingFor === 'other' ? 'other' : 'self',
+      relationship: typeof body?.relationship === 'string' ? body.relationship : null,
       villageId: String(body?.villageId ?? db.villages[0].id),
       direction: tripDirection(body?.direction),
       hospitalId: hospital.id,
@@ -1308,7 +1309,7 @@ export async function handleDemoApiRequest<T>(
           pickedUpAt: done ? b.schedule?.pickupAt ?? null : null,
           handoverAt: done ? b.schedule?.arrivalAt ?? null : null,
           endedAt: null,
-          endReason: b.status === 'CANCELLED' ? 'staff_cancelled' : b.status === 'ABORTED' ? 'incident' : null,
+          endReason: b.status === 'CANCELLED' ? ((b as typeof b & { incidentReason?: string | null }).incidentReason ? 'pickup_failed' : 'staff_cancelled') : b.status === 'ABORTED' ? 'incident' : null,
         }
       })
     return { bookings: history, nextCursor: null, hasMore: false } as T
