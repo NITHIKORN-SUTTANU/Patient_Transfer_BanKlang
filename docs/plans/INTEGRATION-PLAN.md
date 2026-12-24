@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Same-day duplicate warning (24 December 2026, owner approved, FR-068):** citizens see their own other booking for the same patient, day and direction before sending; dispatchers see such bookings from every account when opening a request (`src/components/SameDayBookings.tsx`, `server/dispatch-review.mjs`, new `POST /api/bookings/same-day`). Warning only; no migration. **อนุมัติทันที** does not show it. `DispatchReview.tsx` (call-verification results, FR-030) has not been shown on any screen since 23 November: ask the owner whether FR-030 should return or leave the SRS. Checked with intercepted browser and real API/PostgreSQL tests.
+
 - **Citizen page updates by itself (24 December 2026, owner approved, FR-067):** the status page and booking list check every 25 seconds while visible and at once on return (`src/pages/BookingPage.tsx`). Finished bookings, forms and the cancellation dialog are never refreshed. No API change or migration. Checked with intercepted browser and real API/PostgreSQL tests; not yet checked inside the LINE app.
 
 - **LINE cards and fewer messages (24 December 2026, owner approved, FR-040):** every citizen message is now a LINE card (`server/notification-messages.mjs`), and a normal trip sends 5 messages instead of 8: driver start, undone start, patient pickup, departure with the patient and readiness confirmation send none. Closing as เลยวันนัด stays silent. The stored `message_text` holds the whole card, so retries are identical and older text rows still send; no migration. Checked with real API/PostgreSQL and a synthetic LINE sender; how the card looks in the real LINE app is not checked yet.

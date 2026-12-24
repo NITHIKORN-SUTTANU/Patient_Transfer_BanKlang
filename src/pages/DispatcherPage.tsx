@@ -25,6 +25,7 @@ import { DispatchButton, DispatchModal } from '../components/DispatcherUI'
 import { ServiceTable } from '../components/ServiceTable'
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import { StaffSidebarProfile } from '../components/StaffSidebarProfile'
+import { PossibleDuplicates } from '../components/SameDayBookings'
 import { PaginationControls } from '../components/PaginationControls'
 import { copyToClipboard } from '../services/clipboard'
 import { VehicleTimelineView } from '../components/VehicleTimelineView'
@@ -1078,6 +1079,7 @@ export function DispatcherPage() {
         <strong>{modalBooking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</strong>
         <time dateTime={modalBooking.appointmentAt}>{dispatchDate(modalBooking.appointmentAt)} · <span>{dispatchTime(modalBooking.appointmentAt)} น.</span></time>
       </section>
+      {!['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED'].includes(modalBooking.apiStatus ?? '') && <PossibleDuplicates key={`${modalBooking.id}/${modalBooking.appointmentAt}`} bookingId={modalBooking.id} />}
       {pickupAndContactSections(modalBooking)}
       {modalBooking.schedule && <section className="dispatch-detail-section">
         <h3><ServiceSymbol kind="vehicle" />รถและคนขับที่ได้รับมอบหมาย</h3>

@@ -226,6 +226,33 @@ test('verified citizen reuses only API profiles, reviews, submits and cancels au
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
 })
 
+test('FR-068 the review page warns about the same patient on the same day and still sends the request', async ({ page }) => {
+  const fixture = await setup(page)
+  const asked: Record<string, unknown>[] = []
+  await page.route('**/api/bookings/same-day', route => { asked.push(route.request().postDataJSON()); return route.fulfill({ json: { bookings: [{ id: 'earlier', reference: 'BK-EARLIER', status: 'REQUESTED', direction: 'TO_HOSPITAL', appointmentAt: '2030-01-15T06:00:00Z', hospitalName: 'โรงพยาบาลทดสอบ' }] } }) })
+  await page.setViewportSize({ width: 320, height: 700 })
+  await consent(page)
+  await patient(page)
+  await page.getByRole('button', { name: 'ถัดไป →', exact: true }).click()
+  const warning = page.locator('.booking-same-day')
+  await expect(warning).toContainText('ผู้ป่วยมีการจองในวันนี้แล้ว')
+  await expect(warning).toContainText('15 ม.ค. 2573 · 13:00 น.')
+  await expect(warning).toContainText('โรงพยาบาลทดสอบ · รอตรวจสอบ')
+  await expect(warning.getByRole('link', { name: 'ดูการจองเดิม →' })).toHaveAttribute('href', '/booking/status/earlier')
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await warning.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/citizen-same-day.png' })
+  // Looking at the earlier booking and coming back keeps the form.
+  await warning.getByRole('link').click()
+  await page.goBack()
+  await expect(warning).toBeVisible()
+  await page.getByRole('button', { name: 'ยืนยันและส่งคำขอ', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'ส่งคำขอแล้ว', exact: true })).toBeVisible()
+  expect(fixture.writes).toHaveLength(1)
+  expect(asked[0]).toEqual({ patientName: fixture.writes[0].patientName, date: '2030-01-15', direction: 'TO_HOSPITAL' })
+})
+
 test('direct route/browser storage cannot bypass consent; refusal persists and offers municipal phone', async ({ page }) => {
   const fixture = await setup(page)
   await page.addInitScript(() => localStorage.setItem('booking-consent', 'true'))

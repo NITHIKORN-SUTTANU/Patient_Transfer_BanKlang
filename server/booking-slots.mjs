@@ -14,6 +14,9 @@ export async function fullHours(client,date) {
 // Only which hours are full: no counts, names or other people's bookings.
 export async function bookingSlots(client,user,date) {
   check(user.role==='citizen',403,'Citizen identity required')
-  check(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(`${date}T00:00:00Z`))&&new Date(`${date}T00:00:00Z`).toISOString().slice(0,10)===date,400,'Invalid date',{field:'date'})
+  checkDate(date)
   return {date,fullHours:await fullHours(client,date)}
+}
+export function checkDate(date) {
+  check(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(`${date}T00:00:00Z`))&&new Date(`${date}T00:00:00Z`).toISOString().slice(0,10)===date,400,'Invalid date',{field:'date'})
 }

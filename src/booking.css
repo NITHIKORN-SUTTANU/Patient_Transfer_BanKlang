@@ -286,3 +286,9 @@ a.booking-button.booking-secondary { color: var(--color-primary); }
 .booking-direction-icons svg { width: 32px; height: 32px; }
 .booking-direction-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .booking-review-section > .direction-label { margin-top: 8px; }
+/* FR-068: possible duplicate on the same day */
+.booking-same-day { display: grid; gap: 8px; border: 1px solid var(--color-warning-border); border-radius: 12px; padding: 14px 16px; background: var(--color-warning-bg); color: var(--color-warning-ink); font-size: 16px; }
+.booking-same-day ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.booking-same-day li { display: grid; gap: 2px; }
+.booking-same-day p { margin: 0; }
+.booking-same-day a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 700; }

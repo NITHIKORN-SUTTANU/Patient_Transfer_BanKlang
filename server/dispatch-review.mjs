@@ -1,5 +1,6 @@
 import {check,fields,uuid} from './errors.mjs'
 import {citizenText} from './citizen-fields.mjs'
+import {checkDate} from './booking-slots.mjs'
 
 export const verificationOutcomes=['confirmed','correction_needed','unreachable','requester_declined']
 // Deliberately exact normalization, without fuzzy matching or identity inference.
@@ -7,21 +8,42 @@ export const normalizedName=value=>value.normalize('NFC').trim().replace(/\s+/gu
 const normalizedPhone=value=>value.replace(/[\s-]/g,'').replace(/^\+66/,'0')
 async function booking(client,user,id){
  check(user.role==='dispatcher',403,'Dispatcher review authority required');uuid(id)
- const {rows:[row]}=await client.query('SELECT id,patient_profile_id,patient_name,contact_phone,hospital_id,appointment_at,direction FROM patient_transfer.bookings WHERE id=$1',[id])
+ const {rows:[row]}=await client.query('SELECT id,requester_id,status,patient_profile_id,patient_name,contact_phone,appointment_at,direction FROM patient_transfer.bookings WHERE id=$1',[id])
  check(row,404,'Booking not found');return row
+}
+// FR-068: other bookings still going ahead on the same Bangkok day in the same direction.
+const finished=['COMPLETED','CANCELLED','REJECTED','ABORTED']
+async function sameDay(client,date,direction,requesterId=null){
+ return (await client.query(`SELECT id,reference,status,direction,appointment_at,hospital_name_snapshot,requester_id,patient_profile_id,patient_name,contact_phone FROM patient_transfer.bookings
+  WHERE appointment_at>=($1::date)::timestamp AT TIME ZONE 'Asia/Bangkok' AND appointment_at<($1::date+1)::timestamp AT TIME ZONE 'Asia/Bangkok'
+   AND direction=$2 AND NOT status::text=ANY($3::text[]) AND ($4::uuid IS NULL OR requester_id=$4) ORDER BY appointment_at,id`,[date,direction,finished,requesterId])).rows
+}
+// No patient name, phone or requester: the reader sees which booking to open, nothing more.
+const duplicateView=row=>({id:row.id,reference:row.reference,status:row.status,direction:row.direction,appointmentAt:row.appointment_at.toISOString(),hospitalName:row.hospital_name_snapshot})
+const bangkokDate=value=>new Date(value.getTime()+7*3600000).toISOString().slice(0,10)
+async function possibleDuplicates(client,row){
+ if(finished.includes(row.status))return []
+ const name=normalizedName(row.patient_name),phone=normalizedPhone(row.contact_phone)
+ return (await sameDay(client,bangkokDate(row.appointment_at),row.direction)).filter(other=>other.id!==row.id).flatMap(other=>{
+  const reasons=[]
+  if(row.patient_profile_id&&row.patient_profile_id===other.patient_profile_id&&row.appointment_at.getTime()===other.appointment_at.getTime())reasons.push('same_profile_appointment')
+  // One account's own bookings match by name; another account's also need the same phone, because names repeat.
+  if(name===normalizedName(other.patient_name)&&(row.requester_id===other.requester_id||phone===normalizedPhone(other.contact_phone)))reasons.push('same_patient_day')
+  return reasons.length?[{...duplicateView(other),reasons}]:[]
+ })
+}
+/** The requester's own bookings for this patient that day. Never tells them about another account's booking. */
+export async function ownSameDayBookings(client,user,body){
+ check(user.role==='citizen',403,'Citizen identity required')
+ const keys=['patientName','date','direction'];fields(body,keys,keys)
+ const name=normalizedName(citizenText(body.patientName,'patientName',120));checkDate(body.date)
+ check(['TO_HOSPITAL','TO_HOME'].includes(body.direction),400,'Invalid direction',{field:'direction'})
+ return {bookings:(await sameDay(client,body.date,body.direction,user.id)).filter(row=>normalizedName(row.patient_name)===name).map(duplicateView)}
 }
 export async function dispatchReview(client,user,id,cursor){
  const row=await booking(client,user,id)
  if(cursor!==null&&cursor!==undefined)uuid(cursor)
- // Exact appointment/hospital constrain candidates before name/contact comparison.
- const {rows:candidates}=await client.query(`SELECT id,reference,status,patient_profile_id,patient_name,contact_phone,hospital_id,appointment_at FROM patient_transfer.bookings
-  WHERE id<>$1 AND appointment_at=$2 AND direction=$5 AND (hospital_id=$3 OR ($4::uuid IS NOT NULL AND patient_profile_id=$4)) ORDER BY id`,[id,row.appointment_at,row.hospital_id,row.patient_profile_id,row.direction])
- const duplicates=candidates.flatMap(other=>{
-  const reasons=[]
-  if(row.patient_profile_id&&row.patient_profile_id===other.patient_profile_id)reasons.push('same_profile_appointment')
-  if(row.hospital_id===other.hospital_id&&normalizedName(row.patient_name)===normalizedName(other.patient_name)&&normalizedPhone(row.contact_phone)===normalizedPhone(other.contact_phone))reasons.push('exact_name_contact_hospital_appointment')
-  return reasons.length?[{id:other.id,reference:other.reference,status:other.status,reasons}]:[]
- })
+ const duplicates=await possibleDuplicates(client,row)
  // Keyset paging never hides earlier verification history behind a fixed total limit.
  let boundary=null
  if(cursor){const {rows:[entry]}=await client.query('SELECT revision FROM patient_transfer.verification_logs WHERE id=$1 AND booking_id=$2',[cursor,id]);check(entry,400,'Invalid review cursor');boundary=entry.revision}

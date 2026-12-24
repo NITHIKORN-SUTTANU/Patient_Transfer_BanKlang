@@ -1010,3 +1010,11 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-calendar-view .booking-calendar button.selected :is(small.is-drivers, small.is-nobody) { color: white; }
 .dispatch-calendar-crew { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; color: var(--color-ink); font-size: 14px; }
 .dispatch-map-loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; border-radius: 16px; background: rgb(232 241 238 / 80%); pointer-events: none; }
+/* FR-068: possible duplicate on the same day */
+.dispatch-same-day { display: grid; gap: 8px; border: 1px solid var(--color-warning-border); border-radius: 12px; padding: 12px 16px; background: var(--color-warning-bg); color: var(--color-warning-ink); }
+.dispatch-same-day ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.dispatch-same-day li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.dispatch-same-day p { margin: 0; }
+.dispatch-same-day a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 700; }
+.dispatch-same-day-note { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0; color: var(--color-muted); font-size: 14px; }
+.dispatch-same-day-note button { min-height: 44px; border: 0; padding: 0 8px; background: none; color: var(--color-primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }

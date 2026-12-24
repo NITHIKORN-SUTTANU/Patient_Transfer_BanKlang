@@ -497,6 +497,32 @@ test('a typed address is approved in one press without coordinates', async ({ pa
   await expect(page.getByText('ผู้จองกรอกที่อยู่โดยไม่ปักหมุด เวลาเดินทางเป็นค่าประมาณจากหมู่บ้านที่เลือก')).toBeVisible()
 })
 
+test('FR-068 opening a request warns about the same patient on the same day and still allows approval', async ({ page }) => {
+  const row = requestRow()
+  const review: { status: number; body: unknown } = { status: 200, body: { duplicates: [{ id: 'other-id', reference: 'BK-other', status: 'APPROVED', direction: 'TO_HOSPITAL', appointmentAt: '2026-12-01T06:00:00Z', hospitalName: 'โรงพยาบาลอีกแห่ง', reasons: ['same_patient_day'] }] } }
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [row] } }))
+  await page.route('**/api/bookings/booking-id/review', route => route.fulfill({ status: review.status, json: review.body }))
+  await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/, route => route.abort())
+  await enterDispatcher(page, '/dispatcher?booking=booking-id&dialog=details')
+  const dialog = page.getByRole('dialog'), warning = dialog.locator('.dispatch-same-day')
+  await expect(warning).toContainText('ผู้ป่วยมีการจองอื่นในวันเดียวกัน 1 รายการ')
+  await expect(warning).toContainText('13:00 น. · โรงพยาบาลอีกแห่ง · อนุมัติแล้ว')
+  await expect(warning.getByRole('link', { name: 'เปิดการจอง →' })).toHaveAttribute('href', '/dispatcher?booking=other-id&dialog=details')
+  await expect(dialog.getByRole('button', { name: /^อนุมัติ/ }).first()).toBeEnabled()
+  expect((await new AxeBuilder({ page }).include('.dispatch-same-day').analyze()).violations).toEqual([])
+  await page.screenshot({ path: 'test-results/dispatcher-same-day.png' })
+  // An outage never reads as "none found".
+  review.status = 503; review.body = { error: 'Unavailable' }
+  await enterDispatcher(page, '/dispatcher?booking=booking-id&dialog=details')
+  await expect(dialog.getByText('ตรวจการจองซ้ำไม่ได้')).toBeVisible()
+  await expect(dialog.getByText('ไม่พบการจองอื่น', { exact: false })).toHaveCount(0)
+  review.status = 200; review.body = { duplicates: [] }
+  await dialog.getByRole('button', { name: 'ลองใหม่', exact: true }).click()
+  await expect(dialog.getByText('ไม่พบการจองอื่นของผู้ป่วยในวันเดียวกัน')).toBeVisible()
+})
+
 test('approval pop-up accepts optional pickup coordinates and submits once', async ({ page }) => {
   const row = { ...requestRow(), longitude: null }
   const pickup = { latitude: 18.6, longitude: 99.0 }

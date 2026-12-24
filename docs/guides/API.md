@@ -18,7 +18,7 @@ Until 22 December 2026 a `capacity` rejection also needed evidence from `POST /a
 
 ## Dispatcher review evidence (SRS 2.3.1 / FR-030)
 
-`GET /api/bookings/:id/review` is dispatcher-only. It returns `bookingId`, `latestId`, `duplicates`, the newest 50 verification entries and `nextCursor`; pass `?cursor=<entry UUID>` for earlier records. A cursor must belong to the same booking. Review reads run under the operational transaction lock so the history/latest identity and warning comparison form one consistent result. No citizen/admin/driver duplicate lookup is exposed, and other requesters' patient/contact details are not returned in warnings. Warnings contain reference, ID, current status and matching criteria, linking to the existing authenticated dispatcher detail screen.
+`GET /api/bookings/:id/review` is dispatcher-only. It returns `bookingId`, `latestId`, `duplicates`, the newest 50 verification entries and `nextCursor`; pass `?cursor=<entry UUID>` for earlier records. A cursor must belong to the same booking. Review reads run under the operational transaction lock so the history/latest identity and warning comparison form one consistent result. Admins and drivers have no duplicate lookup, a citizen can check only their own bookings (`POST /api/bookings/same-day`), and other requesters' patient/contact details are not returned in warnings. Warnings contain reference, ID, current status, direction, appointment, hospital and matching criteria, linking to the existing authenticated dispatcher detail screen.
 
 Matching is deliberately exact: names use Unicode NFC, trimmed/collapsed whitespace and lowercase; phone comparison removes whitespace/hyphens and converts +66 to local 0. A warning requires matching normalized name, contact, hospital and appointment instant, or the same saved-profile ID and appointment instant even when contact differs. Matching names alone do not warn. All booking states can be reviewed; warnings never establish identity or automatically merge, reject or cancel work. No fuzzy similarity policy is added.
 
@@ -74,6 +74,7 @@ The original driver screens now use this API through verified roster identity. D
 | `POST /api/consents` | Citizen | Record accepted/refused decision for the current notice |
 | `GET /api/profiles` | Citizen | List only the authenticated requester's saved patient profiles |
 | `GET /api/booking-slots?date=YYYY-MM-DD` | Citizen | FR-057: `{date, fullHours}`, the Bangkok clock hours with no place left; no counts or booking details. `POST /api/bookings` for a full hour returns 422 `BOOKING_HOUR_FULL`, and for a time not on the hour `BOOKING_NOT_HOURLY`, both with field `time` |
+| `POST /api/bookings/same-day` | Citizen | FR-068: body `{patientName, date, direction}`; returns `{bookings}`, only the requester's own active bookings for that patient, Bangkok day and direction (id, reference, status, direction, appointmentAt, hospitalName). Changes nothing. In the dispatcher review, `duplicates` has the same fields plus `reasons` (`same_patient_day`, `same_profile_appointment`). |
 | `POST /api/profiles` | Citizen | Create a saved profile with current accepted consent and eligible pickup |
 | `POST /api/profiles/:id` | Owner citizen | Replace saved profile fields; leave submitted bookings unchanged |
 | `POST /api/bookings` | Citizen | Validate and create an own REQUESTED booking |

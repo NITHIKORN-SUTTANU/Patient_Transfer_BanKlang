@@ -2,6 +2,7 @@ import { Busy, Loading } from '../components/Loading'
 import { formatMunicipalPhone } from '../utils/municipalPhone'
 import { PickupMap } from '../components/LocationMap'
 import { BookingHistoryCard, BookingSummaryCard } from '../components/BookingSummaryCard'
+import { OwnSameDayBookings } from '../components/SameDayBookings'
 import { groupByMonth, HISTORY_FIRST, nearDateLabel } from '../services/citizenBookingList'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -502,6 +503,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <section className="booking-review-section"><header><h2>{words.placeTitle}</h2>{edit('assistance', words.placeTitle)}</header><dl><div><dt>{words.placeRow}</dt><dd>{addressPickup ? draft.pickupAddress : pinLabel(draft.pickup?.label, draft.direction)}</dd></div><div><dt>หมู่บ้าน</dt><dd>{catalog.villages.find(row => row.id === draft.villageId)?.name}</dd></div>{addressPickup && draft.landmark && <div><dt>จุดสังเกต</dt><dd>{draft.landmark}</dd></div>}</dl></section>
     <label className="booking-checkbox"><input type="checkbox" checked={saveProfile} disabled={sending} onChange={event => setSaveProfile(event.target.checked)} />บันทึกข้อมูลผู้ป่วยไว้ใช้ครั้งต่อไป</label>
     {showSeparateProfileSave && saveProfile && <BookingButton secondary disabled={profileBusy || sending} onClick={() => void persistProfile()}>{profileBusy ? <Busy>กำลังบันทึก…</Busy> : profileIdToSave ? 'อัปเดตข้อมูลผู้ป่วยที่บันทึกไว้' : 'บันทึกข้อมูลผู้ป่วย'}</BookingButton>}
+    {draft.direction && draft.date && <OwnSameDayBookings patientName={patientNameWithTitle(draft)} date={draft.date} direction={draft.direction} />}
     {profileError && <p role="alert" className="booking-error-box">{profileError}</p>}
     {saveError && <p role="alert" className="booking-error-box">{saveError}</p>}
     {intakeUncertain && <p role="status">กำลังตรวจสอบคำขอก่อนหน้า การลองอีกครั้งจะใช้คำขอเดิมเพื่อป้องกันรายการซ้ำ</p>}
