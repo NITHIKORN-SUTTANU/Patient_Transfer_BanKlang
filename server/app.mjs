@@ -1,4 +1,4 @@
-import { STAFF_SESSION_SECONDS, clearedStaffCookie, requestToken, staffCookie, usesStaffCookie } from './staff-cookie.mjs'
+import { STAFF_SESSION_SECONDS, clearedStaffCookie, requestToken, staffCookie, wantsStaffCookie } from './staff-cookie.mjs'
 import { bookingSlots } from './booking-slots.mjs'
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -133,17 +133,17 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         const {rows:[account]}=await pool.query('SELECT id,role,active,password_hash,access_version FROM patient_transfer.users WHERE lower(username)=lower($1) AND deleted_at IS NULL',[username])
         const valid=await verifyPassword(body.password,account?.password_hash)
         check(valid&&account?.active&&account.role!=='citizen',401,'Invalid credentials')
-        const token=newToken(),cookie=usesStaffCookie(request),seconds=cookie?STAFF_SESSION_SECONDS:28800
+        const token=newToken(),cookie=wantsStaffCookie(request),seconds=cookie?STAFF_SESSION_SECONDS:28800
         // Recheck access under lock so a concurrent suspension cannot create an active session.
         await transaction(pool,async client=>{
           const {rows:[fresh]}=await client.query('SELECT * FROM patient_transfer.users WHERE id=$1 FOR SHARE',[account.id])
-          check(fresh.active&&fresh.access_version===account.access_version&&fresh.password_hash===account.password_hash,401,'Invalid credentials')
+          check(fresh.active&&fresh.role===account.role&&fresh.access_version===account.access_version&&fresh.password_hash===account.password_hash,401,'Invalid credentials')
           await client.query(`INSERT INTO patient_transfer.auth_sessions(user_id,token_hash,access_version,created_at,expires_at) VALUES($1,$2,$3,$4,$5)`,
             [fresh.id,tokenHash(token),fresh.access_version,now,new Date(Date.parse(now)+seconds*1000).toISOString()])
         })
         attempt.succeeded()
-        if(cookie) response.setHeader('Set-Cookie',staffCookie(token))
-        send(200,{...(cookie?{}:{token}),expiresInSeconds:seconds});return
+        if(cookie) response.setHeader('Set-Cookie',staffCookie(request,account.role,token))
+        send(200,{...(cookie?{role:account.role}:{token}),expiresInSeconds:seconds});return
       }
       const body=request.method==='POST'?await jsonBody(request, path==='/api/admin/seed-import'?2097152:32768):undefined
       if(request.method==='POST'&&(path==='/api/reports/daily'||path==='/api/reports/monthly')) {
@@ -244,7 +244,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
             match[2]==='modification'?'modify':match[2]==='assignment'?'assign':'schedule',route,now)
           return publicBooking(updated,user)
         })
-        if(path==='/api/auth/logout'&&usesStaffCookie(request)) response.setHeader('Set-Cookie',clearedStaffCookie)
+        if(path==='/api/auth/logout'&&clearedStaffCookie(request)) response.setHeader('Set-Cookie',clearedStaffCookie(request))
         triggerDelivery()
         send(['/api/bookings','/api/consents','/api/profiles','/api/admin/accounts'].includes(path)||/^\/api\/admin\/resources\/(vehicles|drivers)(?:\/[^/]+\/windows)?$/.test(path)?201:200,result);return
       }

@@ -17,15 +17,16 @@ export function RequireStaff({ role, children }: { role: 'dispatcher' | 'driver'
     }
   }, [needsDemoAutoLogin, role])
 
-  const restore = demo.active ? undefined : session.restore
-  useEffect(() => { if (restore === 'needed') void staffSession.restore() }, [restore])
+  // Each role has its own sign-in in this browser (FR-066); this page needs the one for its role.
+  const opening = !demo.active && staffSession.canOpen(role)
+  useEffect(() => { if (opening) void staffSession.open(role) }, [opening, role])
 
   if (needsDemoAutoLogin) {
     return <div className="booking-shell"><main className="booking-screen"><Loading page>กำลังเปิดโหมดสาธิต…</Loading></main></div>
   }
-  if (restore === 'failed') return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="เชื่อมต่อระบบไม่ได้" /><p role="alert">ท่านยังไม่ได้ออกจากระบบ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</p><BookingButton onClick={() => void staffSession.restore()}>ลองใหม่</BookingButton></main></div>
-  if (restore) return <div className="booking-shell"><main className="booking-screen"><Loading page>กำลังเปิดบัญชีเจ้าหน้าที่…</Loading></main></div>
-  if (!session.user) return <Navigate to={`/staff/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
+  if (!demo.active && session.failed === role) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="เชื่อมต่อระบบไม่ได้" /><p role="alert">ท่านยังไม่ได้ออกจากระบบ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</p><BookingButton onClick={() => void staffSession.open(role)}>ลองใหม่</BookingButton></main></div>
+  if (opening) return <div className="booking-shell"><main className="booking-screen"><Loading page>กำลังเปิดบัญชีเจ้าหน้าที่…</Loading></main></div>
+  if (!session.user || (session.user.role !== role && !staffSession.keyOnly())) return <Navigate to={`/staff/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
   if (session.user.role !== role) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="ไม่มีสิทธิ์เข้าถึงหน้านี้" /><a href="/staff/login">กลับไปบัญชีเจ้าหน้าที่</a></main></div>
   return children
 }

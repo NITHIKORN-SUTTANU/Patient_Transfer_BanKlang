@@ -5,13 +5,13 @@ export { ApiError }
 
 // Same-origin API; prototype records are never submitted. Only staff requests use the browser's session cookie
 // (FR-066), with the header that tells the API this page sent them.
-interface RequestOptions { token?: string; staffCookie?: boolean; body?: unknown }
+interface RequestOptions { token?: string; /** The role whose sign-in to use, or 'role' when signing in. */ staffSession?: string; body?: unknown }
 async function request(path: string, options: RequestOptions & { timeoutMs?: number } = {}): Promise<Response> {
   const response = await fetch(`/api${path}`, {
     method: options.body === undefined ? 'GET' : 'POST',
-    headers: { Accept: 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}), ...(options.staffCookie ? { 'X-Staff-Session': 'cookie' } : {}) },
+    headers: { Accept: 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}), ...(options.staffSession ? { 'X-Staff-Session': options.staffSession } : {}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    credentials: options.staffCookie ? 'same-origin' : 'omit', cache: 'no-store', signal: AbortSignal.timeout(options.timeoutMs ?? 15000),
+    credentials: options.staffSession ? 'same-origin' : 'omit', cache: 'no-store', signal: AbortSignal.timeout(options.timeoutMs ?? 15000),
   })
   if (!response.ok) {
     const failure = await response.json().catch(() => null)

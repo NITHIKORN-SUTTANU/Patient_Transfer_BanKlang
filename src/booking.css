@@ -292,3 +292,6 @@ a.booking-button.booking-secondary { color: var(--color-primary); }
 .booking-same-day li { display: grid; gap: 2px; }
 .booking-same-day p { margin: 0; }
 .booking-same-day a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 700; }
+.staff-open-accounts { display: grid; gap: 10px; margin-bottom: 16px; }
+.staff-open-accounts h2 { margin: 0; font-size: 16px; }
+.staff-open-accounts p { margin: 6px 0 0; }

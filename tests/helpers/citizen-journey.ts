@@ -86,7 +86,7 @@ export async function completeCitizenJourney({ browser, citizen, pool, base, con
       // Current revisions cannot bypass either the incident or dispatcher-only ABORT authority.
       for (const type of ['DEPART_FOR_HOSPITAL', 'ABORT']) {
         const result = await driver.request.post(`${base}/api/bookings/${bookingId}/commands`, {
-          headers: { 'X-Staff-Session': 'cookie' }, // The driver's own cookie is sent with it.
+          headers: { 'X-Staff-Session': 'driver' }, // The driver's own cookie is sent with it.
           data: { eventId: crypto.randomUUID(), expectedRevision: Number(current.revision), expectedExecutionVersion: current.execution_version,
             command: type === 'ABORT' ? { type, reason: 'ตรวจสิทธิ์', endedAt: control.now, location: 'จุดปลอดภัย', disposition: 'ผู้ดูแลรับช่วง' } : { type } },
         })
