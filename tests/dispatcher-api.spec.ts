@@ -523,6 +523,38 @@ test('FR-068 opening a request warns about the same patient on the same day and 
   await expect(dialog.getByText('ไม่พบการจองอื่นของผู้ป่วยในวันเดียวกัน')).toBeVisible()
 })
 
+test('FR-068 waiting requests are marked as possible duplicates wherever they can be approved at once', async ({ page }) => {
+  const waiting = { ...requestRow(), possibleDuplicate: true }
+  const approved = { ...requestRow(), id: 'approved-id', reference: 'BK-approved', status: 'APPROVED', patientName: 'ผู้ป่วยอนุมัติแล้ว', possibleDuplicate: true }
+  const single = { ...requestRow(), id: 'single-id', reference: 'BK-single', patientName: 'ผู้ป่วยไม่ซ้ำ' }
+  await page.route('https://**', route => route.abort())
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [waiting, approved, single] } }))
+  await enterDispatcher(page)
+  const row = (id: string) => page.locator(`tr[data-booking-id="${id}"]`)
+  await expect(row('booking-id').getByText('อาจจองซ้ำ', { exact: true })).toBeVisible()
+  await expect(row('booking-id').getByRole('button', { name: 'อนุมัติทันที', exact: true })).toBeEnabled()
+  for (const id of ['approved-id', 'single-id']) { await expect(row(id)).toBeVisible(); await expect(row(id)).not.toContainText('อาจจองซ้ำ') }
+  expect((await new AxeBuilder({ page }).include('tr[data-booking-id="booking-id"]').analyze()).violations).toEqual([])
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect(row('booking-id').getByText('อาจจองซ้ำ', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await row('booking-id').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/duplicate-tag.png' })
+})
+
+test('the configuration review names the new service hours', async ({ page }) => {
+  const row = { ...requestRow(), status: 'APPROVED', scheduleReviewRequired: true, configurationChanges: [{ id: 'hours', type: 'hours', proposed: { opensAt: '08:00', closesAt: '16:00' } }] }
+  await page.route('https://**', route => route.abort())
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [row] } }))
+  await enterDispatcher(page, '/dispatcher/assignment?booking=booking-id')
+  await expect(page.getByText('เวลาให้บริการ · 08:00–16:00', { exact: true })).toBeVisible()
+})
+
 test('approval pop-up accepts optional pickup coordinates and submits once', async ({ page }) => {
   const row = { ...requestRow(), longitude: null }
   const pickup = { latitude: 18.6, longitude: 99.0 }
@@ -1419,7 +1451,7 @@ test('FR-059 the calendar shows how many drivers can work when someone is off, a
 })
 
 for (const view of ['map', 'calendar'] as const) test(`อนุมัติทันที works from the ${view} view, says why it failed, and leads on to assigning`, async ({ page }) => {
-  const row = { ...requestRow(), patientName: 'ผู้ป่วยรออนุมัติ', appointmentAt: '2026-12-14T10:00:00+07:00' }
+  const row = { ...requestRow(), patientName: 'ผู้ป่วยรออนุมัติ', appointmentAt: '2026-12-14T10:00:00+07:00', possibleDuplicate: true }
   const overdue = { ...requestRow(), id: 'overdue', patientName: 'ผู้ป่วยเลยวัน', appointmentAt: '2026-12-08T10:00:00+07:00' }
   const commands: string[] = []
   let status = 'REQUESTED', revision = row.revision, fail = true
@@ -1449,6 +1481,7 @@ for (const view of ['map', 'calendar'] as const) test(`อนุมัติท�
   await expect(area.getByRole('button', { name: 'อนุมัติทันที', exact: true })).toHaveCount(0)
   await show(14, 'ผู้ป่วยรออนุมัติ')
   const approve = area.getByRole('button', { name: 'อนุมัติทันที', exact: true })
+  await expect(area.getByText('อาจจองซ้ำ', { exact: true })).toBeVisible()
   await approve.click()
   await expect(area.getByRole('alert')).toBeVisible()
   await approve.click()

@@ -7,6 +7,7 @@ import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { bookingStatusLabel, driverDay, isPastAppointment, type Catalog } from '../services/dispatcherApi'
 import { Calendar } from './DatePicker'
 import { DirectionLabel } from './DirectionLabel'
+import { DuplicateTag } from './SameDayBookings'
 import { DispatchButton } from './DispatcherUI'
 
 const tripDay = (booking: Booking) => bangkokDateFromMs(Date.parse(booking.schedule?.pickupAt || booking.appointmentAt))
@@ -57,6 +58,7 @@ export function DispatchCalendarView({ bookings, catalog, day, onDayChange, onOp
           <strong>{staffWording(booking.direction).when} {dispatchTime(booking.appointmentAt)} น.</strong>
           <span className="dispatch-dashboard-patient">{booking.patientName}</span>
           <DirectionLabel direction={booking.direction} />
+          <DuplicateTag booking={booking} />
           <span className="dispatch-dashboard-secondary">{booking.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'} · {bookingStatusLabel(booking)}</span>
         </div>
         {isWaiting(booking) && isPastAppointment(booking, now) ? <DispatchButton secondary onClick={() => onOpenDetails(booking)}>ดูรายละเอียด →</DispatchButton>

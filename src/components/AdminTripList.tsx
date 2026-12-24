@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { staffRequest } from '../services/staffSession'
 import { adminError } from '../services/adminApi'
 import { dispatchDay, dispatchTime } from '../services/dispatch'
+import { villageLabel } from '../services/bookingWording'
 import { combinedStatusLabels, tripStatusLabel } from '../services/dispatcherApi'
 import type { TripDirection } from '../domain/direction'
 import { DirectionLabel } from './DirectionLabel'
@@ -15,7 +16,7 @@ import { MonthlyReportExport } from './MonthlyReportExport'
 // pickup address or any free-text note; ended trips show a fixed reason category only.
 export interface AdminTrip {
   id: string; reference: string; direction?: TripDirection; status: string; appointmentAt: string; startedAt: string | null; handoverAt: string | null
-  villageNumber: number; villageName: string; hospitalName: string
+  villageNumber: number | null; villageName: string | null; hospitalName: string
   vehicleName: string | null; vehiclePlate: string | null; driverName: string | null; endReason: string | null
 }
 const statuses = ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ASSIGNED', 'PICKING_UP', 'PICKED_UP', 'IN_TRANSIT', 'COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED']
@@ -109,8 +110,8 @@ export function AdminTripList({ refreshKey, onOpenOverview }: { refreshKey: numb
         ...rows.map(trip => <tr key={trip.id}>
           <th scope="row">{trip.reference}</th>
           <td>{dispatchTime(trip.appointmentAt)} น.</td>
-          <td><DirectionLabel direction={trip.direction} />{trip.direction === 'TO_HOME' ? <><span className="admin-trip-from">{trip.hospitalName}</span><small>→ หมู่ {trip.villageNumber} {trip.villageName}</small></>
-            : <><span className="admin-trip-from">หมู่ {trip.villageNumber} {trip.villageName}</span><small>→ {trip.hospitalName}</small></>}</td>
+          <td><DirectionLabel direction={trip.direction} />{trip.direction === 'TO_HOME' ? <><span className="admin-trip-from">{trip.hospitalName}</span><small>→ {villageLabel(trip)}</small></>
+            : <><span className="admin-trip-from">{villageLabel(trip)}</span><small>→ {trip.hospitalName}</small></>}</td>
           <td>{trip.vehicleName ? <>{trip.vehicleName}{trip.vehiclePlate ? ` (${trip.vehiclePlate})` : ''}<small>{trip.driverName}</small></> : <span className="admin-trip-none">{ended.includes(trip.status) ? 'ไม่ได้จัดรถ' : 'ยังไม่มอบหมาย'}</span>}</td>
           <td><span className={`admin-status-pill ${tone(trip.status)}`}>{shortStatus(trip)}</span>{trip.endReason ? <small>{endReasonText[trip.endReason] ?? trip.endReason}</small> : trip.handoverAt ? <small>ส่งถึง {dispatchTime(trip.handoverAt)} น.</small> : null}</td>
         </tr>),

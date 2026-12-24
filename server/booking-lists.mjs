@@ -1,5 +1,6 @@
 import { check, uuid } from './errors.mjs'
 import { authorizeBooking, bookingRows } from './repository.mjs'
+import { duplicateIds } from './dispatch-review.mjs'
 
 const pageSize = 100
 function readCursor(value, scope) {
@@ -30,7 +31,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
   if (history) {
     join = `JOIN LATERAL(SELECT driver_id,departure_at,pickup_at,arrival_at,origin_name_snapshot,vehicle_name_snapshot FROM patient_transfer.schedules s
         WHERE s.booking_id=b.id AND s.committed ORDER BY s.created_at DESC,s.id DESC LIMIT 1) latest ON true
-      JOIN patient_transfer.service_villages v ON v.id=b.village_id JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
+      LEFT JOIN patient_transfer.service_villages v ON v.id=b.village_id JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
       LEFT JOIN LATERAL(SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) leg ON true
       LEFT JOIN LATERAL(SELECT command,command_data->>'rejectionKind' AS rejection_kind,command_data->>'expired'='true' AS expired,actor_role FROM patient_transfer.trip_events
         WHERE booking_id=b.id AND command IN ('CANCEL','REJECT','FAILED_PICKUP','REPORT_INCIDENT') ORDER BY sequence DESC LIMIT 1) ended ON true
@@ -72,6 +73,8 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
     const page = rows.slice(0, pageSize)
     // Hydrate within the same snapshot in one round trip, then restore cursor order.
     const hydrated = history ? null : new Map((await bookingRows(client, page.map(row => row.id))).map(row => [row.id, row]))
+    // FR-068: only the dispatcher is told, and only for requests still waiting for approval.
+    const duplicates = grouped ? await duplicateIds(client, page.filter(row => row.status === 'REQUESTED').map(row => row.id)) : new Set()
     const bookings = []
     for (const row of page) {
       // Finished work: what happened, where and when, never the patient's name, contact or address (minimized history).
@@ -86,7 +89,7 @@ export async function bookingList(client, user, value, serialize, mode = 'bookin
         const booking = hydrated.get(row.id)
         check(booking, 404, 'Booking not found')
         authorizeBooking(user, booking, { read: future })
-        bookings.push(serialize(booking, user))
+        bookings.push({ ...serialize(booking, user), ...(duplicates.has(row.id) ? { possibleDuplicate: true } : {}) })
       }
     }
     const last = page.at(-1)
@@ -104,7 +107,7 @@ export async function driverMissed(client, user) {
       v.village_number AS "villageNumber",v.name AS "villageName",coalesce(leg.hospital_name,h.name) AS "hospitalName"
     FROM patient_transfer.bookings b
     JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
-    JOIN patient_transfer.service_villages v ON v.id=b.village_id JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
+    LEFT JOIN patient_transfer.service_villages v ON v.id=b.village_id JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
     LEFT JOIN LATERAL(SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) leg ON true
     WHERE s.driver_id=$1 AND b.status='ASSIGNED' AND b.started_at IS NULL
       AND (b.appointment_at AT TIME ZONE 'Asia/Bangkok')::date<$2::date

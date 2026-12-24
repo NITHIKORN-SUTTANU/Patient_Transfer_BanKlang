@@ -573,6 +573,13 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const finished=history.bookings.find(item=>item.id===booking.id)
       assert.equal(finished.status,'COMPLETED');assert.equal(finished.endReason,null)
       assert.ok(finished.hospitalName&&finished.villageName&&Number.isInteger(finished.villageNumber))
+      // Older bookings may have no village; the trip still has to be listed for the driver and administrator.
+      const {rows:[{village_id:finishedVillage}]}=await pool.query('SELECT village_id FROM patient_transfer.bookings WHERE id=$1',[finished.id])
+      await pool.query('UPDATE patient_transfer.bookings SET village_id=NULL WHERE id=$1',[finished.id])
+      const unplaced=(await request('/driver/history','driver')).bookings.find(row=>row.id===finished.id)
+      assert.ok(unplaced);assert.equal(unplaced.villageName,null)
+      assert.equal((await request('/admin/trips?month=2030-01&limit=100','admin')).trips.find(row=>row.id===finished.id)?.villageName,null)
+      await pool.query('UPDATE patient_transfer.bookings SET village_id=$2 WHERE id=$1',[finished.id,finishedVillage])
       assert.equal(new Date(finished.handoverAt).toISOString(),new Date(stamp('16','08:40')).toISOString())
       assert.ok(finished.startedAt&&finished.departedAt&&finished.pickedUpAt&&finished.plannedPickupAt)
       assert.equal(booking.resourceHold,true)
@@ -1076,6 +1083,10 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       const missed=(await request('/driver/missed','driver')).trips
       const mine=missed.find(row=>row.id===scheduled.id)
       assert.ok(mine,'missed trip listed')
+      const {rows:[{village_id:missedVillage}]}=await pool.query('SELECT village_id FROM patient_transfer.bookings WHERE id=$1',[scheduled.id])
+      await pool.query('UPDATE patient_transfer.bookings SET village_id=NULL WHERE id=$1',[scheduled.id])
+      assert.equal((await request('/driver/missed','driver')).trips.find(row=>row.id===scheduled.id)?.villageName,null)
+      await pool.query('UPDATE patient_transfer.bookings SET village_id=$2 WHERE id=$1',[scheduled.id,missedVillage])
       assert.deepEqual(Object.keys(mine).sort(),['appointmentAt','departureAt','direction','hospitalName','id','pickupAt','reference','villageName','villageNumber'])
       await request('/driver/missed','officer',undefined,403)
       for(const booking of [requested,approved,scheduled]) {

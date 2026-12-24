@@ -22,7 +22,9 @@ export interface ApiBooking {
   /** FR-058: missing means a trip to hospital. */
   direction?: TripDirection; hospitalLatitude?: number | null; hospitalLongitude?: number | null;
   hospitalName?: string; hospitalLocationId?: string; depotLocationId?: string;
-  configurationChanges?: {id: string; type: string; proposed: {name?: string; date?: string; active?: boolean; latitude?: number; longitude?: number; radiusMetres?: number}}[];
+  configurationChanges?: {id: string; type: string; proposed: {name?: string; date?: string; active?: boolean; latitude?: number; longitude?: number; radiusMetres?: number; opensAt?: string; closesAt?: string}}[];
+  /** FR-068: a waiting request that looks like the patient's second booking that day. */
+  possibleDuplicate?: boolean;
   assistance?: string[]; landmark?: string; requesterName?: string; bookingFor?: 'self' | 'other' | null; relationship?: string | null; villageId?: string | null;
   cancellationLocked?: boolean;
   schedule: Schedule | null; proposedSchedule: (Schedule & { vehicleId: string; driverId: string }) | null;
@@ -157,7 +159,7 @@ export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {
   const status: Booking['status'] = row.status === 'REQUESTED' ? 'pending' : row.status === 'REJECTED' ? 'rejected' : row.status === 'COMPLETED' ? 'completed' : ['CANCELLED', 'ABORTED'].includes(row.status) ? 'cancelled' : ['PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status) ? 'in_transit' : 'approved'
   return {
     id: row.id, direction: tripDirection(row.direction), patientName: row.patientName, appointmentAt: row.appointmentAt, status, apiStatus: row.status,
-    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true,
+    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true, ...(row.possibleDuplicate ? { possibleDuplicate: true } : {}),
     ...(row.cancellationReason ? { cancellation: { at: '', by: 'dispatcher' as const, reason: row.cancellationReason } } : {}),
     startedAt: row.startedAt, originName: row.originName, vehicleName: row.vehicleName,
     destinationRevision: row.destinationRevision ?? undefined,

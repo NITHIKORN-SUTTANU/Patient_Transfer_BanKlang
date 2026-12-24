@@ -2,6 +2,7 @@ import { Busy, Loading } from '../components/Loading'
 import { DestinationRevisionSummary } from '../components/DestinationRevisionSummary'
 import { DriverNavigation } from '../components/DriverNavigation'
 import { DirectionLabel } from '../components/DirectionLabel'
+import { villageLabel } from '../services/bookingWording'
 import { PickupMap } from '../components/LocationMap'
 import { MunicipalLogo } from '../components/MunicipalLogo'
 import { ResponsiveNavigation } from '../components/ResponsiveNavigation'
@@ -176,7 +177,7 @@ export function DriverPage() {
           {(screen === 'history' ? remote.more.history : remote.more.jobs) && <div className="driver-notice"><p>แสดงเฉพาะรายการที่โหลดแล้ว</p><BookingButton secondary disabled={remote.loading || busy} onClick={() => remote.loadMore(screen === 'history' ? 'history' : 'jobs')}>{screen === 'history' ? 'โหลดประวัติเพิ่มเติม' : 'โหลดงานเพิ่มเติม'}</BookingButton></div>}
           {screen === 'dashboard' && <><div className="driver-grid driver-today-grid"><section><div className="driver-section-heading"><h2>งานที่ต้องทำ</h2>{todays.some(b => !!b.startedAt) && <span className="driver-badge active">● กำลังดำเนินการ</span>}</div>{todays.length ? tripCard(todays.find(b => !!b.startedAt) || todays[0], true) : <div className="driver-card driver-empty"><ServiceSymbol kind="check" /><h3>ไม่มีงานรับส่งวันนี้</h3><p>งานใหม่จะแสดงที่นี่เมื่อเจ้าหน้าที่มอบหมาย</p></div>}</section>{todays.length > 1 && <section><h2>งานถัดไป</h2>{todays.filter(b => b.id !== (todays.find(b => !!b.startedAt) || todays[0]).id).map(b => tripCard(b))}</section>}</div>{missed.length > 0 && <section className="driver-missed"><h2>งานที่เลยวันนัด</h2><p className="driver-helper">ยังไม่ได้เริ่มงานและเลยวันนัดแล้ว เจ้าหน้าที่จัดรถจะปิดงานนี้ ไม่ต้องดำเนินการ</p><div className="driver-grid">{missed.map(trip => <DriverTripCard key={trip.id} state="เลยวันนัด — รอเจ้าหน้าที่ปิดงาน" reference={trip.reference} pickupAt={trip.pickupAt} date={dispatchDate(trip.pickupAt)} className="is-missed">
             <DirectionLabel direction={trip.direction} />
-            <dl><div><dt>หมู่บ้าน</dt><dd>หมู่ {trip.villageNumber} {trip.villageName}</dd></div><div><dt>โรงพยาบาล</dt><dd>{trip.hospitalName}</dd></div></dl>
+            <dl><div><dt>หมู่บ้าน</dt><dd>{villageLabel(trip)}</dd></div><div><dt>โรงพยาบาล</dt><dd>{trip.hospitalName}</dd></div></dl>
           </DriverTripCard>)}</div></section>}<section className="driver-future"><h2>งานวันอื่น</h2><DriverFutureTrips trips={future} now={now} more={remote.more.future ? { busy: remote.loading || busy, load: () => remote.loadMore('future') } : null} card={job => tripCard(job)} />
           </section></>}
           {screen === 'history' && (historyTrip

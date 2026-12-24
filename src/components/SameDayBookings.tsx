@@ -33,6 +33,11 @@ export function OwnSameDayBookings({ patientName, date, direction }: { patientNa
   </section>
 }
 
+/** Marks a request that อนุมัติทันที could approve without opening it. */
+export function DuplicateTag({ booking }: { booking: { apiStatus?: string; possibleDuplicate?: boolean } }) {
+  return booking.apiStatus === 'REQUESTED' && booking.possibleDuplicate ? <span className="dispatch-duplicate-tag">อาจจองซ้ำ</span> : null
+}
+
 /** Every account's bookings that look like the same patient that day, shown while the dispatcher decides. */
 export function PossibleDuplicates({ bookingId }: { bookingId: string }) {
   const [result, setResult] = useState<{ rows: SameDayBooking[] } | 'failed' | null>(null)

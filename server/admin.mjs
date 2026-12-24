@@ -123,7 +123,7 @@ export async function adminTrips(client,user,query) {
       s.vehicle_name_snapshot AS "vehicleName",s.vehicle_plate_snapshot AS "vehiclePlate",s.driver_name_snapshot AS "driverName",
       e.command AS "lastCommand",e.command_data->>'rejectionKind' AS "rejectionKind",e.command_data->>'expired'='true' AS "expired",u.role AS "actorRole"
     FROM patient_transfer.bookings b
-    JOIN patient_transfer.service_villages v ON v.id=b.village_id
+    LEFT JOIN patient_transfer.service_villages v ON v.id=b.village_id
     JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
     LEFT JOIN LATERAL (SELECT * FROM patient_transfer.schedules WHERE booking_id=b.id AND committed ORDER BY released_at IS NULL DESC,created_at DESC LIMIT 1) s ON true
     LEFT JOIN LATERAL (SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) r ON true

@@ -25,7 +25,7 @@ import { DispatchButton, DispatchModal } from '../components/DispatcherUI'
 import { ServiceTable } from '../components/ServiceTable'
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import { StaffSidebarProfile } from '../components/StaffSidebarProfile'
-import { PossibleDuplicates } from '../components/SameDayBookings'
+import { DuplicateTag, PossibleDuplicates } from '../components/SameDayBookings'
 import { PaginationControls } from '../components/PaginationControls'
 import { copyToClipboard } from '../services/clipboard'
 import { VehicleTimelineView } from '../components/VehicleTimelineView'
@@ -866,6 +866,7 @@ export function DispatcherPage() {
                     <strong className="dispatch-dashboard-patient">{b.patientName}</strong>
                     <span className="dispatch-dashboard-secondary">{village ?? (noPickupPoint ? 'ไม่ระบุหมู่บ้าน' : staffWording(b.direction).placePoint)}</span>
                     <DirectionLabel direction={b.direction} />
+                    <DuplicateTag booking={b} />
                   </th>
                   <td>
                     <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>{staffWording(b.direction).when} {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span></time>

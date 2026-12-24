@@ -11,6 +11,7 @@ import {
 import { isPastAppointment, tripStatusLabel } from '../services/dispatcherApi'
 import type { QuickApproval } from './DispatchCalendarView'
 import { DirectionLabel } from './DirectionLabel'
+import { DuplicateTag } from './SameDayBookings'
 import { staffWording } from '../services/bookingWording'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import { DateFilterButton } from './DateFilterButton'
@@ -411,6 +412,7 @@ export function DailyDispatchMapView({
                 </div>
               </header>
               <DirectionLabel direction={selectedBooking.direction} />
+              <DuplicateTag booking={selectedBooking} />
               <dl className="dispatch-map-inspector-grid">
                 <div>
                   <dt>{selectedBooking.direction === 'TO_HOME' ? staffWording('TO_HOME').whenTitle : 'เวลานัดหมาย / เวลารับ'}</dt>

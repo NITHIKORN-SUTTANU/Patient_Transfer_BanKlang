@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { DriverHistory } from '../services/driverApi'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
+import { villageLabel } from '../services/bookingWording'
 import { ServiceSymbol } from './ServiceSymbol'
 import { DirectionLabel } from './DirectionLabel'
 
@@ -16,10 +17,9 @@ function outcome(trip: DriverHistory): { label: string; tone: Tone } {
   return { label: trip.status === 'REJECTED' ? 'ปฏิเสธแล้ว' : 'ยกเลิกแล้ว', tone: 'stopped' }
 }
 const time = (at?: string | null) => at ? `${dispatchTime(at)} น.` : null
-const village = (trip: DriverHistory) => trip.villageName ? `หมู่ ${trip.villageNumber} ${trip.villageName}` : 'ไม่ระบุหมู่บ้าน'
 const hospital = (trip: DriverHistory) => trip.hospitalName ?? 'ไม่ระบุโรงพยาบาล'
 // Where the patient was collected and delivered (FR-058).
-const ends = (trip: DriverHistory) => trip.direction === 'TO_HOME' ? [hospital(trip), village(trip)] : [village(trip), hospital(trip)]
+const ends = (trip: DriverHistory) => trip.direction === 'TO_HOME' ? [hospital(trip), villageLabel(trip)] : [villageLabel(trip), hospital(trip)]
 const dayOf = (trip: DriverHistory) => dispatchDate(trip.plannedPickupAt ?? trip.appointmentAt)
 
 /** Finished work as compact cards, newest first, grouped by day. Each card opens what happened on that trip. */

@@ -21,16 +21,30 @@ async function sameDay(client,date,direction,requesterId=null){
 // No patient name, phone or requester: the reader sees which booking to open, nothing more.
 const duplicateView=row=>({id:row.id,reference:row.reference,status:row.status,direction:row.direction,appointmentAt:row.appointment_at.toISOString(),hospitalName:row.hospital_name_snapshot})
 const bangkokDate=value=>new Date(value.getTime()+7*3600000).toISOString().slice(0,10)
+// Why two active bookings on the same day and in the same direction look like one patient; empty when they do not.
+function duplicateReasons(row,other){
+ const reasons=[]
+ if(row.patient_profile_id&&row.patient_profile_id===other.patient_profile_id&&row.appointment_at.getTime()===other.appointment_at.getTime())reasons.push('same_profile_appointment')
+ // One account's own bookings match by name; another account's also need the same phone, because names repeat.
+ if(normalizedName(row.patient_name)===normalizedName(other.patient_name)&&(row.requester_id===other.requester_id||normalizedPhone(row.contact_phone)===normalizedPhone(other.contact_phone)))reasons.push('same_patient_day')
+ return reasons
+}
 async function possibleDuplicates(client,row){
  if(finished.includes(row.status))return []
- const name=normalizedName(row.patient_name),phone=normalizedPhone(row.contact_phone)
  return (await sameDay(client,bangkokDate(row.appointment_at),row.direction)).filter(other=>other.id!==row.id).flatMap(other=>{
-  const reasons=[]
-  if(row.patient_profile_id&&row.patient_profile_id===other.patient_profile_id&&row.appointment_at.getTime()===other.appointment_at.getTime())reasons.push('same_profile_appointment')
-  // One account's own bookings match by name; another account's also need the same phone, because names repeat.
-  if(name===normalizedName(other.patient_name)&&(row.requester_id===other.requester_id||phone===normalizedPhone(other.contact_phone)))reasons.push('same_patient_day')
+  const reasons=duplicateReasons(row,other)
   return reasons.length?[{...duplicateView(other),reasons}]:[]
  })
+}
+/** Which of these waiting requests to mark อาจจองซ้ำ in the dispatcher's list: one query for the whole page. */
+export async function duplicateIds(client,ids){
+ if(!ids.length)return new Set()
+ const {rows}=await client.query(`WITH days AS (SELECT DISTINCT (appointment_at AT TIME ZONE 'Asia/Bangkok')::date AS day FROM patient_transfer.bookings WHERE id=ANY($1::uuid[]))
+  SELECT b.id,b.direction,b.appointment_at,b.requester_id,b.patient_profile_id,b.patient_name,b.contact_phone FROM days JOIN patient_transfer.bookings b
+   ON b.appointment_at>=days.day::timestamp AT TIME ZONE 'Asia/Bangkok' AND b.appointment_at<(days.day+1)::timestamp AT TIME ZONE 'Asia/Bangkok'
+  WHERE NOT b.status::text=ANY($2::text[])`,[ids,finished])
+ const groups=Map.groupBy(rows,row=>`${bangkokDate(row.appointment_at)} ${row.direction}`),wanted=new Set(ids)
+ return new Set(rows.filter(row=>wanted.has(row.id)&&groups.get(`${bangkokDate(row.appointment_at)} ${row.direction}`).some(other=>other.id!==row.id&&duplicateReasons(row,other).length)).map(row=>row.id))
 }
 /** The requester's own bookings for this patient that day. Never tells them about another account's booking. */
 export async function ownSameDayBookings(client,user,body){

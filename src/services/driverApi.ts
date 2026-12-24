@@ -10,7 +10,7 @@ const bangkokDay = (value: string) => new Date(Date.parse(value) + 7 * 3600000).
 
 export interface DriverHistory {
   id: string; reference: string; direction?: TripDirection; status: string; appointmentAt: string
-  villageNumber?: number; villageName?: string; hospitalName?: string; vehicleName?: string | null; originName?: string | null
+  villageNumber?: number | null; villageName?: string | null; hospitalName?: string; vehicleName?: string | null; originName?: string | null
   plannedDepartureAt?: string | null; plannedPickupAt?: string | null; plannedArrivalAt?: string | null
   startedAt?: string | null; departedAt?: string | null; pickedUpAt?: string | null; handoverAt?: string | null; endedAt?: string | null
   endReason?: 'requester_cancelled' | 'staff_cancelled' | 'pickup_failed' | 'incident' | 'expired' | null
@@ -63,7 +63,7 @@ export function driverError(error: unknown) {
   return known ?? dispatcherError(error)
 }
 /** FR-056: own assigned trip whose appointment day passed before Start Trip, until the dispatcher closes it. */
-export interface DriverMissedTrip { id: string; reference: string; direction?: TripDirection; appointmentAt: string; departureAt: string; pickupAt: string; villageNumber: number; villageName: string; hospitalName: string }
+export interface DriverMissedTrip { id: string; reference: string; direction?: TripDirection; appointmentAt: string; departureAt: string; pickupAt: string; villageNumber: number | null; villageName: string | null; hospitalName: string }
 export function useDriverData(showFuture: boolean) {
   const session = useStaffSession()
   const [data, setData] = useState<{ jobs: Booking[]; history: DriverHistory[]; future: Booking[]; missed: DriverMissedTrip[] } | null>(null)

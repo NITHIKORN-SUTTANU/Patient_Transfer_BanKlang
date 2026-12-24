@@ -1018,3 +1018,4 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-same-day a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 700; }
 .dispatch-same-day-note { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0; color: var(--color-muted); font-size: 14px; }
 .dispatch-same-day-note button { min-height: 44px; border: 0; padding: 0 8px; background: none; color: var(--color-primary); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.dispatch-duplicate-tag { display: block; width: fit-content; margin-top: 4px; border: 1px solid var(--color-warning-border); border-radius: 999px; padding: 2px 9px; background: var(--color-warning-bg); color: var(--color-warning-ink); font-size: 13px; font-weight: 700; }

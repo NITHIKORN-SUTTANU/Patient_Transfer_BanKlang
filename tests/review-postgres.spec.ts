@@ -102,9 +102,17 @@ test('FR-068 same patient, same Bangkok day and same direction is flagged to the
   // The Bangkok day decides, not the UTC day: 06:30 on the 15th is still the 14th in UTC.
   await f.pool.query("UPDATE patient_transfer.bookings SET appointment_at='2030-01-14T23:30:00Z' WHERE id=$1",[second.id])
   expect(await found()).toEqual([second.id,first.id]);expect(await flagged()).toEqual([second.id])
+  // The dispatcher's list marks waiting requests with the same rule; nobody else is told.
+  const marked=async(role='dispatcher')=>(await f.request('/bookings',role)).bookings.filter((row:{possibleDuplicate?:boolean})=>row.possibleDuplicate).map((row:{id:string})=>row.id).sort()
+  expect(await marked()).toEqual([first.id,second.id].sort());expect(await marked('citizen')).toEqual([])
+  // An approved request is no longer waiting, but still counts against the other one.
+  await f.command(second,'APPROVE');expect(await marked()).toEqual([first.id])
+  await f.pool.query("UPDATE patient_transfer.bookings SET patient_name='ผู้ป่วยอีกคน' WHERE id=$1",[second.id])
+  expect(await marked()).toEqual([])
+  await f.pool.query('UPDATE patient_transfer.bookings SET patient_name=$1 WHERE id=$2',[first.patientName,second.id])
   // Only bookings still going ahead.
-  await f.command(second,'REJECT',{reason:'Synthetic',rejectionKind:'other'})
-  expect(await found()).toEqual([first.id]);expect(await flagged()).toEqual([])
+  await f.command(await f.get(second.id),'CANCEL',{reason:'Synthetic'})
+  expect(await found()).toEqual([first.id]);expect(await flagged()).toEqual([]);expect(await marked()).toEqual([])
   // Another account's booking of the same patient is never revealed to a requester.
   const other=randomUUID(),consent=randomUUID()
   await f.pool.query("INSERT INTO patient_transfer.users(id,role,display_name) VALUES($1,'citizen','Synthetic relative')",[other])

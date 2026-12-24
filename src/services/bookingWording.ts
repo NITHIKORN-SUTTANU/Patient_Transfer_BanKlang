@@ -28,6 +28,9 @@ export function pinLabel(label: string | undefined, direction: unknown) {
   return label && pinTexts[other].includes(label) ? bookingWording(direction).pinned : label
 }
 
+/** Older bookings may have no village. */
+export const villageLabel = (trip: { villageNumber?: number | null; villageName?: string | null }) => trip.villageName ? `หมู่ ${trip.villageNumber} ${trip.villageName}` : 'ไม่ระบุหมู่บ้าน'
+
 const staffToHospital = {
   when: 'นัดหมอ', whenTitle: 'นัดหมาย', today: 'นัดวันนี้', tomorrow: 'นัดพรุ่งนี้', place: 'จุดรับ', placeMissing: 'ไม่มีจุดรับ', placeSection: 'จุดรับและความช่วยเหลือ', placePoint: 'มีพิกัดจุดรับ',
   placeMap: 'ดูแผนที่จุดรับ', placeOpen: 'เปิดจุดรับใน Google Maps ↗', placeNote: 'จุดรับที่ผู้จองระบุ ไม่ใช่ตำแหน่งรถแบบเรียลไทม์', placeCoordinates: 'พิกัดจุดรับ หากทราบตำแหน่งแน่นอน',

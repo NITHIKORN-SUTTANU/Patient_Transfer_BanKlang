@@ -353,13 +353,15 @@ test('FR-056 a past assigned trip the driver never started shows read-only until
   const writes: string[] = []
   await setup(page, row, async route => { writes.push(route.request().url()); await route.abort() })
   await page.route('**/api/driver/missed', route => route.fulfill({ json: { trips: [{ id: 'missed-id', reference: 'BK-MISSED', appointmentAt: '2026-11-10T10:00:00+07:00',
-    departureAt: '2026-11-10T08:30:00+07:00', pickupAt: '2026-11-10T09:00:00+07:00', villageNumber: 4, villageName: 'บ้านเลยนัด', hospitalName: 'โรงพยาบาลปลายทาง' }] } }))
+    departureAt: '2026-11-10T08:30:00+07:00', pickupAt: '2026-11-10T09:00:00+07:00', villageNumber: 4, villageName: 'บ้านเลยนัด', hospitalName: 'โรงพยาบาลปลายทาง' },
+    { id: 'unplaced-id', reference: 'BK-UNPLACED', appointmentAt: '2026-11-10T11:00:00+07:00', departureAt: '2026-11-10T09:30:00+07:00', pickupAt: '2026-11-10T10:00:00+07:00', villageNumber: null, villageName: null, hospitalName: 'โรงพยาบาลปลายทาง' }] } }))
   await page.getByRole('link', { name: 'งานวันนี้', exact: true }).click()
   await page.getByRole('button', { name: 'โหลดข้อมูลล่าสุด' }).click()
   const section = page.locator('.driver-missed')
   await expect(section.getByRole('heading', { name: 'งานที่เลยวันนัด', exact: true })).toBeVisible()
   await expect(section).toContainText('เจ้าหน้าที่จัดรถจะปิดงานนี้')
-  const card = section.locator('article.driver-trip')
+  await expect(section.locator('article.driver-trip').filter({ hasText: 'BK-UNPLACED' })).toContainText('ไม่ระบุหมู่บ้าน')
+  const card = section.locator('article.driver-trip').filter({ hasText: 'BK-MISSED' })
   await expect(card).toContainText('เลยวันนัด — รอเจ้าหน้าที่ปิดงาน')
   await expect(card).toContainText('BK-MISSED')
   await expect(card).toContainText('หมู่ 4 บ้านเลยนัด')
