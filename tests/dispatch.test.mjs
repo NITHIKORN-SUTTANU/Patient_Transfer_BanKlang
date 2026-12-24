@@ -27,7 +27,7 @@ function advance(state, type, at = day('07:50')) {
   return { ...state, trips: [transitionTrip(trip, { type }, { id: trip.driverId, role: 'driver' }, `${type}-${trip.events.length}`, at, trip.executionVersion)] }
 }
 
-test('earlier pickup changes waiting only and is audited without duplicate driver notices', () => {
+test('earlier pickup changes waiting only and is audited with one requester notice', () => {
   const { state, input } = fixture()
   const before = globalThis.structuredClone(state)
   const result = modifyProductionTrip(state, { ...input, pickupWaitingMinutes: 10 }, officer, 'modify', now, 'Earlier pickup requested', state.trips[0].revision)
@@ -39,7 +39,7 @@ test('earlier pickup changes waiting only and is audited without duplicate drive
   assert.equal(next.schedule.readyAt, old.readyAt)
   assert.deepEqual(next.input.pickupToHospital, input.pickupToHospital)
   assert.equal(result.state.scheduleHistory.length, 1)
-  assert.equal(result.state.outbox.filter(notice => notice.event === 'ASSIGNMENT_CHANGED').length, 2)
+  assert.equal(result.state.outbox.filter(notice => notice.event === 'ASSIGNMENT_CHANGED').length, 1)
   assert.deepEqual(state, before)
   for (const waiting of [-1, 0.5, Infinity]) assert.throws(() => calculateSchedule({ ...input, pickupWaitingMinutes: waiting }, state.scheduling.calendar))
 })
@@ -84,7 +84,8 @@ test('pre-pickup reassignment holds old resources and requires new Start Trip/ve
   assert.equal(next.trips[0].resourceHold, true)
   assert.equal(next.scheduling.vehicles[0].holds.length, 1)
   assert.equal(next.scheduling.drivers[0].holds.length, 1)
-  assert.equal(result.state.outbox.filter(notice => notice.event === 'ASSIGNMENT_CHANGED').length, 3)
+  assert.equal(result.state.outbox.filter(notice => notice.event === 'ASSIGNMENT_CHANGED').length, 1)
+  assert.ok(result.state.outbox.every(notice => notice.recipient === 'citizen'))
 })
 
 test('retained active resources require a verified handoff origin; pickup forbids reassignment', () => {

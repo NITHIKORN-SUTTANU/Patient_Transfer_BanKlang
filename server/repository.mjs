@@ -5,7 +5,7 @@ import { confirmReservation, freeResources, overlappingTrips, routeMilliseconds 
 import { DEFAULT_SERVICE_HOURS, isAppointmentClock, isHourlySlot } from '../src/domain/appointmentHours.ts'
 import { tripDirection } from '../src/domain/direction.ts'
 import { serviceHours } from './service-hours.mjs'
-import { ensureDailyWindows } from './daily-hours.mjs'
+import { bangkokDay, ensureDailyWindows, lastBookingDay } from './daily-hours.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
 import { citizenFields, citizenText } from './citizen-fields.mjs'
 import { municipalityProfile } from './municipality.mjs'
@@ -44,6 +44,7 @@ async function readBookingRows(client, id, lock = false) {
     (SELECT coalesce(json_agg(json_build_object('id',r.id,'type',r.entity_type,'proposed',r.proposed_data) ORDER BY r.created_at,r.id),'[]'::json)
       FROM patient_transfer.configuration_reviews r WHERE r.booking_id=b.id AND r.accepted_at IS NULL) AS configuration_reviews,
     (SELECT e.command_data->>'reason' FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='REJECT' ORDER BY e.sequence DESC LIMIT 1) AS rejection_reason,
+    (SELECT e.command_data->>'reason' FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='CANCEL' AND e.actor_role='dispatcher' AND NOT e.command_data ? 'expired' ORDER BY e.sequence DESC LIMIT 1) AS cancellation_reason,
     EXISTS(SELECT 1 FROM patient_transfer.resource_holds rh WHERE rh.booking_id=b.id AND rh.ends_at IS NULL AND (rh.vehicle_id=s.vehicle_id OR rh.driver_id=s.driver_id)) AS current_resource_hold,
     EXISTS(SELECT 1 FROM patient_transfer.resource_holds rh WHERE rh.booking_id=b.id AND rh.ends_at IS NULL) AS resource_hold,
     EXISTS(SELECT 1 FROM patient_transfer.trip_events xe WHERE xe.booking_id=b.id AND xe.command='CANCEL' AND xe.command_data->>'expired'='true') AS expired
@@ -119,7 +120,9 @@ export async function loadScheduling(client, now) {
   // FR-055: standing daily hours must have produced windows for every day still to be scheduled.
   const { rows: [{ last_day: lastDay }] } = await client.query(`SELECT to_char(max(appointment_at AT TIME ZONE 'Asia/Bangkok'),'YYYY-MM-DD') AS last_day
     FROM patient_transfer.bookings WHERE status NOT IN ('COMPLETED','CANCELLED','REJECTED','ABORTED')`)
-  await ensureDailyWindows(client, now, { untilDate: lastDay })
+  // FR-006: no trip is scheduled further ahead than people may book, so one far date cannot create years of windows.
+  const horizon = lastBookingDay(now)
+  await ensureDailyWindows(client, now, { untilDate: lastDay && lastDay > horizon ? horizon : lastDay })
   const { rows: windows } = await client.query('SELECT * FROM patient_transfer.availability_windows WHERE retired_at IS NULL')
   const { rows: holds } = await client.query('SELECT * FROM patient_transfer.resource_holds')
   const { rows: positions } = await client.query('SELECT * FROM patient_transfer.resource_position_updates ORDER BY confirmed_at')
@@ -212,20 +215,14 @@ export async function enqueue(client,row,notices,eventId,now) {
   if(!notices.length) return
   const current=await bookingRow(client,row.id)
   const recipients=new Map()
+  // FR-040: LINE messages go to the requester only. Drivers see their work in the application.
   for(const notice of notices) {
-    let recipient=notice.recipientId
-    if(notice.recipient==='driver') {
-      const {rows:[driver]}=await client.query('SELECT user_id FROM patient_transfer.drivers WHERE id=$1',[recipient])
-      check(driver,422,'Driver account missing'); recipient=driver.user_id
-    }
-    // Resolve roster identity before deduplicating. Prefer the owner view if a
-    // single authorized account appears through more than one audience.
-    if(!recipients.has(recipient)||notice.recipient==='citizen') recipients.set(recipient,{...notice,recipientId:recipient})
+    check(notice.recipient==='citizen',422,'Supported notification audience required')
+    recipients.set(notice.recipientId,notice)
   }
   for(const [recipient,notice] of recipients) {
-    check(['citizen','driver'].includes(notice.recipient),422,'Supported notification audience required')
     await client.query(`INSERT INTO patient_transfer.notifications(booking_id,recipient_id,event_id,deduplication_key,template_key,next_attempt_at,message_data)
-      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[row.id,recipient,eventId,`${eventId??`request:${row.id}`}:recipient:${recipient}`,notice.event,notice.notBefore??now,messageSnapshot(current,notice.event,notice.recipient,now,notice.meaning)])
+      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[row.id,recipient,eventId,`${eventId??`request:${row.id}`}:recipient:${recipient}`,notice.event,notice.notBefore??now,messageSnapshot(current,notice.event,notice.recipient,now)])
   }
   await client.query(`INSERT INTO patient_transfer.dispatcher_alerts(booking_id,event_id,deduplication_key,message_data,created_at)
     VALUES($1,$2,$3,$4,$5) ON CONFLICT(deduplication_key) DO NOTHING`,[row.id,eventId,`${eventId??`request:${row.id}`}:dispatcher`,messageSnapshot(current,notices[0].event,'dispatcher',now),now])
@@ -266,11 +263,32 @@ async function currentConfiguration(client,row) {
     hospital_name_snapshot:hospital.name,depot_location_snapshot:settings.depot_location_id}}
 }
 const schedulingFields=['eventId','expectedRevision','vehicleId','driverId','originLocationId','originKind','previousBookingId','pickupWaitingMinutes','reason','arrangement','bookingChanges','acceptConfiguration','expectedConfigurationRevision','acceptOverlaps']
+const MIN_NOTICE_MS=48*3600000
+/** FR-063: the new time staff chose, inside the service hours and the 90 days, or the refusal saying why not. */
+async function newAppointment(client,row,value,now) {
+  const appointment=Date.parse(value)
+  check(typeof value==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(appointment),400,'Explicit appointment timezone required')
+  const hours=await serviceHours(client)
+  check(isAppointmentClock(new Date(appointment+7*3600000).toISOString().slice(11,23),hours),422,`Appointment must be between ${hours.opensAt} and ${hours.closesAt} Bangkok time`,{code:'BOOKING_OUTSIDE_HOURS',...hours})
+  // The 48-hour notice counts from when the request was sent, so staff may choose a time sooner than 48 hours from now.
+  check(appointment>Date.parse(now)&&appointment-Date.parse(row.submitted_at)>=MIN_NOTICE_MS,422,'New appointment must be in the future and at least 48 hours after the request',{code:'APPOINTMENT_TOO_SOON'})
+  check(bangkokDay(new Date(appointment).toISOString())<=lastBookingDay(now),422,'Appointment is more than 90 days ahead',{code:'BOOKING_TOO_FAR'})
+  return new Date(appointment)
+}
+/** FR-061: advice for a time staff are considering; nothing is saved. */
+export async function withAppointment(client,row,user,value,now) {
+  check(user.role==='dispatcher',403,'Dispatcher authority required')
+  return {...row,appointment_at:await newAppointment(client,row,value,now)}
+}
 export async function previewConfiguration(client,row,user,body,route,now) {
   check(user.role==='dispatcher',403,'Dispatcher authority required')
-  fields(body,schedulingFields.filter(key=>!['bookingChanges','acceptOverlaps'].includes(key)),['expectedRevision','vehicleId','driverId','originLocationId'])
+  fields(body,schedulingFields.filter(key=>key!=='acceptOverlaps'),['expectedRevision','vehicleId','driverId','originLocationId'])
   check(Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision===Number(row.revision),409,'Booking changed; reload revision')
   const candidate=await currentConfiguration(client,row)
+  if(Object.hasOwn(body,'bookingChanges')) {
+    const {appointmentAt}=fields(body.bookingChanges,['appointmentAt'],['appointmentAt'])
+    candidate.row.appointment_at=await newAppointment(client,row,appointmentAt,now)
+  }
   const {input}=await buildScheduleInput(client,candidate.row,body,route,now)
   const result=confirmReservation(await loadScheduling(client,now),input,now,row.status==='ASSIGNED')
   check(result.ok,409,'Configuration proposal unavailable',result.issues)
@@ -311,14 +329,14 @@ export async function schedulingAction(client,row,user,body,mode,route,now) {
     check(body.originKind==='handoff',409,'Retained resource requires a verified handoff origin')
   }
   if(Object.hasOwn(body,'bookingChanges')) {
-    check(mode==='modify'&&['ASSIGNED','PICKING_UP'].includes(trip.status),409,'Booking changes require a pre-pickup modification')
-    text(body.reason,'modification reason')
-    const changes=fields(body.bookingChanges,['appointmentAt','hospitalId','latitude','longitude','pickupAddress','villageId'])
+    // FR-063: before assignment only the time may change, together with the calculated schedule.
+    check((mode==='modify'?['ASSIGNED','PICKING_UP']:mode==='schedule'?['APPROVED','SCHEDULED']:[]).includes(trip.status),409,'Booking changes require a pre-pickup modification')
+    const reason=text(body.reason,'modification reason',1000)
+    const changes=fields(body.bookingChanges,mode==='schedule'?['appointmentAt']:['appointmentAt','hospitalId','latitude','longitude','pickupAddress','villageId'])
     if(Object.hasOwn(changes,'appointmentAt')) {
-      const appointment=Date.parse(changes.appointmentAt)
-      check(typeof changes.appointmentAt==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(changes.appointmentAt)&&Number.isFinite(appointment),400,'Explicit appointment timezone required')
-      const hours=await serviceHours(client)
-      check(isAppointmentClock(new Date(appointment+7*3600000).toISOString().slice(11,23),hours),422,`Appointment must be between ${hours.opensAt} and ${hours.closesAt} Bangkok time`,{code:'BOOKING_OUTSIDE_HOURS',...hours})
+      const appointment=await newAppointment(client,row,changes.appointmentAt,now)
+      await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,reason,recorded_at,before_data,after_data) VALUES($1,'CHANGE_APPOINTMENT','booking',$2,$3,$4,$5,$6)`,
+        [user.id,row.id,reason,now,{appointmentAt:iso(row.appointment_at)},{appointmentAt:iso(appointment)}])
     }
     for(const key of ['latitude','longitude']) if(Object.hasOwn(changes,key)) check(typeof changes[key]==='number',400,'Numeric pickup coordinates required')
     if(Object.hasOwn(changes,'pickupAddress')) text(changes.pickupAddress,'pickup address',1000)
@@ -415,6 +433,7 @@ export async function createBooking(client,user,body,now,noticeVersion) {
   const appointment=Date.parse(body.appointmentAt)
   check(typeof body.appointmentAt==='string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(body.appointmentAt)&&Number.isFinite(appointment)&&appointment-Date.parse(now)>=48*3600000,422,'Appointment requires at least 48-hour notice and explicit timezone',{code:'BOOKING_LEAD_TIME'})
   const date=new Date(appointment+7*3600000).toISOString().slice(0,10)
+  check(date<=lastBookingDay(now),422,'Appointment is more than 90 days ahead',{code:'BOOKING_TOO_FAR',field:'date'})
   const clock=new Date(appointment+7*3600000).toISOString().slice(11,23)
   // One round trip for the configured hours (FR-053), the closure calendar and the places left in that hour (FR-057).
   const {rows:[day]}=await client.query(`SELECT coalesce((SELECT to_char(opens_at,'HH24:MI') FROM patient_transfer.service_settings),$2) AS "opensAt",

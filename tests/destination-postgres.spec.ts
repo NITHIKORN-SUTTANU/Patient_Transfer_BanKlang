@@ -73,7 +73,7 @@ test('dispatcher changes an onboard destination through original screens; driver
     expect(row.destinationRevision!.latenessSeconds).toBeGreaterThan(0)
     expect(after.schedules).toEqual(before.schedules)
     expect(after.events.filter((e:{command:string})=>e.command==='CONFIRM_PICKUP')).toEqual(before.events.filter((e:{command:string})=>e.command==='CONFIRM_PICKUP'))
-    expect(after.legs).toHaveLength(1);expect(after.outbox.length-before.outbox.length).toBe(2)
+    expect(after.legs).toHaveLength(1);expect(after.outbox.length-before.outbox.length).toBe(1)
     await f.command(f.booking,'CONFIRM_HANDOVER',{},'driver',409)
     f.control.unavailable=true
     await f.request(`/bookings/${row.id}/destination`,'dispatcher',request)

@@ -75,7 +75,7 @@ export interface SchedulingContext {
   reservations: ReservedTrip[]
 }
 export interface SchedulingIssue {
-  code: 'INVALID' | 'LEAD_TIME' | 'CLOSED' | 'HOURS' | 'RESOURCE' | 'CAPABILITY' |
+  code: 'PAST' | 'INVALID' | 'LEAD_TIME' | 'CLOSED' | 'HOURS' | 'RESOURCE' | 'CAPABILITY' |
     'SHIFT' | 'HOLD' | 'CONFLICT' | 'LOCATION' | 'CHAIN' | 'STALE'
   tripId: string
   message: string
@@ -302,6 +302,10 @@ export function changedReservationIssues(before: SchedulingContext, after: Sched
   return issues.filter(issue => issue.tripId === tripId || !existing.has(JSON.stringify(issue)))
 }
 
+/** FR-019: a late trip may be assigned and started until 30 minutes after its planned arrival. */
+export const LATE_START_MINUTES = 30
+export const latestStart = (arrivalAt: string) => time(arrivalAt) + LATE_START_MINUTES * MINUTE
+
 export type ReservationResult =
   | { ok: true; context: SchedulingContext; reservation: ReservedTrip }
   | { ok: false; context: SchedulingContext; issues: SchedulingIssue[] }
@@ -315,7 +319,8 @@ export function confirmReservation(context: SchedulingContext, input: ScheduleIn
     const existing = context.reservations.some(record => record.input.request.tripId === tripId)
     requireSchedule(replace === existing, 'INVALID', replace ? 'Cannot replace an unknown reservation' : 'Trip already has a reservation')
     const reservation = proposeReservation(context, input)
-    requireSchedule(time(reservation.schedule.departureAt) >= time(now), 'HOURS', 'Cannot confirm a departure in the past')
+    // Late work can still be given out while the driver could start it; after that the time must change first.
+    requireSchedule(time(now) < latestStart(reservation.schedule.arrivalAt), 'PAST', 'Planned arrival has passed')
     const proposed = { ...context, reservations: [...context.reservations.filter(record => record.input.request.tripId !== tripId), reservation] }
     const issues = changedReservationIssues(context, proposed, tripId)
     if (issues.length) return { ok: false, context, issues }

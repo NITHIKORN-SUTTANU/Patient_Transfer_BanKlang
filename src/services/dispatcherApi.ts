@@ -1,4 +1,5 @@
 import { tripDirection, type TripDirection } from '../domain/direction'
+import { TOO_FAR_MESSAGE } from './booking'
 import { getServiceHours } from './municipality'
 import { vehicleLabel } from './vehicleLabel'
 import { useEffect, useState } from 'react'
@@ -15,6 +16,8 @@ export interface ApiBooking {
   patientName: string; appointmentAt: string; hospitalId: string; contactPhone: string; pickupAddress: string;
   latitude: number | null; longitude: number | null; mobility: string; vehicleId: string | null; driverId: string | null;
   startedAt: string | null; incidentOpen: boolean; resourceHold: boolean; scheduleReviewRequired: boolean; expired?: boolean;
+  /** FR-062: why staff cancelled it. */
+  cancellationReason?: string;
   originName?: string; vehicleName?: string;
   /** FR-058: missing means a trip to hospital. */
   direction?: TripDirection; hospitalLatitude?: number | null; hospitalLongitude?: number | null;
@@ -91,6 +94,9 @@ const reasonText = new Map([
 ])
 export function dispatcherError(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'BOOKING_TOO_FAR') return TOO_FAR_MESSAGE
+    if (error.code === 'APPOINTMENT_TOO_SOON') return 'เวลานัดใหม่ต้องยังไม่ผ่านไป และห่างจากเวลาที่ส่งคำขออย่างน้อย 48 ชั่วโมง'
+    if (error.code === 'BOOKING_OUTSIDE_HOURS') return `เวลานัดใหม่ต้องอยู่ระหว่าง ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
     if (error.status === 409) return 'ข้อมูลหรือความพร้อมเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุดและตรวจสอบอีกครั้ง'
     if (error.status === 503) return 'บริการคำนวณเส้นทางยังไม่พร้อม ไม่มีการยืนยันตารางใหม่'
     if (error.status === 401) return 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง'
@@ -110,6 +116,7 @@ export function dispatcherError(error: unknown) {
 const scheduleIssueText = new Map([
   ['LEAD_TIME', 'คำขอนี้จองล่วงหน้าน้อยกว่า 48 ชั่วโมง'],
   ['CLOSED', 'วันนัดตรงกับวันปิดบริการ'],
+  ['PAST', 'เลยเวลาถึงตามแผนเกิน 30 นาทีแล้ว กรุณาเปลี่ยนวันเวลานัดก่อนมอบหมาย'],
   ['HOURS', 'เวลานัดต้องอยู่ระหว่าง {hours} น. และการเดินทางต้องจบภายในวันเดียวกัน กรุณาตรวจสอบเวลานัด'],
   ['RESOURCE', 'รถหรือคนขับที่เลือกไม่พร้อมใช้งาน กรุณาเลือกใหม่'],
   ['CAPABILITY', 'รถหรือคนขับที่เลือกไม่รองรับความช่วยเหลือที่ผู้ป่วยต้องการ'],
@@ -137,9 +144,7 @@ export function dispatcherScheduleError(error: unknown) {
   if (!(error instanceof ApiError) || ![409, 422].includes(error.status) || !Array.isArray(error.details)) return dispatcherError(error)
   const messages = new Set<string>()
   for (const issue of error.details) {
-    const message = issue?.code === 'HOURS' && issue.message === 'Cannot confirm a departure in the past'
-      ? 'เวลาออกรถที่คำนวณได้ผ่านไปแล้ว กรุณาตรวจสอบวันและเวลานัด'
-      : scheduleIssueText.get(issue?.code)?.replace('{hours}', `${getServiceHours().opensAt}–${getServiceHours().closesAt}`)
+    const message = scheduleIssueText.get(issue?.code)?.replace('{hours}', `${getServiceHours().opensAt}–${getServiceHours().closesAt}`)
     if (message) messages.add(message)
   }
   if (messages.size) return [...messages].join(' · ')
@@ -153,6 +158,7 @@ export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {
   return {
     id: row.id, direction: tripDirection(row.direction), patientName: row.patientName, appointmentAt: row.appointmentAt, status, apiStatus: row.status,
     revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true,
+    ...(row.cancellationReason ? { cancellation: { at: '', by: 'dispatcher' as const, reason: row.cancellationReason } } : {}),
     startedAt: row.startedAt, originName: row.originName, vehicleName: row.vehicleName,
     destinationRevision: row.destinationRevision ?? undefined,
     ...(typeof row.hospitalLatitude === 'number' && typeof row.hospitalLongitude === 'number' ? { hospitalPoint: { latitude: row.hospitalLatitude, longitude: row.hospitalLongitude } } : {}),

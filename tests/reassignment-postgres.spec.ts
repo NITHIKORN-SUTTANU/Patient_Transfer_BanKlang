@@ -107,12 +107,9 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
     expect(audits[0].actor_id).toBe(events[0].actor_id)
     expect(events[0].actor_id === dispatcher2).toBe(winnerIndex === 1)
     const messages = (await f.pool.query("SELECT event_id,recipient_id,message_data,status,attempts FROM patient_transfer.notifications WHERE booking_id=$1 AND template_key='ASSIGNMENT_CHANGED'", [original.id])).rows
-    expect(messages).toHaveLength(3)
+    expect(messages).toHaveLength(1)
     expect(messages.every((row: { event_id: string; status: string; attempts: number }) => row.event_id === events[0].id && row.status === 'PENDING' && row.attempts === 0)).toBe(true)
-    expect(messages.map((row: { recipient_id: string }) => row.recipient_id).sort()).toEqual([ids.citizen, '00000000-0000-4000-8000-000000000003', driver2Account].sort())
-    expect(new Set(messages.map((row: { recipient_id: string }) => row.recipient_id)).size).toBe(3)
-    expect(messages.find((row: { recipient_id: string }) => row.recipient_id === driver2Account).message_data.meaning).toBe('assigned')
-    expect(messages.some((row: { message_data: { meaning: string } }) => row.message_data.meaning === 'removed')).toBe(true)
+    expect(messages[0].recipient_id).toBe(ids.citizen)
     // A second explicit stale request must leave every application table unchanged.
     const committed = await recoveryFingerprint(f.pool)
     const staleAttempt = attempts.find(attempt => attempt.page === loser)!
@@ -413,9 +410,7 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
       expect(released).toHaveLength(1); expect(released.every((row: { ends_at: unknown }) => row.ends_at)).toBe(true)
     }
     const notices = (await f.pool.query("SELECT recipient_id,status,attempts,message_data FROM patient_transfer.notifications WHERE booking_id=$1 AND template_key='ASSIGNMENT_CHANGED'", [booking.id])).rows
-    expect(notices).toHaveLength(replaceDriver ? 3 : 2)
-    expect(notices.map((row: { recipient_id: string }) => row.recipient_id).sort()).toEqual([ids.citizen, '00000000-0000-4000-8000-000000000003', ...(replaceDriver ? [account] : [])].sort())
-    if (!replaceDriver) expect(notices.find((row: { recipient_id: string }) => row.recipient_id !== ids.citizen).message_data.meaning).toBe('changed')
+    expect(notices.map((row: { recipient_id: string }) => row.recipient_id)).toEqual([ids.citizen])
     if (variant === 'both') {
       const currentResources = [['vehicles', 'vehicle_id', currentVehicle], ['drivers', 'driver_id', currentDriver]]
       const positionHistory = await Promise.all(currentResources.map(async ([, key, id]) =>
@@ -471,7 +466,7 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
       }
 
       const completion = (await f.pool.query("SELECT recipient_id,status,attempts,message_data FROM patient_transfer.notifications WHERE booking_id=$1 AND template_key='TRIP_CONFIRM_HANDOVER'", [booking.id])).rows
-      expect(completion.map((row: { recipient_id: string }) => row.recipient_id).sort()).toEqual([ids.citizen, account].sort())
+      expect(completion.map((row: { recipient_id: string }) => row.recipient_id)).toEqual([ids.citizen])
       expect(completion.every((row: { status: string; attempts: number; message_data: { status: string } }) => row.status === 'PENDING' && row.attempts === 0 && row.message_data.status === 'COMPLETED')).toBe(true)
     }
     expect(notices.every((row: { status: string; attempts: number }) => row.status === 'PENDING' && row.attempts === 0)).toBe(true)

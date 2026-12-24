@@ -1,4 +1,5 @@
 import type { TripDirection } from '../domain/direction'
+import { TOO_FAR_MESSAGE } from './booking'
 import { getServiceHours, setServiceHours } from './municipality'
 import { useSyncExternalStore } from 'react'
 import { apiRequest, ApiError } from './api'
@@ -15,6 +16,7 @@ const bookingValidationMessages: Record<string,string> = {
   PICKUP_VILLAGE_UNAVAILABLE: 'หมู่บ้านที่เลือกไม่เปิดให้บริการ กรุณาตรวจสอบหมู่บ้านของจุดรับ',
   BOOKING_HOSPITAL_UNAVAILABLE: 'โรงพยาบาลที่เลือกไม่เปิดรับคำขอ กรุณาเลือกโรงพยาบาลอีกครั้ง',
   BOOKING_LEAD_TIME: 'กรุณาเลือกวันและเวลานัดล่วงหน้าอย่างน้อย 48 ชั่วโมง',
+  BOOKING_TOO_FAR: TOO_FAR_MESSAGE,
   BOOKING_HOUR_FULL: 'ชั่วโมงนี้มีผู้จองเต็มแล้ว กรุณาเลือกเวลาอื่น',
   BOOKING_NOT_HOURLY: 'กรุณาเลือกเวลานัดเป็นชั่วโมงเต็ม เช่น 09:00',
   BOOKING_DATE_CLOSED: 'งดให้บริการในวันที่เลือก กรุณาเลือกวันนัดหมายอื่น',

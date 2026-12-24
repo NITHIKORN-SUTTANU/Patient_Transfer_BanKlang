@@ -260,13 +260,16 @@ test('calendar change flags affected assignments and never cancels or mutates th
   assert.deepEqual(ctx.calendar.closureDates, [])
 })
 
-test('malformed stored schedules and past departures cannot be confirmed', () => {
+test('malformed stored schedules cannot be confirmed; late work can be until 30 minutes after planned arrival', () => {
   const ctx = reserve(context(), input())
   ctx.reservations[0].schedule = Object.fromEntries(Object.entries(ctx.reservations[0].schedule).reverse())
   assert.deepEqual(validateReservations(ctx), [])
   ctx.reservations[0].schedule.readyAt = stamp('08:50')
   assert.ok(validateReservations(ctx).some(issue => issue.code === 'STALE'))
-  assert.equal(confirmReservation(context(), input(), stamp('08:00')).ok, false)
+  // The planned departure is before 08:00 and the planned arrival is 08:40.
+  assert.equal(confirmReservation(context(), input(), stamp('08:00')).ok, true)
+  assert.equal(confirmReservation(context(), input(), stamp('09:09')).ok, true)
+  assert.deepEqual(confirmReservation(context(), input(), stamp('09:10')).issues.map(issue => issue.code), ['PAST'])
 })
 
 test('deterministic collision simulation accepts one assignment in the same hour', () => {

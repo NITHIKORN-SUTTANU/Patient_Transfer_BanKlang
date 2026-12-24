@@ -7,7 +7,8 @@ export async function notificationFailures(client,user,cursor,service) {
   check(['dispatcher','admin'].includes(user.role),403,'Notification review authority required')
   const admin=user.role==='admin',prefix=admin?'technical_':''
   if(cursor) uuid(cursor)
-  const condition=`n.status='FAILED' ${admin?`AND ${technicalSql}`:''}`
+  // Drivers no longer get LINE messages (FR-040); failures left from before are not shown.
+  const condition=`n.status='FAILED' AND NOT EXISTS(SELECT 1 FROM patient_transfer.users du WHERE du.id=n.recipient_id AND du.role='driver') ${admin?`AND ${technicalSql}`:''}`
   const {rows:[count]}=await client.query(`SELECT count(*)::int AS total,count(*) FILTER(WHERE (n.next_attempt_at IS NULL OR n.attempts>=5) AND n.${prefix}reviewed_at IS NULL)::int AS pending FROM patient_transfer.notifications n WHERE ${condition}`)
   const {rows}=await client.query(`SELECT n.*,b.reference,u.role AS recipient_role,r.display_name AS reviewer_name,
     coalesce(r.active AND r.role=$2,false) AS reviewer_active

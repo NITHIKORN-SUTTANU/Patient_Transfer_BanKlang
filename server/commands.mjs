@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { confirmResourceReady, DRIVER_READY_REASON } from './resource-ready.mjs'
 import { APPROVAL_UNDO_SECONDS, transitionTrip } from '../src/domain/lifecycle.ts'
+import { latestStart } from '../src/domain/scheduling.ts'
 import { check, fields, text, uuid } from './errors.mjs'
 import { bookingRow, enqueue, hydrateTrip, saveTrip } from './repository.mjs'
 import { pickupCoordinates } from './citizen-fields.mjs'
@@ -66,7 +67,7 @@ export async function applyCommand(client,row,user,body,now) {
     check(!held.length,409,'Resource readiness hold blocks trip start')
     const localDay=value=>new Date(Date.parse(value)+7*3600000).toISOString().slice(0,10)
     // A trip running late may still start up to 30 minutes after its planned hospital arrival.
-    check(row.departure_at && localDay(now)===localDay(row.departure_at) && Date.parse(now)<row.arrival_at.getTime()+30*60000,409,'Trip cannot start outside its planned service day')
+    check(row.departure_at && localDay(now)===localDay(row.departure_at) && Date.parse(now)<latestStart(row.arrival_at.toISOString()),409,'Trip cannot start outside its planned service day')
     // FR-055: the driver's hours cover the appointment, so the trip may start before they begin.
     const {rows:shift}=await client.query(`SELECT 1 FROM patient_transfer.availability_windows WHERE driver_id=$1 AND retired_at IS NULL AND starts_at<=$2 AND ends_at>=$2`,[row.driver_id,row.appointment_at])
     check(shift.length,409,'Driver is outside an active shift')
@@ -129,13 +130,10 @@ export async function applyCommand(client,row,user,body,now) {
     if(rowCount===total) return bookingRow(client,row.id)
   }
   if(body.command.type==='CONFIRM_HANDOVER') await client.query('UPDATE patient_transfer.schedules SET handover_at=$2 WHERE id=$1',[row.schedule_id,now])
-  const driverAudience=['REJECT','CANCEL','REPORT_INCIDENT','RESOLVE_INCIDENT','CONFIRM_HANDOVER','ABORT'].includes(body.command.type)
-  const driverActed=user.role==='driver'&&body.command.type==='RESOLVE_INCIDENT'
-  const recipients=[{recipient:'citizen',recipientId:row.requester_id},...(row.driver_id&&driverAudience&&!driverActed?[{recipient:'driver',recipientId:row.driver_id}]:[])]
   // Approval notices wait out the undo window so an undone approval is never announced.
   const notBefore=body.command.type==='APPROVE'?new Date(Date.parse(now)+APPROVAL_UNDO_SECONDS*1000).toISOString():undefined
   if(expired) return bookingRow(client,row.id)
-  await enqueue(client,row,recipients.map(recipient=>({...recipient,notBefore,key:`${body.eventId}:${recipient.recipient}:${recipient.recipientId}`,event:`TRIP_${body.command.type}`})),body.eventId,now)
+  await enqueue(client,row,[{recipient:'citizen',recipientId:row.requester_id,notBefore,key:`${body.eventId}:citizen:${row.requester_id}`,event:`TRIP_${body.command.type}`}],body.eventId,now)
   return bookingRow(client,row.id)
 }
 

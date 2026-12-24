@@ -1089,6 +1089,7 @@ export function DispatcherPage() {
       </section>}
       {isPastAppointment(modalBooking, now) && <p className="dispatch-alert">เลยวันนัดแล้ว และยังไม่ได้เริ่มเดินทาง จัดรถหรืออนุมัติไม่ได้ กรุณาปิดงานนี้</p>}
       {modalBooking.status === 'approved' && !modalBooking.schedule && !isPastAppointment(modalBooking, now) && <DispatchButton onClick={() => { setError(''); navigate(`/dispatcher/assignment?booking=${encodeURIComponent(modalBooking.id)}`) }}>ไปจัดรถและคนขับ →</DispatchButton>}
+      {remote.data && ['APPROVED', 'SCHEDULED'].includes(modalBooking.apiStatus ?? '') && !isPastAppointment(modalBooking, now) && <DispatcherOperations key={`${modalBooking.id}:${modalBooking.revision}`} booking={remote.data.rows.find(row => row.id === modalBooking.id)!} catalog={remote.data.catalog} bookings={remote.data.rows} onBusyChange={value => { submitting.current = value; setBusy(value) }} onSaved={() => { submitting.current = false; setBusy(false); closeModal(); remote.reload(); setNotice({ message: 'บันทึกการดำเนินการแล้ว' }) }} />}
     </DispatchModal>}
     {dialog === 'approve' && modalBooking && <DispatchModal
       title="ยืนยันอนุมัติคำขอ" onClose={returnToApprovalDetails}

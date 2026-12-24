@@ -2,8 +2,9 @@ import { bookingSlots } from './booking-slots.mjs'
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { newToken, tokenHash, verifyPassword } from './auth.mjs'
+import { signInLimit } from './sign-in-limit.mjs'
 import { ApiError, check, fields, text, uuid } from './errors.mjs'
-import { authorizeBooking, bookingRow, createBooking, previewConfiguration, schedulingAction, transaction } from './repository.mjs'
+import { authorizeBooking, bookingRow, createBooking, previewConfiguration, schedulingAction, transaction, withAppointment } from './repository.mjs'
 import { applyCommand } from './commands.mjs'
 import { confirmOneReady, confirmReady } from './resource-ready.mjs'
 import { osrmRouting } from './routing.mjs'
@@ -70,7 +71,7 @@ function publicBooking(row,user) {
   if(['driver','dispatcher'].includes(user.role)) Object.assign(result,{hospitalLatitude:row.hospital_latitude,hospitalLongitude:row.hospital_longitude})
   // FR-032: the driver also needs the village and who to ask for when booking for someone else.
   if(user.role==='driver') Object.assign(result,{villageId:row.village_id,bookingFor:row.booking_for,...(row.booking_for==='other'?{requesterName:row.requester_name}:{})})
-  if(['citizen','dispatcher'].includes(user.role)) Object.assign(result,{requesterName:row.requester_name,bookingFor:row.booking_for,villageId:row.village_id,patientProfileId:row.patient_profile_id,submittedAt:row.submitted_at,rejectionReason:row.rejection_reason})
+  if(['citizen','dispatcher'].includes(user.role)) Object.assign(result,{requesterName:row.requester_name,bookingFor:row.booking_for,villageId:row.village_id,patientProfileId:row.patient_profile_id,submittedAt:row.submitted_at,rejectionReason:row.rejection_reason,...(row.cancellation_reason?{cancellationReason:row.cancellation_reason}:{})})
   if(user.role==='dispatcher') {result.proposedSchedule=row.proposed_schedule;result.configurationChanges=row.configuration_reviews;result.destinationHistory=row.destination_history}
   return result
 }
@@ -84,7 +85,7 @@ const DATABASE_GUARDS=[
 ]
 export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRouting(process.env.OSRM_URL),noticeVersion=process.env.PRIVACY_NOTICE_VERSION??'development-v1',allowedOrigin=process.env.FRONTEND_ORIGIN,onError=()=>{},
   verifyLine=lineIdentityVerifier(process.env.LINE_LOGIN_CHANNEL_ID),liffId=process.env.LINE_LIFF_ID??'',noticeText=process.env.PRIVACY_NOTICE_TEXT??'',contactPhone=process.env.MUNICIPAL_CONTACT_PHONE??'',municipality=municipalityProfile()}={}) {
-  const attempts=new Map()
+  const beginSignIn=signInLimit()
   const lineSender=process.env.ALLOW_LINE_DELIVERY==='true'&&process.env.LINE_CHANNEL_ACCESS_TOKEN?linePushSender(process.env.LINE_CHANNEL_ACCESS_TOKEN):null
   const triggerDelivery=()=>{
     if(lineSender) deliverNotifications(pool,lineSender,{clock}).catch(onError)
@@ -109,10 +110,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
       if(request.method==='POST'&&path==='/api/auth/line') {
         const body=fields(await jsonBody(request),['idToken'],['idToken'])
         check(typeof body.idToken==='string'&&body.idToken.length>0&&body.idToken.length<16000,400,'Valid LINE ID token required')
-        const ip=`line:${request.socket.remoteAddress}`,timestamp=Date.now()
-        const entry=attempts.get(ip)??{since:timestamp,count:0}
-        if(timestamp-entry.since>15*60000) {entry.since=timestamp;entry.count=0}
-        check(entry.count<20,429,'Too many LINE login attempts; retry later');entry.count++;attempts.set(ip,entry)
+        const attempt=beginSignIn(request,'line')
         const identity=await verifyLine(body.idToken,now)
         check(typeof identity.subject==='string'&&/^U[a-f0-9]{32}$/i.test(identity.subject),401,'Invalid verified LINE identity')
         const token=newToken()
@@ -124,18 +122,13 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           await client.query('INSERT INTO patient_transfer.auth_sessions(user_id,token_hash,access_version,created_at,expires_at) VALUES($1,$2,$3,$4,$5)',
             [user.id,tokenHash(token),user.access_version,now,new Date(Date.parse(now)+8*3600000).toISOString()])
         })
-        send(200,{token,expiresInSeconds:28800});return
+        attempt.succeeded();send(200,{token,expiresInSeconds:28800});return
       }
       if(request.method==='POST'&&path==='/api/auth/login') {
         const body=fields(await jsonBody(request),['username','password'],['username','password'])
         const username=text(body.username,'username',120)
         check(typeof body.password==='string'&&body.password.length>0&&body.password.length<=512,400,'Invalid password')
-        const key=request.socket.remoteAddress
-        const timestamp=Date.now()
-        for(const [ip,entry] of attempts) if(timestamp-entry.since>15*60000) attempts.delete(ip)
-        const entry=attempts.get(key)??{since:timestamp,count:0}
-        check(entry.count<10,429,'Too many login attempts; retry later')
-        entry.count++;attempts.set(key,entry)
+        const attempt=beginSignIn(request,'staff',username)
         const {rows:[account]}=await pool.query('SELECT id,role,active,password_hash,access_version FROM patient_transfer.users WHERE lower(username)=lower($1) AND deleted_at IS NULL',[username])
         const valid=await verifyPassword(body.password,account?.password_hash)
         check(valid&&account?.active&&account.role!=='citizen',401,'Invalid credentials')
@@ -147,7 +140,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           await client.query(`INSERT INTO patient_transfer.auth_sessions(user_id,token_hash,access_version,created_at,expires_at) VALUES($1,$2,$3,$4,$5)`,
             [fresh.id,tokenHash(token),fresh.access_version,now,new Date(Date.parse(now)+8*3600000).toISOString()])
         })
-        attempts.delete(key);send(200,{token,expiresInSeconds:28800});return
+        attempt.succeeded();send(200,{token,expiresInSeconds:28800});return
       }
       const body=request.method==='POST'?await jsonBody(request, path==='/api/admin/seed-import'?2097152:32768):undefined
       if(request.method==='POST'&&(path==='/api/reports/daily'||path==='/api/reports/monthly')) {
@@ -284,7 +277,8 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         const optionsMatch=path.match(/^\/api\/bookings\/([^/]+)\/resource-options$/)
         if(request.method==='GET'&&optionsMatch) {
           check(user.role==='dispatcher',403,'Dispatcher authority required')
-          send(200,await bookingResourceOptions(client,await bookingRow(client,uuid(optionsMatch[1])),user,route,now));return
+          const booking=await bookingRow(client,uuid(optionsMatch[1])),appointment=new URL(request.url,'http://localhost').searchParams.get('appointmentAt')
+          send(200,await bookingResourceOptions(client,appointment===null?booking:await withAppointment(client,booking,user,appointment,now),user,route,now));return
         }
         const match=path.match(/^\/api\/bookings\/([^/]+)$/)
         if(request.method==='GET'&&match) {

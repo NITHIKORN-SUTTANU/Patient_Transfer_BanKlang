@@ -84,8 +84,7 @@ test('original driver reconciles a lost committed handover response into minimiz
     expect((await f.pool.query("SELECT id FROM patient_transfer.trip_events WHERE booking_id=$1 AND command='CONFIRM_HANDOVER'", [booking.id])).rows).toEqual([{ id: eventId }])
     expect((await f.pool.query("SELECT 1 FROM patient_transfer.audit_logs WHERE entity_id=$1 AND action='CONFIRM_HANDOVER'", [booking.id])).rowCount).toBe(1)
     const outbox = (await f.pool.query('SELECT recipient_id,template_key,status,attempts FROM patient_transfer.notifications WHERE event_id=$1 ORDER BY recipient_id', [eventId])).rows
-    const driverAccount = (await f.pool.query('SELECT user_id FROM patient_transfer.drivers WHERE id=$1', [ids.driver])).rows[0].user_id
-    expect(outbox).toEqual([original.requester_id, driverAccount].sort().map(recipient_id => ({ recipient_id, template_key: 'TRIP_CONFIRM_HANDOVER', status: 'PENDING', attempts: 0 })))
+    expect(outbox).toEqual([original.requester_id].map(recipient_id => ({ recipient_id, template_key: 'TRIP_CONFIRM_HANDOVER', status: 'PENDING', attempts: 0 })))
     expect((await f.pool.query('SELECT * FROM patient_transfer.schedules ORDER BY id')).rows).toEqual(schedules.map(row => row.committed && !row.released_at ? { ...row, handover_at: new Date(f.control.now) } : row))
     expect((await f.pool.query('SELECT * FROM patient_transfer.trip_events WHERE id=ANY($1::uuid[]) ORDER BY id', [history.map(r => r.id)])).rows).toEqual(history)
   } finally {

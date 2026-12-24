@@ -65,7 +65,6 @@ export async function reviseDestination(client,row,user,body,route,now,preview=f
     origin_point,origin_label,confirmed_at,recorded_at,recorded_by,phase,route_seconds,routing_source,arrival_at,ready_at,lateness_seconds,appointment_lateness_seconds,reason,request_data)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,ST_SetSRID(ST_MakePoint($9,$10),4326)::geography,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
     [body.eventId,row.id,row.schedule_id,proposal.version,current?.id??null,hospital.id,hospital.location_id,hospital.name,longitude,latitude,label,body.confirmedAt,now,user.id,row.status,seconds,source,arrivalAt,readyAt,proposal.latenessSeconds,proposal.appointmentLatenessSeconds,reason,body])
-  await enqueue(client,row,[{recipient:'citizen',recipientId:row.requester_id,key:`${body.eventId}:citizen:${row.requester_id}`,event:'DESTINATION_CHANGED'},
-    {recipient:'driver',recipientId:row.driver_id,key:`${body.eventId}:driver:${row.driver_id}`,event:'DESTINATION_CHANGED'}],body.eventId,now)
+  await enqueue(client,row,[{recipient:'citizen',recipientId:row.requester_id,key:`${body.eventId}:citizen:${row.requester_id}`,event:'DESTINATION_CHANGED'}],body.eventId,now)
   return bookingRow(client,row.id)
 }

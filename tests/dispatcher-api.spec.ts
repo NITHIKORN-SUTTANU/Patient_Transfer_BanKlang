@@ -1484,3 +1484,99 @@ test('approving another trip starts the undo bar again', async ({ page }) => {
   await expect(page.locator('.dispatch-undo-toast')).toContainText('BK-second')
   expect(await passed()).toBeLessThan(1500)
 })
+
+test('FR-062 staff cancel an approved booking or an assigned trip with a reason', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  const row = { ...requestRow(), status: 'APPROVED' }
+  const sent: { url: string; body: Record<string, unknown> }[] = []
+  await operationFixture(page, row, route => {
+    sent.push({ url: route.request().url(), body: route.request().postDataJSON() })
+    return route.fulfill({ json: { ...row, status: 'CANCELLED' } })
+  })
+  await enterDispatcher(page, '/dispatcher?booking=booking-id&dialog=details')
+  const dialog = page.getByRole('dialog', { name: 'รายละเอียดงาน', exact: true })
+  await dialog.getByRole('button', { name: 'ยกเลิกการจอง', exact: true }).click()
+  const confirm = dialog.getByRole('button', { name: 'ยืนยันยกเลิกการจอง', exact: true })
+  await expect(confirm).toBeDisabled()
+  await expect(dialog.getByText(/ผู้จองจะได้รับแจ้งทาง LINE และเห็นเหตุผลนี้/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'ไม่ยกเลิก', exact: true }).click()
+  await expect(confirm).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'ยกเลิกการจอง', exact: true }).click()
+  await dialog.getByLabel(/^เหตุผล/).fill('ไม่มีรถว่าง')
+  await dialog.getByRole('checkbox').check()
+  expect((await new AxeBuilder({ page }).include('.dispatch-booking-review').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/cancel-320.png` })
+  await confirm.click()
+  await expect(page.locator('.dispatch-notice')).toContainText('บันทึกการดำเนินการแล้ว')
+  expect(sent).toHaveLength(1)
+  expect(sent[0].body).toMatchObject({ expectedRevision: 1, command: { type: 'CANCEL', reason: 'ไม่มีรถว่าง' } })
+  Object.assign(row, { status: 'ASSIGNED', vehicleId: 'vehicle', driverId: 'driver', schedule })
+  await enterDispatcher(page, '/dispatcher/tracking')
+  await page.getByRole('button', { name: 'ดูสถานะ →', exact: true }).click()
+  await page.getByRole('combobox', { name: 'การดำเนินการ', exact: true }).selectOption('CANCEL')
+  await expect(page.getByText(/ระบบไม่ส่งข้อความให้คนขับ กรุณาโทรแจ้งคนขับ/)).toBeVisible()
+})
+
+test('FR-063 the appointment time changes together with the schedule, within 90 days, after confirmation', async ({ page }) => {
+  const row = { ...requestRow(), status: 'APPROVED' }
+  const sent: { url: string; body: Record<string, unknown> }[] = []
+  const advice: string[] = []
+  let refuse = true
+  await operationFixture(page, row, route => {
+    sent.push({ url: route.request().url(), body: route.request().postDataJSON() })
+    if (refuse) return route.fulfill({ status: 422, json: { error: 'x', details: { code: 'APPOINTMENT_TOO_SOON' } } })
+    Object.assign(row, { status: 'SCHEDULED', revision: 2, appointmentAt: '2026-12-03T06:30:00Z', proposedSchedule: { ...schedule, vehicleId: 'vehicle', driverId: 'driver' } })
+    return route.fulfill({ json: row })
+  })
+  await page.route('**/api/bookings/booking-id/resource-options**', route => {
+    advice.push(new URL(route.request().url()).search)
+    return route.fulfill({ json: { timesKnown: true, vehicles: [{ id: 'vehicle', status: 'FREE', trips: 0 }], drivers: [{ id: 'driver', status: 'FREE', trips: 0 }] } })
+  })
+  await page.setViewportSize({ width: 320, height: 800 })
+  await enterDispatcher(page, '/dispatcher/assignment?booking=booking-id')
+  const form = page.locator('.dispatch-api-assignment')
+  await expect(form.getByRole('button', { name: /^คนขับ: / })).toContainText('คนขับทดสอบ')
+  await form.getByRole('button', { name: 'เปลี่ยนวันเวลานัด', exact: true }).click()
+  // Nothing beyond the 90th day after today (30 November).
+  await form.getByRole('button', { name: /วันนัดใหม่/ }).click()
+  const picker = page.getByRole('dialog', { name: 'วันนัดใหม่', exact: true })
+  for (let month = 0; month < 2; month++) await picker.getByRole('button', { name: 'เดือนถัดไป', exact: true }).click()
+  await expect(picker.getByRole('button', { name: dayText('2027-02-28'), exact: true })).toBeEnabled()
+  await expect(picker.getByRole('button', { name: 'เดือนถัดไป', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await pickDate(form, 'วันนัดใหม่', '2026-12-03')
+  await pickTime(form, 'เวลานัดใหม่', '13:30')
+  await expect.poll(() => advice.at(-1)).toBe('?appointmentAt=2026-12-03T06%3A30%3A00.000Z')
+  const save = form.getByRole('button', { name: 'ตรวจสอบและยืนยันตาราง', exact: true })
+  await expect(save).toBeDisabled()
+  await form.getByLabel(/^เหตุผลการเปลี่ยนแปลง/).fill('โรงพยาบาลเลื่อนนัด')
+  expect((await new AxeBuilder({ page }).include('.dispatch-api-assignment').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/time-320.png`, fullPage: true })
+  await save.click()
+  const dialog = page.getByRole('dialog', { name: 'ยืนยันตารางเวลา', exact: true })
+  await expect(dialog).toContainText('13:30 น.'); await expect(dialog).toContainText('เดิม')
+  expect(sent).toHaveLength(0)
+  await dialog.getByRole('button', { name: 'ยืนยันตาราง', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('อย่างน้อย 48 ชั่วโมง')
+  refuse = false
+  await dialog.getByRole('button', { name: 'ยืนยันตาราง', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(sent[1].url).toMatch(/\/schedule$/)
+  expect(sent[1].body).toMatchObject({ reason: 'โรงพยาบาลเลื่อนนัด', bookingChanges: { appointmentAt: '2026-12-03T06:30:00.000Z' } })
+  // The saved time is now the booking's own, so the next step is the ordinary assignment.
+  await expect(form.locator('.dispatch-dashboard-appointment-clock')).toHaveText('13:30 น.')
+  await expect(form.getByRole('button', { name: 'ยืนยัน', exact: true })).toBeEnabled()
+})
+
+test('FR-019 a trip whose planned departure has passed can be assigned with a warning', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T01:20:00Z'))
+  const row = { ...requestRow(), status: 'SCHEDULED', proposedSchedule: { ...schedule, vehicleId: 'vehicle', driverId: 'driver' } }
+  await operationFixture(page, row, route => route.fulfill({ status: 409, json: { error: 'Schedule unavailable', details: [{ code: 'PAST' }] } }))
+  await enterDispatcher(page, '/dispatcher/assignment?booking=booking-id')
+  await expect(page.getByText('เวลาออกรถตามแผนผ่านไปแล้ว รถอาจไปถึงช้า กรุณาโทรแจ้งผู้จองและคนขับ', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'ยืนยัน', exact: true }).click()
+  await page.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('กรุณาเปลี่ยนวันเวลานัดก่อนมอบหมาย')
+})

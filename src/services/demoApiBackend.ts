@@ -8,6 +8,7 @@ import {
   SUPPORTED_HOSPITALS,
 } from '../data/realisticSeed'
 import type { Booking } from '../data/seed'
+import { lastBookingDate } from './booking'
 import {
   bangkokDateFromMs,
   checkCitizenSlotCapacity,
@@ -926,6 +927,7 @@ export async function handleDemoApiRequest<T>(
     const allBookings = mergeWithOverlayBookings(db)
 
     const local = new Date(Date.parse(appointmentAt) + 7 * 3600000).toISOString()
+    if (local.slice(0, 10) > lastBookingDate()) throw new ApiError(422, 'date', 'BOOKING_TOO_FAR')
     if (!isHourlySlot(local.slice(11, 19))) throw new ApiError(422, 'time', 'BOOKING_NOT_HOURLY')
     if (demoFullHours(db, allBookings, local.slice(0, 10)).includes(Number(local.slice(11, 13)))) throw new ApiError(422, 'time', 'BOOKING_HOUR_FULL')
 
@@ -1048,6 +1050,13 @@ export async function handleDemoApiRequest<T>(
         throw new ApiError(409, undefined, 'RESOURCE_UNAVAILABLE', 'คนขับที่เลือกไม่พร้อมใช้งาน')
       }
 
+      const changed = (body?.bookingChanges as { appointmentAt?: string } | undefined)?.appointmentAt
+      if (changed) {
+        if (bangkokDateFromMs(Date.parse(changed)) > lastBookingDate()) throw new ApiError(422, undefined, 'BOOKING_TOO_FAR')
+        if (Date.parse(changed) <= Date.now()) throw new ApiError(422, undefined, 'APPOINTMENT_TOO_SOON')
+        // Only this copy is changed until every check below passes and saveDb runs.
+        booking.appointmentAt = changed
+      }
       const win = computeBackwardBlockedWindow(booking.appointmentAt, { hospitalName: booking.hospitalName, direction: booking.direction })!
       const waitMin = Number(body?.pickupWaitingMinutes ?? 0) || 0
       const toHome = booking.direction === 'TO_HOME'
@@ -1176,6 +1185,7 @@ export async function handleDemoApiRequest<T>(
           break
         case 'CANCEL':
           booking.status = 'CANCELLED'
+          if (role === 'dispatcher' && cmd.reason) booking.cancellationReason = cmd.reason
           break
         case 'START_TRIP':
           booking.startedAt = new Date().toISOString()

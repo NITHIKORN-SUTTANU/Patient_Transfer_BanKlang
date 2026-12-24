@@ -58,7 +58,8 @@ test('request, proposed schedule and final assignment capture minimized recipien
   // One citizen message per assignment: the proposed schedule sends none.
   expect(await rows(f,booking.id,'SCHEDULE_CONFIRMED')).toHaveLength(0)
   const assigned=await rows(f,booking.id,'ASSIGNED')
-  expect(assigned).toHaveLength(2)
+  // FR-040: drivers get no LINE message.
+  expect(assigned).toHaveLength(1)
   expect(assigned.every(row=>Date.parse(row.message_data.pickupAt!)===Date.parse(booking.schedule!.pickupAt))).toBe(true)
   const requester=assigned.find(row=>row.recipient_id===ids.citizen)!
   await isolate(f,[requester])
@@ -78,12 +79,11 @@ test('request, proposed schedule and final assignment capture minimized recipien
  } finally {await f.close()}
 })
 
-test('reassignment distinguishes removed/new drivers and old authenticated links cannot expose the job',async({page})=>{
+test('reassignment messages only the requester and old authenticated links cannot expose the job',async({page})=>{
  test.setTimeout(60000)
  const f=await startOperationalTestApi()
  try {
   let booking=await f.assigned();await bindings(f)
-  const oldMessage=(await rows(f,booking.id,'ASSIGNED')).find(row=>row.message_data.audience==='driver')!
   const replacement=randomUUID(),account=randomUUID()
   await f.pool.query(`INSERT INTO patient_transfer.users(id,role,display_name,username,password_hash,line_subject)
    SELECT $1,'driver','Synthetic replacement','synthetic-driver2',password_hash,$2 FROM patient_transfer.users WHERE username='synthetic-driver'`,[account,`U${'3'.repeat(32)}`])
@@ -97,22 +97,14 @@ test('reassignment distinguishes removed/new drivers and old authenticated links
   await f.request(`/bookings/${booking.id}`,'driver',undefined,403)
   await f.request(`/bookings/${booking.id}`,'driver2')
   const changed=await rows(f,booking.id,'ASSIGNMENT_CHANGED')
-  expect(changed).toHaveLength(3);expect(new Set(changed.map(row=>row.recipient_id)).size).toBe(3)
-  const removed=changed.find(row=>row.message_data.meaning==='removed')!,newDriver=changed.find(row=>row.message_data.meaning==='assigned')!
-  expect(removed.message_data.pickupAt).toBeNull()
-  expect(new URLSearchParams(removed.message_data.linkPath.split('?')[1]).get('next')).toBe('/driver')
+  expect(changed.map(row=>row.recipient_id)).toEqual([ids.citizen])
   const messages=await send(f,changed)
-  expect(messages.find(row=>row.retryKey===removed.id)!.text).toContain('REMOVED')
-  expect(messages.find(row=>row.retryKey===newDriver.id)!.text).toContain('ASSIGNED')
   expect(messages.every(row=>!row.text.includes('PRIVATE_REASON'))).toBe(true)
-  // A queued earlier assignment must not reveal its timing to a removed driver.
-  await f.pool.query('UPDATE patient_transfer.notifications SET next_attempt_at=$2 WHERE id=$1',[oldMessage.id,f.control.now])
-  expect(await send(f,[oldMessage])).toEqual([])
-  expect((await f.pool.query('SELECT failure_code FROM patient_transfer.notifications WHERE id=$1',[oldMessage.id])).rows[0].failure_code).toBe('RECIPIENT_ACCESS_CHANGED')
-  await openLink(page,f,oldMessage.message_data.linkPath,'synthetic-driver')
+  const link=`/staff/login?next=${encodeURIComponent(`/driver/details?booking=${booking.id}`)}`
+  await openLink(page,f,link,'synthetic-driver')
   await expect(page.getByRole('heading',{name:'ไม่พบงานที่มอบหมายให้คนขับนี้',exact:true})).toBeVisible()
   await expect(page.getByText(booking.patientName)).toHaveCount(0)
-  await openLink(page,f,newDriver.message_data.linkPath,'synthetic-driver2')
+  await openLink(page,f,link,'synthetic-driver2')
   await expect(page.getByText(booking.patientName).first()).toBeVisible()
  } finally {if(!page.isClosed()){await page.unrouteAll({behavior:'wait'});await page.close()}await f.close()}
 })
@@ -134,7 +126,7 @@ test('failure, incident, rejection and cancellation audiences use web alerts and
    }
    booking=await f.command(booking,kind,{reason:'PRIVATE_REASON detailed patient context',...(kind==='REJECT'?{rejectionKind:'other'}:{})},kind==='FAILED_PICKUP'?'driver':'dispatcher')
    const selected=await rows(f,booking.id,`TRIP_${kind}`)
-   expect(selected).toHaveLength(['REJECT','FAILED_PICKUP'].includes(kind)?1:2)
+   expect(selected).toHaveLength(1)
    const messages=await send(f,selected)
    expect(messages).toHaveLength(selected.length)
    expect(messages.every(row=>!row.text.includes('PRIVATE_REASON')&&!row.text.includes(booking.patientName))).toBe(true)
@@ -157,7 +149,7 @@ test('destination, ABORTED and real handover messages preserve distinct outcomes
     booking=await f.request(`/bookings/${booking.id}/destination`,'dispatcher',{eventId:randomUUID(),expectedRevision:booking.revision,expectedExecutionVersion:booking.executionVersion,hospitalId:hospital.id,reason:'PRIVATE_REASON',currentLocation:{latitude:18.60,longitude:99.06,label:'PRIVATE_LOCATION'},confirmedAt:f.control.now,confirmedPhase:booking.status})
     const revised=await rows(f,booking.id,'DESTINATION_CHANGED')
     const messages=await send(f,revised)
-    expect(messages).toHaveLength(2);expect(messages.every(row=>row.text.includes('ปรับโรงพยาบาล'))).toBe(true)
+    expect(messages).toHaveLength(1);expect(messages.every(row=>row.text.includes('ปรับโรงพยาบาล'))).toBe(true)
     expect(revised.every(row=>row.message_data.readyAt===null)).toBe(true)
     booking=await f.command(booking,'ABORT',{reason:'PRIVATE_REASON',endedAt:f.control.now,location:'PRIVATE_LOCATION',disposition:'PRIVATE_DISPOSITION'})
    } else {
@@ -166,7 +158,7 @@ test('destination, ABORTED and real handover messages preserve distinct outcomes
    }
    const selected=await rows(f,booking.id,mode==='abort'?'TRIP_ABORT':'TRIP_CONFIRM_HANDOVER')
    const messages=await send(f,selected)
-   expect(messages).toHaveLength(2)
+   expect(messages).toHaveLength(1)
    expect(messages.filter(item=>item.text.startsWith('เรียน '))).toHaveLength(1)
    for(const item of messages) {
     // Citizens get plain Thai outcomes; the driver message keeps the status code.

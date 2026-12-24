@@ -622,7 +622,7 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       booking=await command(booking,'DEPART_FOR_HOSPITAL',{},'driver2')
       now=stamp('18','08:40');booking=await command(booking,'CONFIRM_HANDOVER',{},'driver2')
       const {rows:notices}=await pool.query("SELECT recipient_id FROM patient_transfer.notifications WHERE booking_id=$1 AND template_key='ASSIGNMENT_CHANGED'",[booking.id])
-      assert.deepEqual(new Set(notices.map(row=>row.recipient_id)),new Set([ids.citizen,ids.driver,ids.driver2]))
+      assert.deepEqual(new Set(notices.map(row=>row.recipient_id)),new Set([ids.citizen]))
       await readyAll('18')
     })
     await t.test('concurrent API assignment leaves exactly one committed reservation',async()=>{

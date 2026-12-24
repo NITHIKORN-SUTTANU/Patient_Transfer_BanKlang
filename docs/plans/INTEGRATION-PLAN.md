@@ -2,6 +2,8 @@
 
 ## Resume here — 29 November 2026
 
+- **Flow audit fixes (24 December 2026, owner request):** staff can cancel an approved or assigned booking and change its appointment time (FR-062, FR-063); late trips can be assigned until 30 minutes after planned arrival (FR-019); bookings stop at 90 days ahead (FR-006); failed sign-ins of one person no longer block everybody behind the hosting proxy (FR-064, `server/sign-in-limit.mjs`). LINE messages go to requesters only (FR-040) and the phone-booking promise is gone (FR-003). No migration. Real API/PostgreSQL checks are in `tests/staff-changes.test.mjs`; screens in the dispatcher and citizen specs. Limitation: a new time must still be 48 hours after the request was sent (database rule), and the sign-in counts are kept in one API process. Reported but not changed: failed-pickup label, unsaved relationship field, same-day duplicate check, per-citizen limit.
+
 - **Citizen booking list (24 December 2026, owner request):** current trips within 7 days show วันนี้, พรุ่งนี้ or อีก N วัน; past trips are smaller cards grouped by month, the latest 5 first with ดูประวัติเพิ่มอีก N รายการ. No filter, because the list loads 100 at a time and a filter could wrongly say nothing was found. Rules: `src/services/citizenBookingList.ts`. No server, database or SRS change.
 
 - **Undo time bar (24 December 2026, owner request):** the bar in the approval undo message was still when animations were switched off on the computer. It now always shrinks with the 5 seconds left, is thicker, and restarts when another trip is approved. No rule change.

@@ -1,4 +1,4 @@
-import { isAppointmentClock } from '../domain/appointmentHours'
+import { isAppointmentClock, MAX_ADVANCE_DAYS } from '../domain/appointmentHours'
 import { getServiceHours } from './municipality'
 import type { TripDirection } from '../domain/direction'
 import { bookingWording } from './bookingWording'
@@ -62,6 +62,9 @@ export function bangkokDate(timestamp = Date.now()) {
 /** e.g. "ศ. 19 ธ.ค. 2569" for a YYYY-MM-DD Bangkok date. */
 export const dayOffLabel = (day: string, long = false) => new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: long ? 'long' : 'short', year: 'numeric' }).format(new Date(`${day}T12:00:00+07:00`))
 export const thaiDate = (date: string, long = false) => date ? new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: long ? 'long' : 'short', year: 'numeric' }).format(new Date(`${date}T12:00:00+07:00`)) : ''
+/** FR-006: the last date that may be booked. */
+export const lastBookingDate = (now = Date.now()) => bangkokDate(now + MAX_ADVANCE_DAYS * 24 * 60 * 60 * 1000)
+export const TOO_FAR_MESSAGE = `จองล่วงหน้าได้ไม่เกิน ${MAX_ADVANCE_DAYS} วัน กรุณาเลือกวันที่ใกล้ขึ้น`
 export function validatePatient(d: BookingDetails, now = Date.now()) {
   const errors: Record<string, string> = {}
   const words = bookingWording(d.direction)
@@ -75,6 +78,7 @@ export function validatePatient(d: BookingDetails, now = Date.now()) {
   }
   if (!d.hospital) errors.hospital = 'กรุณาเลือกโรงพยาบาล'
   if (!d.date) errors.date = words.dateMissing
+  else if (d.date > lastBookingDate(now)) errors.date = TOO_FAR_MESSAGE
   if (!d.time) errors.time = words.timeMissing
   else if (!isAppointmentClock(d.time, getServiceHours())) errors.time = `${words.timeOutside} ${getServiceHours().opensAt}–${getServiceHours().closesAt} น.`
   else if (d.date && !meetsLeadTime(d.date, d.time, now)) errors.time = 'กรุณาจองล่วงหน้าอย่างน้อย 48 ชั่วโมง'

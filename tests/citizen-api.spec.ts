@@ -238,7 +238,8 @@ test('direct route/browser storage cannot bypass consent; refusal persists and o
   await expect(privacyNotice.getByText(fixture.config.noticeText)).toBeVisible()
   await privacyNotice.getByText('ปิด', { exact: true }).click()
   await page.getByRole('button', { name: 'ไม่ยินยอมใช้ข้อมูล', exact: true }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'ต้องยินยอมก่อนจองรถ', exact: true })).toBeVisible()
+  await expect(page.getByText(/จองทางโทรศัพท์|จองรถแทน/)).toHaveCount(0)
   expect(fixture.decisions).toEqual([false])
   await expect(page.getByRole('dialog').getByRole('link', { name: /ติดต่อเทศบาล/ })).toHaveAttribute('href', 'tel:053000000')
   expect(fixture.writes).toEqual([])
@@ -645,4 +646,27 @@ test('my bookings: near dates are labelled, history is grouped by month and long
   await expect(page).toHaveURL(/status\/nov-edge$/)
   await page.goBack()
   await expect(history.getByRole('link')).toHaveCount(8)
+})
+
+test('FR-006 the calendar stops at the 90th day', async ({ page }) => {
+  await setup(page)
+  await consent(page)
+  await page.getByRole('button', { name: /วันนัดหมาย \*/ }).click()
+  const picker = page.getByRole('dialog')
+  await expect(picker).toContainText('จองล่วงหน้าอย่างน้อย 48 ชม. และไม่เกิน 90 วัน')
+  const next = picker.getByRole('button', { name: 'เดือนถัดไป', exact: true })
+  for (let month = 0; month < 3; month++) await next.click()
+  await expect(next).toBeDisabled()
+  await expect(picker.locator('[data-day="12"]')).toBeEnabled()
+  await expect(picker.locator('[data-day="13"]')).toBeDisabled()
+})
+
+test('FR-062 the requester sees why staff cancelled the booking', async ({ page }) => {
+  const fixture = await setup(page)
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [{ id: 'booking', reference: 'BK-1', status: 'CANCELLED', revision: 3, executionVersion: 0, startedAt: null, patientName: 'ผู้ป่วยทดสอบ', requesterName: 'ผู้จองทดสอบ',
+    appointmentAt: '2030-01-20T02:00:00Z', hospitalId: 'hospital', contactPhone: '0800000000', pickupAddress: 'บ้าน', latitude: null, longitude: null, mobility: 'standard', vehicleId: null, driverId: null,
+    incidentOpen: false, resourceHold: false, scheduleReviewRequired: false, villageId: 'village', patientProfileId: null, schedule: null, proposedSchedule: null, cancellationReason: 'ไม่มีรถว่าง' }] } }))
+  await page.goto('/booking/status/booking')
+  await expect(page.getByText('เหตุผลจากเจ้าหน้าที่: ไม่มีรถว่าง', { exact: true })).toBeVisible()
+  expect(fixture.writes).toEqual([])
 })

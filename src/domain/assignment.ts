@@ -6,10 +6,9 @@ import type { ReservedTrip, ScheduleInput, SchedulingContext, SchedulingIssue } 
 export interface AssignmentNotice {
   key: string
   tripId: string
-  recipient: 'citizen' | 'driver'
+  recipient: 'citizen'
   recipientId: string
   event: 'ASSIGNED' | 'ASSIGNMENT_CHANGED'
-  meaning?: 'changed' | 'removed' | 'assigned'
 }
 
 export interface ProductionDispatchState {
@@ -19,11 +18,9 @@ export interface ProductionDispatchState {
   scheduleHistory?: ReservedTrip[]
 }
 
-function notices(trip: ProductionTrip, driverIds: string[], eventId: string, event: AssignmentNotice['event']): AssignmentNotice[] {
-  return [{ key: `${eventId}:citizen:${trip.requesterId}`, tripId: trip.id, recipient: 'citizen', recipientId: trip.requesterId, event },
-    ...[...new Set(driverIds)].map(id => ({ key: `${eventId}:driver:${id}`, tripId: trip.id, recipient: 'driver' as const, recipientId: id, event,
-      meaning:event==='ASSIGNMENT_CHANGED'&&new Set(driverIds).size>1?id===trip.driverId?'assigned' as const:'removed' as const:'changed' as const }))]
-}
+/** FR-040: only the requester gets a LINE message. */
+const notice = (trip: ProductionTrip, eventId: string, event: AssignmentNotice['event']): AssignmentNotice =>
+  ({ key: `${eventId}:citizen:${trip.requesterId}`, tripId: trip.id, recipient: 'citizen', recipientId: trip.requesterId, event })
 
 export function modifyProductionTrip(
   state: ProductionDispatchState, input: ScheduleInput, actor: TripActor, eventId: string, at: string,
@@ -60,7 +57,7 @@ export function modifyProductionTrip(
   return { ok: true, state: {
     ...state, trips: state.trips.map(current => current.id === trip.id ? modified : current), scheduling: result.context,
     scheduleHistory: [...(state.scheduleHistory ?? []), structuredClone(previous)],
-    outbox: [...(state.outbox ?? []), ...notices(modified, [trip.driverId!, input.driverId], eventId, 'ASSIGNMENT_CHANGED')],
+    outbox: [...(state.outbox ?? []), notice(modified, eventId, 'ASSIGNMENT_CHANGED')],
   } }
 }
 export type AssignmentResult =
@@ -82,5 +79,5 @@ export function assignProductionTrip(
   const result = confirmReservation(state.scheduling, input, at)
   if (!result.ok) return { ok: false, state, issues: result.issues }
   return { ok: true, state: { ...state, trips: state.trips.map(current => current.id === trip.id ? assigned : current), scheduling: result.context,
-    outbox: [...(state.outbox ?? []), ...notices(assigned, [input.driverId], eventId, 'ASSIGNED')] } }
+    outbox: [...(state.outbox ?? []), notice(assigned, eventId, 'ASSIGNED')] } }
 }

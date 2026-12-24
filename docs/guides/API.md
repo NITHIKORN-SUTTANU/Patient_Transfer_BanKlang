@@ -80,7 +80,7 @@ The original driver screens now use this API through verified roster identity. D
 | `GET /api/bookings` | Citizen/driver/dispatcher | Return a scoped page of up to 100 bookings with `nextCursor`; optional `?cursor=` |
 | `GET /api/bookings/:id` | Owner/assigned driver/dispatcher | Read operational booking details |
 | `POST /api/bookings/:id/commands` | Command-specific role | Approval, rejection, cancellation, driver milestones, incidents, corrections, readiness, or ABORTED |
-| `GET /api/bookings/:id/resource-options` | Dispatcher | FR-061 advice: `{timesKnown, vehicles, drivers}`, each `{id, status, trips, otherAppointmentAt?}` best first. `status` is `FREE`, `OVERLAP`, `HELD`, `HOUR_GAP`, `CAPABILITY`, `DAY_OFF` or `INACTIVE`. Reserves nothing; 409 unless the booking is APPROVED, SCHEDULED, ASSIGNED or PICKING_UP |
+| `GET /api/bookings/:id/resource-options` | Dispatcher | FR-061 advice (optional `appointmentAt` for a new time, FR-063): `{timesKnown, vehicles, drivers}`, each `{id, status, trips, otherAppointmentAt?}` best first. `status` is `FREE`, `OVERLAP`, `HELD`, `HOUR_GAP`, `CAPABILITY`, `DAY_OFF` or `INACTIVE`. Reserves nothing; 409 unless the booking is APPROVED, SCHEDULED, ASSIGNED or PICKING_UP |
 | `POST /api/bookings/:id/schedule` | Dispatcher | Validate a non-reserving schedule and move APPROVED to SCHEDULED |
 | `POST /api/bookings/:id/assignment` | Dispatcher | Revalidate and atomically assign a SCHEDULED booking |
 | `POST /api/bookings/:id/modification` | Dispatcher | Validate an audited pre-pickup replacement; retain old schedule history |
@@ -227,7 +227,7 @@ Repeat npm run test:notifications:integration for exact due boundaries, later pr
 
 ### Event-specific notification messages and dispatcher work alerts
 
-New notification rows snapshot a versioned, allowlisted event payload inside the booking transaction. Request receipt goes to the requester; final assignment, schedule/assignment changes, destination revision, cancellation/rejection where applicable, incidents/resolution, completion and ABORT go to the requester and intended current/affected driver. Failed pickup sends the requester its distinct cancellation/readiness outcome; the reporting driver receives the committed command response. Ordinary reporting-driver milestones do not add redundant LINE acknowledgement messages. Dispatchers receive authenticated web alerts rather than synthetic/unverified staff LINE recipients.
+New notification rows snapshot a versioned, allowlisted event payload inside the booking transaction. Every LINE message goes to the requester only (FR-040): request receipt, assignment and its changes, destination revision, cancellation or rejection, failed pickup, incidents, completion and ABORT. No message is created for drivers. Dispatchers receive authenticated web alerts rather than synthetic/unverified staff LINE recipients.
 
 Reassignment gives the owner a change notice, the old driver an explicit REMOVED notice without pickup timing or old-job detail link, and the new driver an ASSIGNED notice with confirmed pickup timing. An unchanged driver receives one changed-assignment notice. Roster IDs resolve to verified account IDs before canonical event/recipient deduplication; the owner view takes precedence if one account is reached through multiple audiences. Request receipts use a separate identity namespace so choosing the booking UUID as a later event UUID cannot suppress that event.
 

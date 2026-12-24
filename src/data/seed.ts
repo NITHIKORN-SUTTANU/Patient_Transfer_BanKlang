@@ -23,7 +23,7 @@ export interface DemoSchedule {
   preparationMinutes?: 20
   calculation: 'demo-manual-v1' | 'server-verified-v1'
 }
-export interface Booking { id: string; patientName: string; appointmentAt: string; status: BookingStatus; vehicleId?: string; driverId?: string; details?: BookingDetails; createdAt?: string; reviewedAt?: string; rejectionReason?: string; assignedAt?: string; schedule?: DemoSchedule; driverProgress?: DriverProgress; scheduleReview?: { requestedAt: string }; cancellation?: { at: string; by: 'citizen' | 'driver'; reason: string } }
+export interface Booking { id: string; patientName: string; appointmentAt: string; status: BookingStatus; vehicleId?: string; driverId?: string; details?: BookingDetails; createdAt?: string; reviewedAt?: string; rejectionReason?: string; assignedAt?: string; schedule?: DemoSchedule; driverProgress?: DriverProgress; scheduleReview?: { requestedAt: string }; cancellation?: { at: string; by: 'citizen' | 'driver' | 'dispatcher'; reason: string } }
 export interface Vehicle { id: string; label: string; active: boolean; vehicleType?: string; support?: string }
 export interface Driver { id: string; name: string; active: boolean; accountId?: string; phone?: string }
 export type AdminRole = 'Dispatcher' | 'Driver' | 'Admin'

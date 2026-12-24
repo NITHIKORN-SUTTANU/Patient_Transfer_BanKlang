@@ -42,19 +42,20 @@ test('citizen messages greet the LINE recipient by name and name the appointment
  assert.equal(messageSnapshot(row,'ASSIGNED','driver',now).hospitalName,undefined)
  assert.equal(messageSnapshot({...row,destination_history:[{hospitalName:'โรงพยาบาลปลายทางใหม่'}]},'DESTINATION_CHANGED','citizen',now).hospitalName,'โรงพยาบาลปลายทางใหม่')
 })
-test('enqueue deduplicates resolved account identity across roster and owner roles',async()=>{
+test('enqueue sends one message to the requester and refuses a driver audience',async()=>{
  const notifications=[],alerts=[]
  const client={query:async(sql,values)=>{
   if(sql.startsWith('SELECT b.*'))return {rows:[row]}
-  if(sql.startsWith('SELECT user_id'))return {rows:[{user_id:'owner'}]}
   if(sql.includes('INSERT INTO patient_transfer.notifications'))notifications.push(values)
   else if(sql.includes('INSERT INTO patient_transfer.dispatcher_alerts'))alerts.push(values)
   else throw new Error('Unexpected query')
   return {rows:[],rowCount:1}
  }}
- await enqueue(client,row,[{recipient:'driver',recipientId:'roster',event:'ASSIGNED'},{recipient:'citizen',recipientId:'owner',event:'ASSIGNED'}],'event',now)
+ await enqueue(client,row,[{recipient:'citizen',recipientId:'owner',event:'ASSIGNED'},{recipient:'citizen',recipientId:'owner',event:'ASSIGNED'}],'event',now)
  assert.equal(notifications.length,1);assert.equal(notifications[0][1],'owner');assert.equal(notifications[0][6].audience,'citizen')
  assert.equal(notifications[0][3],'event:recipient:owner');assert.equal(alerts.length,1)
+ await assert.rejects(enqueue(client,row,[{recipient:'driver',recipientId:'roster',event:'ASSIGNED'}],'event',now),/audience/)
+ assert.equal(notifications.length,1)
 })
 test('FR-058 a trip home reads as a trip home in every message; other messages are unchanged',()=>{
  const events=['REQUEST_RECEIVED','TRIP_APPROVE','TRIP_UNDO_APPROVE','SCHEDULE_CONFIRMED','ASSIGNED','ASSIGNMENT_CHANGED','TRIP_REJECT','TRIP_CANCEL','TRIP_FAILED_PICKUP','TRIP_REPORT_INCIDENT','TRIP_RESOLVE_INCIDENT',

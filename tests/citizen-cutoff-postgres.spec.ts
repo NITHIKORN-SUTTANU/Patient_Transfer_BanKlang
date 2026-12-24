@@ -74,7 +74,7 @@ test('original dispatcher schedules and assigns after the cutoff using the origi
   }
 })
 
-test('real citizen intake accepts exactly 48 hours in equivalent timezones, rejects one millisecond short and has no advance cap', async () => {
+test('real citizen intake accepts exactly 48 hours in equivalent timezones, rejects one millisecond short and stops after 90 days', async () => {
   const f = await startOperationalTestApi(providers)
   try {
     f.control.now = '2030-01-13T02:00:00.000Z'
@@ -97,7 +97,9 @@ test('real citizen intake accepts exactly 48 hours in equivalent timezones, reje
       expect(result.error).toContain('48-hour notice and explicit timezone')
       expect(await recoveryFingerprint(f.pool)).toEqual(before)
     }
-    for (const appointmentAt of ['2030-01-15T09:00:00+07:00', '2030-01-15T02:00:00Z', '2035-01-15T09:00:00+07:00']) {
+    const tooFar = await request('/bookings', { ...payload, appointmentAt: '2030-04-14T08:00:00+07:00' }, 422)
+    expect(tooFar.details.code).toBe('BOOKING_TOO_FAR')
+    for (const appointmentAt of ['2030-01-15T09:00:00+07:00', '2030-01-15T02:00:00Z', '2030-04-13T16:00:00+07:00']) {
       const booking = await request('/bookings', { ...payload, appointmentAt }, 201)
       const row = (await f.pool.query('SELECT * FROM patient_transfer.bookings WHERE id=$1', [booking.id])).rows[0]
       expect(row.requester_id).toBe(user.id)
@@ -106,8 +108,8 @@ test('real citizen intake accepts exactly 48 hours in equivalent timezones, reje
       expect(row.submitted_at.toISOString()).toBe(f.control.now)
       expect(row.appointment_at.getTime()).toBe(Date.parse(appointmentAt))
       const lead = row.appointment_at.getTime() - row.submitted_at.getTime()
-      if (appointmentAt.startsWith('2030')) expect(lead).toBe(48 * 3600000)
-      else expect(lead).toBeGreaterThan(365 * 24 * 3600000)
+      if (appointmentAt.startsWith('2030-01')) expect(lead).toBe(48 * 3600000)
+      else expect(lead).toBeGreaterThan(90 * 24 * 3600000)
       expect((await request(`/bookings/${booking.id}`)).id).toBe(booking.id)
       await f.request(`/bookings/${booking.id}`, 'citizen', undefined, 403)
     }

@@ -2,6 +2,8 @@
 export const APPOINTMENT_OPEN = '08:00'
 export const APPOINTMENT_CLOSE = '16:00'
 export const MIN_SERVICE_WINDOW_MINUTES = 120
+/** FR-006: the last day anyone may book is this many Bangkok days after today. */
+export const MAX_ADVANCE_DAYS = 90
 
 export interface ServiceHours { opensAt: string; closesAt: string }
 export const DEFAULT_SERVICE_HOURS: ServiceHours = { opensAt: APPOINTMENT_OPEN, closesAt: APPOINTMENT_CLOSE }
