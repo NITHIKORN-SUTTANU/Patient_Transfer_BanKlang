@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { ids, startOperationalTestApi } from './helpers/operational-postgres'
 import { syntheticPassword } from './helpers/admin-postgres.mjs'
 import { newToken, tokenHash } from '../server/auth.mjs'
+import { staffHeaders } from './helpers/staff-cookie'
 
 test.use({ actionTimeout: 10000 })
 test.beforeEach(() => test.skip(!process.env.DATABASE_TEST_ADMIN_URL, 'Local test PostgreSQL required'))
@@ -118,11 +119,8 @@ test('separate dispatcher sessions reject a stale approval beyond the first page
     await cloneRequests(f, seed.id)
     const target = (await f.pool.query('SELECT id,patient_name FROM patient_transfer.bookings ORDER BY appointment_at DESC,id DESC LIMIT 1')).rows[0]
     const pages = await Promise.all(contexts.map(context => context.newPage()))
-    const credentials: string[] = []
     for (const page of pages) {
-      const initialRead = page.waitForRequest(r => new URL(r.url()).pathname === '/api/bookings')
       await openStaff(page, f.base)
-      credentials.push((await initialRead).headers().authorization)
       await openLastRequestPage(page)
       const card = page.getByRole('row').filter({ has: page.getByText(target.patient_name, { exact: true }) })
       await expect(card).toBeVisible()
@@ -150,11 +148,13 @@ test('separate dispatcher sessions reject a stale approval beyond the first page
     await refreshed
     await expect(b.getByRole('button', { name: 'โหลดข้อมูลล่าสุด', exact: true })).toBeEnabled()
     const cursor = (await f.request('/bookings')).nextCursor
+    const headers = await staffHeaders(b)
+    const nextPage = () => fetch(`${f.base}/api/bookings?cursor=${encodeURIComponent(cursor)}`, { headers })
+    expect((await nextPage()).status).toBe(200)
     const accounts = await f.request('/admin/accounts', 'admin')
     const dispatcher = accounts.accounts.find(account => account.role === 'dispatcher')
     await f.request(`/admin/accounts/${dispatcher.id}`, 'admin', { name: dispatcher.name, username: dispatcher.username, role: dispatcher.role, active: false, expectedRevision: dispatcher.revision, reason: 'Synthetic revocation between page requests' })
-    const revoked = await fetch(`${f.base}/api/bookings?cursor=${encodeURIComponent(cursor)}`, { headers: { Authorization: credentials[1] } })
-    expect(revoked.status).toBe(401)
+    expect((await nextPage()).status).toBe(401)
     await b.getByRole('button', { name: 'โหลดข้อมูลล่าสุด', exact: true }).click()
     await expect(b).toHaveURL(/staff\/login/)
     await expect(b.getByText(target.patient_name, { exact: true })).toHaveCount(0)

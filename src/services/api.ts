@@ -3,13 +3,15 @@ import { isInteractiveDemoActive } from './interactiveDemo'
 
 export { ApiError }
 
-// Same-origin API; prototype records and browser cookies are never submitted.
-async function request(path: string, options: { token?: string; body?: unknown; timeoutMs?: number } = {}): Promise<Response> {
+// Same-origin API; prototype records are never submitted. Only staff requests use the browser's session cookie
+// (FR-066), with the header that tells the API this page sent them.
+interface RequestOptions { token?: string; staffCookie?: boolean; body?: unknown }
+async function request(path: string, options: RequestOptions & { timeoutMs?: number } = {}): Promise<Response> {
   const response = await fetch(`/api${path}`, {
     method: options.body === undefined ? 'GET' : 'POST',
-    headers: { Accept: 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
+    headers: { Accept: 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}), ...(options.staffCookie ? { 'X-Staff-Session': 'cookie' } : {}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(options.timeoutMs ?? 15000),
+    credentials: options.staffCookie ? 'same-origin' : 'omit', cache: 'no-store', signal: AbortSignal.timeout(options.timeoutMs ?? 15000),
   })
   if (!response.ok) {
     const failure = await response.json().catch(() => null)
@@ -25,14 +27,14 @@ async function request(path: string, options: { token?: string; body?: unknown; 
   }
   return response
 }
-export async function apiRequest<T>(path: string, options: { token?: string; body?: unknown } = {}): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (isInteractiveDemoActive()) {
     const { handleDemoApiRequest } = await import('./demoApiBackend')
     return handleDemoApiRequest<T>(path, options)
   }
   return (await request(path,options)).json() as Promise<T>
 }
-export async function apiDownload(path: string, options: {token: string; body: unknown}): Promise<{blob:Blob;filename:string}> {
+export async function apiDownload(path: string, options: RequestOptions): Promise<{blob:Blob;filename:string}> {
   if (isInteractiveDemoActive()) {
     const { handleDemoApiDownload } = await import('./demoApiBackend')
     return handleDemoApiDownload(path, options.body)

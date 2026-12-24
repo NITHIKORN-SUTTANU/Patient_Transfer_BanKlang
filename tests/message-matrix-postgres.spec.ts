@@ -4,6 +4,7 @@ import {startOperationalTestApi,ids} from './helpers/operational-postgres'
 import {syntheticPassword} from './helpers/admin-postgres.mjs'
 import {deliverNotifications} from '../server/notifications.mjs'
 import {newToken,tokenHash} from '../server/auth.mjs'
+import { forgetStaff } from './helpers/staff-cookie'
 
 test.use({actionTimeout:10000})
 test.beforeEach(()=>test.skip(!process.env.DATABASE_TEST_ADMIN_URL,'Run npm run test:messages:integration with a local test database configured'))
@@ -43,6 +44,7 @@ async function openLink(page:Page,f:Fixture,path:string,username:string) {
   catch{throw new Error(`Ephemeral message-link API request failed: ${url.pathname}`)}
  })
  await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/,route=>route.abort())
+ await forgetStaff(page)
  await page.goto(path)
  await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill(username)
  await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)

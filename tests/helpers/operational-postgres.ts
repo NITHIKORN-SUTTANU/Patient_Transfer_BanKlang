@@ -4,6 +4,7 @@ import { startAdminTestApi, syntheticPassword } from './admin-postgres.mjs'
 import { newToken, tokenHash } from '../../server/auth.mjs'
 import { ApiError } from '../../server/errors.mjs'
 import type { ApiBooking } from '../../src/services/dispatcherApi'
+import { forgetStaff } from './staff-cookie'
 
 export const ids = { citizen:'00000000-0000-4000-8000-000000000001', hospital:'40000000-0000-4000-8000-000000000001', village:'30000000-0000-4000-8000-000000000001', depot:'20000000-0000-4000-8000-000000000001', vehicle:'50000000-0000-4000-8000-000000000001', driver:'60000000-0000-4000-8000-000000000001' }
 
@@ -71,6 +72,7 @@ export async function startOperationalTestApi(providers: { liffId?: string; veri
       catch {throw new Error(`Ephemeral configuration API request failed: ${url.pathname}`)}
     })
     await page.route(/https:\/\/.*(?:map|tile|openstreetmap|arcgis).*/,route=>route.abort())
+    await forgetStaff(page)
     await page.goto('/staff/login?next=%2Fdispatcher%2Ftracking')
     await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill('synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)

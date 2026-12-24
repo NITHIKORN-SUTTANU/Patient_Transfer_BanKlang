@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { startOperationalTestApi, ids } from './helpers/operational-postgres'
 import { syntheticPassword } from './helpers/admin-postgres.mjs'
 import { recoveryFingerprint } from '../scripts/database/recovery.mjs'
+import { forgetStaff, staffHeaders } from './helpers/staff-cookie'
 
 test.use({ actionTimeout: 10000 })
 test.beforeEach(() => test.skip(!process.env.DATABASE_TEST_ADMIN_URL, 'Local test database required'))
@@ -13,7 +14,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
   const contexts = await Promise.all(Array.from({ length: 4 }, () => browser.newContext()))
   let release!: () => void
   const barrier = new Promise<void>(resolve => { release = resolve })
-  type Attempt = { page: Page; body: Record<string, unknown>; authorization: string }
+  type Attempt = { page: Page; body: Record<string, unknown>; headers: Record<string, string> }
   const attempts: Attempt[] = []
   try {
     const dispatcher2 = randomUUID(), driver2Account = randomUUID(), driver2 = randomUUID()
@@ -35,7 +36,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
       await page.route('**/api/**', async route => {
         const request = route.request(), url = new URL(request.url())
         if (url.pathname.endsWith('/modification') && request.method() === 'POST') {
-          attempts.push({ page, body: request.postDataJSON(), authorization: request.headers().authorization })
+          attempts.push({ page, body: request.postDataJSON(), headers: await staffHeaders(page) })
           if (attempts.length === 2) release()
           await barrier
         }
@@ -76,7 +77,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
     const results = await Promise.all(responses)
     expect(results.map(response => response.status()).sort()).toEqual([200, 409])
     expect(attempts).toHaveLength(2)
-    expect(new Set(attempts.map(row => row.authorization)).size).toBe(2)
+    expect(new Set(attempts.map(row => row.headers.Cookie)).size).toBe(2)
     expect(attempts.every(row => row.body.expectedRevision === original.revision)).toBe(true)
     const winnerIndex = results.findIndex(response => response.status() === 200), loserIndex = 1 - winnerIndex
     const loser = [a, b][loserIndex], winner = [a, b][winnerIndex]
@@ -113,7 +114,7 @@ test('concurrent original dispatcher reassignments commit once, retain losing in
     // A second explicit stale request must leave every application table unchanged.
     const committed = await recoveryFingerprint(f.pool)
     const staleAttempt = attempts.find(attempt => attempt.page === loser)!
-    const stale = await fetch(`${f.base}/api/bookings/${original.id}/modification`, { method: 'POST', headers: { Authorization: staleAttempt.authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...staleAttempt.body, eventId: randomUUID() }) })
+    const stale = await fetch(`${f.base}/api/bookings/${original.id}/modification`, { method: 'POST', headers: { ...staleAttempt.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...staleAttempt.body, eventId: randomUUID() }) })
     expect(stale.status).toBe(409)
     expect(await recoveryFingerprint(f.pool)).toEqual(committed)
     const oldWrite = oldDriver.waitForResponse(response => response.url().endsWith('/commands') && response.request().method() === 'POST')
@@ -177,6 +178,7 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
     }
     async function staff(page: Page, username: string, path: string) {
       await wire(page)
+      await forgetStaff(page)
       await page.goto(`/staff/login?next=${encodeURIComponent(path)}`)
       await page.getByLabel('ชื่อผู้ใช้', { exact: true }).fill(username)
       await page.getByLabel('รหัสผ่าน', { exact: true }).fill(syntheticPassword)
@@ -208,7 +210,8 @@ for (const variant of ['both', 'driver', 'vehicle', 'driver-incident'] as const)
     if (incident) {
       // Keep the old pickup confirmation open while a second real session reports.
       f.control.now = '2030-01-15T00:51:00.000Z'
-      const reporter = await oldDriver.context().newPage()
+      contexts.push(await browser.newContext())
+      const reporter = await contexts.at(-1)!.newPage()
       await staff(reporter, 'synthetic-driver', `/driver/status?booking=${booking.id}`)
       await reporter.getByRole('button', { name: 'รายงานเหตุขัดข้อง', exact: true }).click()
       await reporter.getByRole('textbox', { name: 'เหตุผลที่รายงาน (ต้องระบุ)', exact: true }).fill(incidentReason)

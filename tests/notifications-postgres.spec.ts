@@ -3,6 +3,7 @@ import {test,expect,type Page} from '@playwright/test'
 import {startOperationalTestApi,ids} from './helpers/operational-postgres'
 import {syntheticPassword} from './helpers/admin-postgres.mjs'
 import {deliverNotifications as deliverRaw} from '../server/notifications.mjs'
+import { forgetStaff } from './helpers/staff-cookie'
 const deliverNotifications=(...args:Parameters<typeof deliverRaw>)=>deliverRaw(args[0],args[1],{publicAppUrl:'https://municipality.example',...args[2]})
 
 test.use({actionTimeout:10000})
@@ -26,6 +27,7 @@ async function fixture() {
       try {await route.fulfill({response:await route.fetch({url:`${f.base}${url.pathname}${url.search}`})})}
       catch {throw new Error(`Ephemeral notification API request failed: ${url.pathname}`)}
     })
+    await forgetStaff(page)
     await page.goto(`/staff/login?next=${encodeURIComponent(admin?'/admin':'/dispatcher/tracking')}`)
     await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill(admin?'synthetic-admin':'synthetic-dispatcher')
     await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)

@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test'
 import { startOperationalTestApi, ids } from './helpers/operational-postgres'
 import { syntheticPassword } from './helpers/admin-postgres.mjs'
 import { recoveryFingerprint } from '../scripts/database/recovery.mjs'
+import { staffHeaders } from './helpers/staff-cookie'
 
 test.use({ actionTimeout: 10000 })
 test.beforeEach(() => test.skip(!process.env.DATABASE_TEST_ADMIN_URL, 'Local test database required'))
@@ -713,7 +714,7 @@ for (const conflict of ['crew', 'vehicle', 'driver'] as const) test(`two origina
   const contexts = await Promise.all([browser.newContext(), browser.newContext()])
   let release!: () => void
   const barrier = new Promise<void>(resolve => { release = resolve })
-  const attempts: { eventId: string; authorization: string; body: Record<string, unknown> }[] = []
+  const attempts: { eventId: string; headers: Record<string, string>; body: Record<string, unknown> }[] = []
   try {
     const dispatcher2 = randomUUID(), driverAccount = randomUUID(), driver2 = randomUUID()
     const vehicle2 = '50000000-0000-4000-8000-000000000002'
@@ -745,7 +746,7 @@ for (const conflict of ['crew', 'vehicle', 'driver'] as const) test(`two origina
         const request = route.request(), url = new URL(request.url())
         if (url.pathname.endsWith('/assignment') && request.method() === 'POST' && attempts.length < 2) {
           const body = request.postDataJSON()
-          attempts.push({ eventId: body.eventId, authorization: request.headers().authorization, body })
+          attempts.push({ eventId: body.eventId, headers: await staffHeaders(page), body })
           if (attempts.length === 2) release()
           await barrier
         }
@@ -774,7 +775,7 @@ for (const conflict of ['crew', 'vehicle', 'driver'] as const) test(`two origina
     await Promise.all(pages.map(page => page.getByRole('button', { name: 'ยืนยันการมอบหมาย', exact: true }).click()))
     const results = await Promise.all(responses)
     expect(results.map(r => r.status()).sort()).toEqual([200, 409])
-    expect(new Set(attempts.map(a => a.authorization)).size).toBe(2)
+    expect(new Set(attempts.map(a => a.headers.Cookie)).size).toBe(2)
     const winnerIndex = results.findIndex(r => r.status() === 200), loserIndex = 1 - winnerIndex
     const winner = await f.snapshot(bookings[winnerIndex].id), loser = pages[loserIndex], losingBooking = bookings[loserIndex]
     expect(winner.booking.status).toBe('ASSIGNED')
@@ -797,7 +798,7 @@ for (const conflict of ['crew', 'vehicle', 'driver'] as const) test(`two origina
     // Repeating the losing command cannot leave a partial write in any application table.
     const fingerprint = await recoveryFingerprint(f.pool)
     const failed = attempts.find(a => a.eventId === results[loserIndex].request().postDataJSON().eventId)!
-    const retry = await fetch(`${f.base}/api/bookings/${losingBooking.id}/assignment`, { method: 'POST', headers: { Authorization: failed.authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...failed.body, eventId: randomUUID() }) })
+    const retry = await fetch(`${f.base}/api/bookings/${losingBooking.id}/assignment`, { method: 'POST', headers: { ...failed.headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...failed.body, eventId: randomUUID() }) })
     expect(retry.status).toBe(409)
     expect(await recoveryFingerprint(f.pool)).toEqual(fingerprint)
     await loser.getByRole('button', { name: /^รถรับส่ง:/ }).click()

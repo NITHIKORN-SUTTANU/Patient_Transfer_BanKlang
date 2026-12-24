@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useInteractiveDemo } from '../services/interactiveDemo'
 import { staffSession, useStaffSession } from '../services/staffSession'
-import { BookingHeader } from './BookingUI'
+import { BookingButton, BookingHeader } from './BookingUI'
 
 export function RequireStaff({ role, children }: { role: 'dispatcher' | 'driver' | 'admin'; children: ReactNode }) {
   const session = useStaffSession()
@@ -17,9 +17,14 @@ export function RequireStaff({ role, children }: { role: 'dispatcher' | 'driver'
     }
   }, [needsDemoAutoLogin, role])
 
+  const restore = demo.active ? undefined : session.restore
+  useEffect(() => { if (restore === 'needed') void staffSession.restore() }, [restore])
+
   if (needsDemoAutoLogin) {
     return <div className="booking-shell"><main className="booking-screen"><Loading page>กำลังเปิดโหมดสาธิต…</Loading></main></div>
   }
+  if (restore === 'failed') return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="เชื่อมต่อระบบไม่ได้" /><p role="alert">ท่านยังไม่ได้ออกจากระบบ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</p><BookingButton onClick={() => void staffSession.restore()}>ลองใหม่</BookingButton></main></div>
+  if (restore) return <div className="booking-shell"><main className="booking-screen"><Loading page>กำลังเปิดบัญชีเจ้าหน้าที่…</Loading></main></div>
   if (!session.user) return <Navigate to={`/staff/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
   if (session.user.role !== role) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="ไม่มีสิทธิ์เข้าถึงหน้านี้" /><a href="/staff/login">กลับไปบัญชีเจ้าหน้าที่</a></main></div>
   return children

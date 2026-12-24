@@ -3,6 +3,7 @@ import { test,expect } from '@playwright/test'
 import { startOperationalTestApi,ids } from './helpers/operational-postgres'
 import { syntheticPassword } from './helpers/admin-postgres.mjs'
 import type { ApiBooking } from '../src/services/dispatcherApi'
+import { forgetStaff } from './helpers/staff-cookie'
 
 test.use({actionTimeout:10000})
 test.beforeEach(()=>test.skip(!process.env.DATABASE_TEST_ADMIN_URL,'Run npm run test:destination:integration with a local test database configured'))
@@ -83,6 +84,7 @@ test('dispatcher changes an onboard destination through original screens; driver
     await expect(f.pool.query('UPDATE patient_transfer.trip_route_legs SET reason=$2 WHERE id=$1',[after.legs[0].id,'Rewrite history'])).rejects.toMatchObject({code:'55000'})
     const owner=await f.request(`/bookings/${row.id}`,'citizen')
     expect(owner.hospitalName).toBe(f.hospital.name);expect(owner.appointmentAt).toBe(f.booking.appointmentAt)
+    await forgetStaff(page)
     await page.goto('/staff/login?next=%2Fdriver')
     await page.getByLabel('ชื่อผู้ใช้',{exact:true}).fill('synthetic-driver')
     await page.getByLabel('รหัสผ่าน',{exact:true}).fill(syntheticPassword)

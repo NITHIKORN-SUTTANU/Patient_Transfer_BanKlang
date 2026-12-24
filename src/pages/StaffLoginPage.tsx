@@ -1,4 +1,4 @@
-import { Busy } from '../components/Loading'
+import { Busy, Loading } from '../components/Loading'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { BookingButton, BookingHeader } from '../components/BookingUI'
@@ -17,6 +17,8 @@ const destinationFor = (role: keyof typeof homes, next: string | null) => next &
 export function StaffLoginPage() {
   const session = useStaffSession()
   const navigate = useNavigate()
+  const restoring = session.restore === 'needed'
+  useEffect(() => { if (restoring) void staffSession.restore() }, [restoring])
   const [params] = useSearchParams()
   const next = params.get('next')
   const [username, setUsername] = useState('')
@@ -51,7 +53,7 @@ export function StaffLoginPage() {
       {session.user.role === 'dispatcher' && <Link className="booking-button" to={destinationFor(session.user.role, next)}>เปิดหน้าจัดรถ</Link>}
       {session.user.role === 'driver' && <Link className="booking-button" to={destinationFor(session.user.role, next)}>เปิดหน้าคนขับ</Link>}
       {session.user.role === 'admin' && <Link className="booking-button" to={destinationFor(session.user.role, next)}>เปิดหน้าผู้ดูแลระบบ</Link>}
-    </> : <form className="staff-login-form" noValidate onSubmit={event => { event.preventDefault(); void signIn() }}>
+    </> : restoring ? <Loading page>กำลังเปิดบัญชีเจ้าหน้าที่…</Loading> : <form className="staff-login-form" noValidate onSubmit={event => { event.preventDefault(); void signIn() }}>
       <div className="booking-field staff-password-field">
         <label htmlFor="staff-username">ชื่อผู้ใช้</label>
         <input ref={usernameInput} id="staff-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={120} value={username} disabled={session.busy} aria-invalid={!!fieldErrors.username} aria-describedby={fieldErrors.username ? 'staff-username-error' : undefined} onChange={event => { setUsername(event.target.value); setFieldErrors(current => ({ ...current, username: undefined })) }} />
