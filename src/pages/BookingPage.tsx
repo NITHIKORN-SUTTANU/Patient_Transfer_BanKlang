@@ -23,6 +23,10 @@ import { applyProfile, canCitizenCancel, citizenBooking, intakeFields, profileFi
 import { dispatchDate, dispatchTime } from '../services/dispatch'
 import '../booking.css'
 
+/** FR-067: the same interval as the driver and dispatcher pages. */
+const AUTO_UPDATE_MS = 25_000
+const finishedStatuses = ['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED']
+
 const TERMINAL_STATUSES = new Set(['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED'])
 // Citizens look for their next trip first: unfinished bookings by nearest appointment, then finished ones newest first.
 function citizenListGroups<T extends { apiStatus?: string; appointmentAt: string }>(bookings: T[]) {
@@ -76,6 +80,8 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   const fullHours = slots.date === draft.date ? slots.fullHours : []
   const chosenHourFull = !!draft.time && fullHours.includes(Number(draft.time.slice(0, 2)))
   const [cancelError, setCancelError] = useState('')
+  const [updated, setUpdated] = useState<{ at: string; stale: boolean } | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   const [cancelConfirmId, setCancelConfirmId] = useState<string | null>(null)
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const [consentDeclined, setConsentDeclined] = useState(false)
@@ -117,11 +123,45 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
       if (!active) return
       setLoadError(''); setCatalog(master); setProfiles(savedProfiles.profiles)
       setHasMore(bookings.hasMore)
+      setUpdated({ at: new Date().toISOString(), stale: false }); setAnnouncement('')
       setRows(detail ? [...bookings.bookings.filter(row => row.id !== detail.id), detail] : bookings.bookings)
     }).catch(error => { if (active) { setRows([]); setLoadError(citizenError(error)) } }).finally(() => { if (active) setLoadedKey(requestKey) })
     return () => { active = false }
   // Revalidate each detail/status/cancellation entry, without reloading on draft edits.
   }, [session.user, detailId, requestKey, pages])
+  // FR-067: follow changes quietly while a status or list is on screen. Forms, the cancellation confirmation and
+  // finished bookings never refresh.
+  const autoUpdate = !!session.user && !loading && !loadError && !(detailId && cancelConfirmId === detailId)
+    && (screen === 'bookings' || (screen === 'status' && !!savedRow && !finishedStatuses.includes(savedRow.status)))
+  useEffect(() => {
+    if (!autoUpdate) return
+    let active = true, checking = false
+    const check = async () => {
+      if (checking || document.visibilityState === 'hidden') return
+      checking = true
+      try {
+        const next = detailId
+          ? { bookings: [await citizenRequest<CitizenBooking>(`/bookings/${encodeURIComponent(detailId)}`)], hasMore: null }
+          : await bookingPages<CitizenBooking>(citizenRequest, '/bookings', pages)
+        if (!active) return
+        const changed = next.bookings.filter(row => rows.some(old => old.id === row.id && bookingStatusLabel(citizenBooking(old, catalog)) !== bookingStatusLabel(citizenBooking(row, catalog))))
+        if (changed.length) setAnnouncement(changed.map(row => `${row.patientName}: ${bookingStatusLabel(citizenBooking(row, catalog))}`).join(', '))
+        setUpdated({ at: new Date().toISOString(), stale: false })
+        if (next.hasMore !== null) setHasMore(next.hasMore)
+        setRows(detailId ? [...rows.filter(row => row.id !== detailId), ...next.bookings] : next.bookings)
+      } catch (error) {
+        if (!active) return
+        // An outage keeps the last status on screen; lost access never does.
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) { setRows([]); setLoadError(citizenError(error)) }
+        else setUpdated(current => current && { ...current, stale: true })
+      } finally { checking = false }
+    }
+    const timer = window.setInterval(() => void check(), AUTO_UPDATE_MS)
+    const onReturn = () => void check()
+    document.addEventListener('visibilitychange', onReturn)
+    window.addEventListener('online', onReturn)
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', onReturn); window.removeEventListener('online', onReturn) }
+  }, [autoUpdate, detailId, pages, rows, catalog])
   useEffect(() => {
     if (!session.user || screen !== 'patient' || !draft.date) return
     let active = true
@@ -339,6 +379,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     finally { setCancelling(false) }
   }
   let content: ReactNode
+  const updatedLine = autoUpdate && updated && <p className={`booking-updated-at${updated.stale ? ' is-stale' : ''}`}><i aria-hidden="true" />{updated.stale ? `เชื่อมต่อไม่ได้ กำลังลองใหม่ · ข้อมูลเมื่อ ${dispatchTime(updated.at)} น.` : `อัปเดตล่าสุด ${dispatchTime(updated.at)} น.`}</p>
   const municipalContact = session.config?.contactPhone && <a className="booking-home-link" href={`tel:${session.config.contactPhone}`}>ติดต่อเทศบาล {formatMunicipalPhone(session.config.contactPhone)}</a>
   const contactFooter = <footer className="booking-contact-footer"><EmergencyLink />{municipalContact}</footer>
   if (!session.user || session.busy) return <div className="booking-shell"><main className="booking-screen"><BookingHeader title="จองรถรับส่งผู้ป่วย" />{session.busy ? <Loading page>กำลังยืนยันตัวตนผ่าน LINE…</Loading> : <p role="status">{session.error}</p>}{!session.busy && <BookingButton onClick={() => void initializeCitizen(true)}>ลองเชื่อมต่อ LINE อีกครั้ง</BookingButton>}{contactFooter}</main></div>
@@ -476,6 +517,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   else if (screen === 'bookings') content = <>
     <BookingHeader title="รายการจองของฉัน" />
     <Link className="booking-home-link booking-list-back" to="/booking" onClick={() => setErrors({})}>← กลับหน้าหลัก</Link>
+    {updatedLine}
     {showManualRefresh && <BookingButton secondary onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
     {state.bookings.length ? <>{hasMore && <p className="booking-list-loaded">{state.bookings.length} รายการที่โหลดแล้ว</p>}{citizenListGroups(state.bookings).map(group => <section key={group.title} className="booking-list-group" aria-label={group.title}>
       <div className="booking-list-title"><h2>{group.title}</h2><span>{group.bookings.length} รายการ</span></div>
@@ -503,6 +545,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
     <BookingHeader title="สถานะการจอง" />
     <Link className="booking-home-link booking-list-back" to="/booking" onClick={() => setErrors({})}>← กลับหน้าหลัก</Link>
     <BookingSummaryCard booking={saved} statusLabel={bookingStatusLabel(saved)} />
+    {updatedLine}
     {showManualRefresh && <BookingButton secondary onClick={refresh}>โหลดข้อมูลล่าสุด</BookingButton>}
     {saved.apiStatus === 'ABORTED' ? <BookingCard title="ยุติการเดินทาง"><p>{bookingWording(saved.direction).aborted}</p></BookingCard> : saved.expired ? <BookingCard title="เลยวันนัด"><p>{saved.direction === 'TO_HOME' ? 'วันเดินทาง' : 'วันนัด'}นี้ผ่านไปแล้วโดยยังไม่ได้เดินทาง เจ้าหน้าที่จึงปิดรายการนี้</p><p>หากยังต้องการเดินทาง กรุณาจองใหม่หรือติดต่อเทศบาล</p>{municipalContact}</BookingCard> : saved.status === 'cancelled' ? <BookingCard title="ยกเลิกการจองแล้ว">{saved.cancellation?.reason && <p>เหตุผลจากเจ้าหน้าที่: {saved.cancellation.reason}</p>}<p>การยกเลิกได้รับการบันทึกแล้ว</p></BookingCard> : saved.status === 'rejected' ? <BookingCard title="ผลการพิจารณา"><p>ไม่อนุมัติคำขอนี้</p><p>เหตุผล: {saved.rejectionReason || 'ยังไม่มีเหตุผลที่บันทึกไว้'}</p><p>หากต้องการความช่วยเหลือ กรุณาติดต่อเทศบาล</p></BookingCard> : saved.status === 'completed' ? <BookingCard title="ผลการเดินทาง"><p>{bookingWording(saved.direction).completed}</p><p>หมายเลขการจอง {saved.reference}</p></BookingCard> : <><h2 className="booking-section-title">ความคืบหน้า</h2><BookingTripTimeline booking={saved} /></>}
     {['REJECTED', 'CANCELLED', 'ABORTED'].includes(saved.apiStatus ?? '') && <BookingButton onClick={start}>จองใหม่ →</BookingButton>}
@@ -514,6 +557,7 @@ export function BookingPage({ singleSavedProfile = false, allowManualPickupCoord
   else return <Navigate to="/booking" replace />
   return <div className="booking-shell"><a className="skip-link" href="#booking-main">ข้ามไปยังเนื้อหา</a><div className="booking-workspace"><main tabIndex={-1} ref={root} id="booking-main" className={`booking-screen booking-screen-${screen || 'entry'} ${screen === 'status' ? `booking-state-${saved?.status}` : ''} ${screen === 'patient' && draft.bookingFor === 'other' ? 'booking-caregiver' : ''}`}>
     {content}
+    <p className="visually-hidden" role="status" data-testid="booking-announcement">{announcement}</p>
     {contactFooter}
   </main></div>
     {screen === 'status' && saved && cancelConfirmId === saved.id && <BookingModal title="ต้องการยกเลิกการจองนี้หรือไม่?" onClose={() => {

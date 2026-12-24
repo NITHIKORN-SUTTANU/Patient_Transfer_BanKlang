@@ -112,6 +112,10 @@
 .booking-list-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: 16px; }
 .booking-list-title h2 { font-size: 19px; font-weight: 600; }
 .booking-list-loaded { color: var(--color-muted); font-size: 15px; }
+.booking-updated-at { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; color: var(--color-muted); font-size: 15px; }
+.booking-updated-at i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #1f9d6b; }
+.booking-updated-at.is-stale { color: var(--color-warning-ink); }
+.booking-updated-at.is-stale i { background: currentColor; }
 .booking-list-group { display: flex; flex-direction: column; gap: 16px; }
 .booking-list-group + .booking-list-group { margin-top: 8px; }
 .booking-cancel-target { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface-muted, #f4f8f6); font-size: 15px; }
