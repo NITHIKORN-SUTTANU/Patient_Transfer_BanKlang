@@ -29,9 +29,15 @@ test('outcomes partition the cohort; approval and cancelled totals are separate;
  assert.equal(report.groups.find(g=>g.dimension==='vehicle').key,'unassigned')
  const file=await monthlyFile(report),book=new ExcelJS.Workbook();await book.xlsx.load(file.buffer)
  assert.equal(book.worksheets.length,3)
- const sheet=book.getWorksheet('สรุปบริการ'),header=sheet.getRow(13).values
- assert.equal(sheet.getCell(14,header.indexOf('คำขอทั้งหมด')).value,12)
- assert.equal(sheet.getCell(14,header.indexOf('อัตราสำเร็จ (%)')).value,'33.3')
+ const service=new Map(book.getWorksheet('สรุปบริการ').getSheetValues().filter(Boolean).map(values=>[values[1],values[2]]))
+ assert.equal(service.get('คำขอทั้งหมด'),12);assert.equal(service.get('อัตราสำเร็จ (%)'),33.3);assert.equal(service.get('รวม'),12)
+ assert.equal(service.get('ยกเลิกรวม (failed_pickup + other_cancelled)'),2)
+ // Every table's visible results add up to its requests, and its total row matches the cohort.
+ for(const name of ['สรุปตามหมู่บ้าน','โรงพยาบาลและกองรถ']){
+  const rows=book.getWorksheet(name).getSheetValues().filter(values=>typeof values?.[2]==='number')
+  for(const values of rows)assert.equal(values.slice(3,9).reduce((a,b)=>a+b,0),values[2])
+  for(const values of rows.filter(values=>values[1]==='รวม'))assert.equal(values[2],12)
+ }
 })
 test('FR-056 trips that never got a vehicle are counted beside, not on top of, the outcomes',async()=>{
  const report=await capture([{...row('other_cancelled'),no_vehicle:true},row('other_cancelled')])
@@ -49,7 +55,7 @@ test('resource attribution counts once per ID and retains distinct recorded labe
  const report=await capture([a,b]),group=report.groups.find(g=>g.dimension==='vehicle')
  assert.equal(group.requests,2);assert.match(group.label,/ชื่อเก่า/)
  const book=new ExcelJS.Workbook();await book.xlsx.load((await monthlyFile(report)).buffer)
- const values=book.getWorksheet('โรงพยาบาลและกองรถ').getColumn(3).values
+ const values=book.getWorksheet('โรงพยาบาลและกองรถ').getColumn(1).values
  const text=values.find(v=>typeof v==='string'&&v.includes('HYPERLINK'))
  assert.equal(typeof text,'string')
 })

@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto'
 import ExcelJS from 'exceljs'
 import {directionLabels,tripDirection} from '../src/domain/direction.ts'
 import {check,fields} from './errors.mjs'
+import {dateTime,mobilityLabels,monthName,outcomeLabels,reportFont,styleBody,styleHeader,styleTitle} from './report-format.mjs'
 
 export function monthlyRequest(body) {
  fields(body,['month'],['month'])
@@ -60,24 +61,62 @@ export async function auditMonthlyReport(client,user,report,now) {
   VALUES($1,'EXPORT_MONTHLY_REPORT','report_export',$2,$3,$4,$5)`,[user.id,report.id,`Monthly xlsx report ${report.month}`,now,
   {kind:'monthly_aggregate',format:'xlsx',month:report.month,timezone:report.timezone,periodStart:report.periodStart,periodEnd:report.periodEnd,asOf:report.asOf,cohort:report.cohort,attribution:report.attribution,rowCount:report.summary.requests}])
 }
-const metrics=[['requests','คำขอทั้งหมด'],['approvedActivity','เคยอนุมัติ (กิจกรรมแยก ไม่บวกกับผลลัพธ์)'],...outcomes.map(key=>[key,key]),['cancelledCombined','ยกเลิกรวม (failed_pickup + other_cancelled; ไม่บวกซ้ำ)'],['noVehicle','ไม่ได้จัดรถจนเลยวันนัด (นับอยู่ใน other_cancelled แล้ว; ไม่บวกซ้ำ)'],['completionRate','อัตราสำเร็จ (%)']]
-export async function monthlyFile(report) {
- const workbook=new ExcelJS.Workbook();workbook.creator='Municipal transport service';workbook.created=new Date(report.generatedAt??report.asOf)
- function sheet(name,dimensions,rows){
-  const s=workbook.addWorksheet(name,{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}})
-  for(const row of [['รายงานสรุปรายเดือน',report.month],['รหัสรายงาน',report.id],['เขตเวลา',report.timezone],['เริ่มช่วง (รวม)',report.periodStart],['สิ้นช่วง (ไม่รวม)',report.periodEnd],['ข้อมูล ณ',report.asOf],['สร้างเมื่อ',report.generatedAt??report.asOf],['ประชากร/ตัวกรอง',report.cohort],['การจัดกลุ่ม',report.attribution],['สูตรอัตราสำเร็จ','completed / (completed + aborted + failed_pickup) × 100; ทศนิยม 1 ตำแหน่ง; ตัวหาร 0 = N/A'],['หมายเหตุ','approvedActivity และ cancelledCombined ไม่ใช่ผลลัพธ์ที่นำมาบวกเพิ่ม; ชื่อกลุ่มเป็นข้อมูลที่บันทึก เว้นแต่ระบุชื่อปัจจุบัน']])s.addRow(row)
-  s.addRow([]);const header=s.addRow([...dimensions.map(d=>d[1]),...metrics.map(m=>m[1])]);header.font={bold:true}
-  for(const row of rows)s.addRow([...dimensions.map(([key])=>String(row[key]??'')),...metrics.map(([key])=>row[key])])
-  s.columns.forEach((c,i)=>{c.width=i<dimensions.length?34:24})
-  s.eachRow(row=>{row.alignment={wrapText:true,vertical:'top'}})
-  // Long metadata is readable without affecting numeric table columns.
-  for(let n=1;n<header.number-1;n++){s.mergeCells(n,2,n,dimensions.length+metrics.length);s.getRow(n).height=n>=8?45:28}
-  s.autoFilter={from:{row:header.number,column:1},to:{row:s.rowCount,column:dimensions.length+metrics.length}}
-  s.views=[{state:'frozen',ySplit:header.number}]
+const open=['requested','approved','scheduled','assigned','picking_up','picked_up','in_transit']
+const inProgress=row=>open.reduce((sum,key)=>sum+row[key],0)
+const rate=row=>row.completionRate==='N/A'?'N/A':Number(row.completionRate)
+// Results add up to คำขอทั้งหมด. The states behind ยังไม่จบ sit in a collapsed column group.
+const resultColumns=[['คำขอทั้งหมด',row=>row.requests],...['completed','failed_pickup','aborted','other_cancelled','rejected'].map(key=>[outcomeLabels[key],row=>row[key]]),['ยังไม่จบ',inProgress]]
+const stateColumns=open.map(key=>[`ยังไม่จบ: ${outcomeLabels[key]}`,row=>row[key]])
+const extraColumns=[['อัตราสำเร็จ (%)',rate],['เคยอนุมัติ *',row=>row.approvedActivity],['ไม่ได้จัดรถจนเลยวันนัด *',row=>row.noVehicle]]
+const metrics=[...resultColumns,...stateColumns,...extraColumns]
+const dimensions=[['hospital','โรงพยาบาล'],['vehicle','รถ'],['driver','คนขับ'],['mobility','ลักษณะการเดินทาง'],['direction','ทิศทาง'],['outcome','ผลลัพธ์']]
+const groupLabel=group=>group.dimension==='mobility'?mobilityLabels[group.key]??group.label:group.dimension==='outcome'?outcomeLabels[group.key]??group.label:group.label
+export async function monthlyFile(report,municipality) {
+ const workbook=new ExcelJS.Workbook(),made=report.generatedAt??report.asOf;workbook.creator='Municipal transport service';workbook.created=new Date(made)
+ const period=`นัดหมายเดือน${monthName(report.month)} (เวลาไทย)  ·  ข้อมูล ณ ${dateTime(report.asOf)}`
+ function sheet(name,title,widths) {
+  const s=workbook.addWorksheet(name,{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}},headerFooter:{oddFooter:'&R&P / &N'}})
+  s.columns=widths.map(width=>({width}))
+  styleTitle(s.addRow([`${title}${municipality?.name?` ${municipality.name}`:''}`]));s.addRow([period]).font={...reportFont,color:{argb:'FF52685F'}};s.addRow([])
   return s
  }
- sheet('สรุปบริการ',[],[report.summary])
- sheet('สรุปตามหมู่บ้าน',[['key','รหัสหมู่บ้าน'],['label','หมู่บ้าน']],report.villages)
- sheet('โรงพยาบาลและกองรถ',[['dimension','มิติ (แต่ละมิติรวมแยกกัน)'],['key','รหัสกลุ่ม'],['label','ชื่อกลุ่ม']],report.groups)
+ const text=(s,line,bold=false)=>{s.addRow([line]).font={...reportFont,bold}}
+ const footnote='* นับแยกจากผลลัพธ์ ไม่ต้องบวกเพิ่ม'
+ // 1. Results first, definitions last.
+ const total=report.summary,service=sheet('สรุปบริการ','รายงานสรุปรายเดือน',[46,16,70])
+ function block(heading,rows,totalRow) {
+  styleHeader(service.addRow([heading,'จำนวน','คำอธิบาย']),24)
+  for(const row of rows)styleBody(service.addRow(row))
+  if(totalRow)styleBody(service.addRow(totalRow),{bold:true,shade:'FFE6F4F1'})
+  service.addRow([])
+ }
+ block('ภาพรวม',[['คำขอทั้งหมด',total.requests,'ทุกคำขอที่มีวันนัดหมายในเดือนนี้'],['อัตราสำเร็จ (%)',rate(total),'ส่งสำเร็จ ÷ (ส่งสำเร็จ + ยุติการเดินทาง + รับผู้ป่วยไม่สำเร็จ) ไม่มีงานที่จบให้คำนวณ = N/A']])
+ service.getCell('B6').numFmt='0.0'
+ const explain={completed:'ส่งผู้ป่วยถึงปลายทางแล้ว',failed_pickup:'ไปรับแล้วแต่รับผู้ป่วยไม่ได้',aborted:'รับผู้ป่วยแล้วแต่ไม่ถึงปลายทาง',other_cancelled:'ยกเลิกด้วยเหตุอื่น รวมงานที่เลยวันนัด',rejected:'เจ้าหน้าที่ไม่รับคำขอ'}
+ block('ผลลัพธ์ (รวมกันเท่ากับคำขอทั้งหมด)',[...Object.entries(explain).map(([key,note])=>[outcomeLabels[key],total[key],note]),...open.map(key=>[`ยังไม่จบ: ${outcomeLabels[key]}`,total[key],''])],['รวม',outcomes.reduce((sum,key)=>sum+total[key],0),''])
+ block('ข้อมูลเพิ่มเติม (นับซ้ำกับผลลัพธ์ ไม่ต้องบวกเพิ่ม)',[['เคยอนุมัติ',total.approvedActivity,'คำขอที่เคยได้รับอนุมัติ ไม่ว่าผลสุดท้ายเป็นอย่างไร'],
+  ['ยกเลิกรวม (failed_pickup + other_cancelled)',total.cancelledCombined,'รับผู้ป่วยไม่สำเร็จ + ยกเลิกอื่น ๆ'],['ไม่ได้จัดรถจนเลยวันนัด',total.noVehicle,'อยู่ในยกเลิกอื่น ๆ แล้ว']])
+ text(service,'เกี่ยวกับรายงาน',true)
+ for(const line of ['ผลลัพธ์เป็นสถานะ ณ เวลาข้อมูลด้านบน หากดาวน์โหลดภายหลังตัวเลขอาจเปลี่ยน','รถและคนขับนับตามการมอบหมายล่าสุด โรงพยาบาลนับตามปลายทางล่าสุด',
+  `ช่วงเวลา ${dateTime(report.periodStart)} ถึงก่อน ${dateTime(report.periodEnd)} (${report.timezone})  ·  สร้างไฟล์ ${dateTime(made)}  ·  รหัสรายงาน ${report.id}`,'ไม่มีชื่อผู้ป่วย เบอร์ติดต่อ ที่อยู่ หรือหมายเลขคำขอ'])text(service,line)
+ // 2 and 3. One row per village or group, with a total under each table.
+ const widths=[42,...resultColumns.map(()=>12),...stateColumns.map(()=>12),...extraColumns.map(()=>14),38]
+ function table(s,heading,rows) {
+  const header=s.addRow([heading,...metrics.map(([label])=>label),'รหัสอ้างอิง']);styleHeader(header,48)
+  for(const row of rows)styleBody(s.addRow([row.name,...metrics.map(([,read])=>read(row)),String(row.key)]))
+  styleBody(s.addRow(['รวม',...metrics.map(([,read])=>read(total)),'']),{bold:true,shade:'FFE6F4F1'})
+  for(let n=header.number+1;n<=s.rowCount;n++)s.getRow(n).getCell(2+resultColumns.length+stateColumns.length).numFmt='0.0'
+  return header.number
+ }
+ function collapse(s){
+  for(let i=0;i<stateColumns.length;i++){const column=s.getColumn(2+resultColumns.length+i);column.outlineLevel=1;column.hidden=true}
+  const key=s.getColumn(widths.length);key.outlineLevel=1;key.hidden=true
+ }
+ const villages=sheet('สรุปตามหมู่บ้าน','สรุปตามหมู่บ้าน',widths),top=table(villages,'หมู่บ้าน (ชื่อปัจจุบัน)',report.villages.map(v=>({...v,name:v.label.replace(' (ชื่อปัจจุบัน)','')})))
+ villages.views=[{state:'frozen',xSplit:1,ySplit:top}];collapse(villages);villages.addRow([]);text(villages,footnote)
+ const groups=sheet('โรงพยาบาลและกองรถ','สรุปตามโรงพยาบาล รถ และคนขับ',widths)
+ text(groups,'แต่ละตารางนับคำขอชุดเดียวกัน ห้ามนำยอดของหลายตารางมาบวกกัน');groups.addRow([])
+ for(const [dimension,heading] of dimensions){table(groups,heading,report.groups.filter(g=>g.dimension===dimension).map(g=>({...g,name:groupLabel(g)})).sort((a,b)=>Number(a.key==='unassigned')-Number(b.key==='unassigned')||b.requests-a.requests||a.name.localeCompare(b.name,'th')));groups.addRow([])}
+ groups.views=[{state:'frozen',xSplit:1}];collapse(groups);text(groups,footnote)
  return {buffer:Buffer.from(await workbook.xlsx.writeBuffer()),contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',filename:`service-${report.month}.xlsx`}
 }

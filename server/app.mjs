@@ -157,7 +157,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         })
         report.data.generatedAt=clock()
         // Render from the captured dataset without holding the operational lock.
-        const file=monthly?await monthlyFile(report.data):await manifestFile(report.data,body.format)
+        const file=monthly?await monthlyFile(report.data,municipality):await manifestFile(report.data,body.format,municipality)
         await transaction(pool,async client=>{
           const user=await authenticate(client,request,clock(),true)
           check(permitted(user)&&user.id===report.actor,403,'Report authority required')
@@ -167,6 +167,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         response.setHeader('Content-Disposition',`attachment; filename="${file.filename}"`)
         response.setHeader('Content-Length',file.buffer.length)
         response.setHeader('X-Report-Id',report.data.id)
+        response.setHeader('X-Report-Rows',monthly?report.data.summary.requests:report.data.entries.length)
         response.end(file.buffer);return
       }
       if(request.method==='POST') {

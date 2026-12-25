@@ -60,12 +60,20 @@ test('daily files preserve committed history, Thai text, string cells, scope and
   for await(const chunk of stream!)chunks.push(Buffer.from(chunk))
   const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(Buffer.concat(chunks))
   const sheet=workbook.getWorksheet('ใบงานรายวัน')!
-  expect(sheet.rowCount).toBe(2)
-  expect(sheet.getCell('A2').value).toBe(assigned.reference)
-  // FR-058: the direction follows the reference, so the contact number moved one column.
-  expect([sheet.getCell('B1').value, sheet.getCell('B2').value]).toEqual(['ทิศทาง', 'บ้าน → โรงพยาบาล'])
-  expect(sheet.getCell('H2').value).toBe('0800000000')
-  expect(JSON.stringify(sheet.getRow(2).values)).not.toContain(pending.reference)
+  expect(workbook.worksheets.map(item=>item.name)).toEqual(['ใบงานรายวัน','ข้อมูลทุกช่อง','ข้อมูลรายงาน'])
+  // Two title rows, the header, then one row per trip.
+  expect(sheet.rowCount).toBe(4)
+  const cell=(name:string,row=4)=>sheet.getCell(row,(sheet.getRow(3).values as string[]).indexOf(name)).value
+  expect(cell('หมายเลขคำขอ')).toBe(assigned.reference);expect(cell('สถานะ')).toBe('ยกเลิก')
+  expect(cell('หมายเหตุ')).toContain('ยกเลิกการเดินทางทดสอบ')
+  expect(cell('ทิศทาง')).toBe('บ้าน → โรงพยาบาล')
+  expect(cell('เบอร์ติดต่อ')).toBe('0800000000')
+  // Internal IDs stay out of the working sheet and the printout; the full sheet keeps every field.
+  const vehicleId=captured.entries[0].assignment.vehicleId
+  expect(JSON.stringify(sheet.getSheetValues())).not.toContain(vehicleId)
+  expect(JSON.stringify(workbook.getWorksheet('ข้อมูลทุกช่อง')!.getSheetValues())).toContain(vehicleId)
+  await expect(report.getByRole('status')).toHaveText('ดาวน์โหลดแล้ว · 1 งาน')
+  expect(JSON.stringify(sheet.getSheetValues())).not.toContain(pending.reference)
   const pdfDownload=page.waitForEvent('download')
   await report.getByRole('button',{name:'ดาวน์โหลด PDF สำหรับพิมพ์',exact:true}).click()
   const pdfFile=await pdfDownload, pdfStream=await pdfFile.createReadStream(),pdfChunks:Buffer[]=[]
@@ -77,7 +85,9 @@ test('daily files preserve committed history, Thai text, string cells, scope and
   expect(text).toContain(assigned.reference)
   expect(text).toContain('ผู้ป่วยทดสอบการตั้งค่า')
   expect(text).toContain('0800000000')
-  expect(pdf.numPages).toBeGreaterThan(1)
+  expect(text).toContain('ยกเลิกการเดินทางทดสอบ')
+  expect(text).not.toContain('U+');expect(text).not.toContain(vehicleId)
+  expect(pdf.numPages).toBe(1)
   const firstPage=await pdf.getPage(1),viewport=firstPage.getViewport({scale:1.5}),canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height))
   await firstPage.render({canvasContext:canvas.getContext('2d'),viewport}).promise
   await writeFile(testInfo.outputPath('daily-manifest.png'),canvas.toBuffer('image/png'))
@@ -92,7 +102,7 @@ test('daily files preserve committed history, Thai text, string cells, scope and
   for(const log of logs){expect(log.after_data.rowCount).toBe(1);expect(log.after_data.timezone).toBe('Asia/Bangkok');expect(JSON.stringify(log)).not.toContain('ผู้ป่วยทดสอบ')}
   captured.entries[0].patientName='=HYPERLINK("https://invalid.example")'
   const literal=new ExcelJS.Workbook();await literal.xlsx.load(await manifestXlsx(captured))
-  expect(literal.getWorksheet('ใบงานรายวัน')!.getCell('E2').type).toBe(ExcelJS.ValueType.String)
+  expect(literal.getWorksheet('ใบงานรายวัน')!.getCell('G4').type).toBe(ExcelJS.ValueType.String)
   captured.entries[0].landmark='漢字😀'.repeat(500)
   const longPdf=await manifestPdf(captured)
   expect(longPdf.subarray(0,5).toString()).toBe('%PDF-')

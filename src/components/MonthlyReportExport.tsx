@@ -1,37 +1,42 @@
+import { useState } from 'react'
+import { bangkokDate } from '../services/booking'
 import { Busy } from './Loading'
-import {useRef,useState} from 'react'
-import {staffDownload} from '../services/staffSession'
-import {dispatcherError} from '../services/dispatcherApi'
-import {bangkokDate} from '../services/booking'
-import {DateField} from './DatePicker'
-import {DispatchButton,DispatchModal} from './DispatcherUI'
-import {isInteractiveDemoActive} from '../services/interactiveDemo'
+import { DateField } from './DatePicker'
+import { DispatchButton, DispatchModal } from './DispatcherUI'
+import { useReportDownload } from './useReportDownload'
 
-export function MonthlyReportExport({initialMonth}:{initialMonth?:string}={}) {
- const [month,setMonth]=useState(()=>bangkokDate().slice(0,7)),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
- const [open,setOpen]=useState(false)
- const pending=useRef(false)
- const demoActive=isInteractiveDemoActive()
- async function download(){
-  if(pending.current||!month)return
-  pending.current=true;setBusy(true);setError('');setNotice('')
-  try{
-   const file=await staffDownload('/reports/monthly',{month})
-   const url=URL.createObjectURL(file.blob),anchor=document.createElement('a')
-   anchor.href=url;anchor.download=file.filename;document.body.append(anchor);anchor.click();anchor.remove()
-   window.setTimeout(()=>URL.revokeObjectURL(url),1000)
-   setNotice(demoActive?`สร้างไฟล์สรุปรายเดือนแล้ว (${file.filename})`:'สร้างรายงานรายเดือนแล้ว')
-  }catch(error){setError(dispatcherError(error))}
-  finally{pending.current=false;setBusy(false)}
- }
- return <><button type="button" className="dispatch-report-link" aria-haspopup="dialog" onClick={()=>{if(initialMonth)setMonth(initialMonth);setNotice('');setError('');setOpen(true)}}>ส่งออกรายงานสรุปรายเดือน</button>
-  {open&&<DispatchModal title="ส่งออกรายงานสรุปรายเดือน" kind="dispatch-report-modal" onClose={()=>{if(!pending.current)setOpen(false)}} footer={<>
-   <DispatchButton disabled={busy||!month} onClick={()=>void download()}>{busy?<Busy>กำลังสร้างรายงาน…</Busy>:'ดาวน์โหลดรายงานรายเดือน (.xlsx)'}</DispatchButton>
-  </>}>
-  <p>รวมทุกคำขอตามเดือนนัดหมายเวลาไทย ไม่มีชื่อผู้ป่วย เบอร์ติดต่อ หรือจุดรับ</p>
-  <DateField kind="month" label="เดือนนัดหมายสำหรับรายงาน" value={month} disabled={busy} onChange={value=>{setMonth(value);setNotice('')}} />
-  <p>Excel 3 แผ่นงาน: สรุปบริการ หมู่บ้าน และโรงพยาบาล/กองรถ พร้อมเวลาข้อมูล ณ ที่สร้างไฟล์ ยอดเคยอนุมัติแยกจากผลลัพธ์ อัตราสำเร็จ = ส่งสำเร็จ ÷ (ส่งสำเร็จ + ยุติ + รับไม่สำเร็จ)</p>
-  {error&&<p role="alert" className="dispatch-alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  </DispatchModal>}
- </>
+const previousMonth = (month: string) => { const [year, number] = month.split('-').map(Number); return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, '0')}` }
+export function MonthlyReportExport({ initialMonth }: { initialMonth?: string } = {}) {
+  const [open, setOpen] = useState(false)
+  const [month, setMonth] = useState(() => bangkokDate().slice(0, 7))
+  const [months, setMonths] = useState<[string, string][]>([])
+  const report = useReportDownload<'xlsx'>()
+  const busy = !!report.making
+  const choose = (value: string) => { setMonth(value); report.reset() }
+  const show = () => {
+    const current = bangkokDate().slice(0, 7)
+    setMonths([['เดือนก่อน', previousMonth(current)], ['เดือนนี้', current]])
+    if (initialMonth) setMonth(initialMonth)
+    report.reset(); setOpen(true)
+  }
+  return <><button type="button" className="dispatch-report-link" aria-haspopup="dialog" onClick={show}>ส่งออกรายงานสรุปรายเดือน</button>
+    {open && <DispatchModal title="ส่งออกรายงานสรุปรายเดือน" kind="dispatch-report-modal" onClose={() => { if (!report.isPending()) setOpen(false) }} footer={
+      <DispatchButton disabled={busy || !month} onClick={() => void report.download('xlsx', '/reports/monthly', { month })}>{busy ? <Busy>กำลังสร้างรายงาน…</Busy> : 'ดาวน์โหลดรายงานรายเดือน (.xlsx)'}</DispatchButton>
+    }>
+      <div className="dispatch-report-body">
+        <DateField kind="month" label="เดือนนัดหมายสำหรับรายงาน" value={month} disabled={busy} onChange={choose} />
+        <div className="dispatch-report-days" role="group" aria-label="เลือกเดือนอย่างเร็ว">
+          {months.map(([label, value]) => <button key={value} type="button" className={`dispatch-date-chip ${value === month ? 'active' : ''}`} aria-pressed={value === month} disabled={busy} onClick={() => choose(value)}>{label}</button>)}
+        </div>
+        <ul className="dispatch-report-contents">
+          <li><strong>สรุปบริการ</strong> จำนวนคำขอ ผลลัพธ์ และอัตราสำเร็จ</li>
+          <li><strong>หมู่บ้าน</strong> ยอดของทุกหมู่บ้าน</li>
+          <li><strong>โรงพยาบาลและกองรถ</strong> ยอดตามโรงพยาบาล รถ คนขับ และทิศทาง</li>
+        </ul>
+        <p className="dispatch-report-privacy">นับทุกคำขอตามเดือนนัดหมาย ไม่มีชื่อผู้ป่วย เบอร์โทร หรือที่อยู่</p>
+        {report.error && <p role="alert" className="dispatch-alert">{report.error}</p>}
+        {report.done && <p role="status" className="dispatch-report-done">{report.done.rows === 0 ? 'ดาวน์โหลดแล้ว แต่เดือนที่เลือกไม่มีคำขอ' : `ดาวน์โหลดแล้ว${report.done.rows ? ` · ${report.done.rows} คำขอ` : ''}`}</p>}
+      </div>
+    </DispatchModal>}
+  </>
 }

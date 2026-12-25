@@ -34,7 +34,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
   return (await request(path,options)).json() as Promise<T>
 }
-export async function apiDownload(path: string, options: RequestOptions): Promise<{blob:Blob;filename:string}> {
+export async function apiDownload(path: string, options: RequestOptions): Promise<{blob:Blob;filename:string;rows?:number}> {
   if (isInteractiveDemoActive()) {
     const { handleDemoApiDownload } = await import('./demoApiBackend')
     return handleDemoApiDownload(path, options.body)
@@ -42,5 +42,6 @@ export async function apiDownload(path: string, options: RequestOptions): Promis
   const response=await request(path,{...options,timeoutMs:60000})
   const filename=/filename="([A-Za-z0-9_.-]+)"/.exec(response.headers.get('content-disposition')??'')?.[1]
   if(!filename)throw new ApiError(502)
-  return {blob:await response.blob(),filename}
+  const rows=response.headers.get('x-report-rows')
+  return {blob:await response.blob(),filename,...(rows&&/^\d+$/.test(rows)?{rows:Number(rows)}:{})}
 }
