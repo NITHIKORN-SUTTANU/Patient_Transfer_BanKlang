@@ -70,6 +70,11 @@ export const tripStatusLabel = (status: string, direction?: TripDirection): stri
 export const EXPIRED_REASON = 'เลยวันนัด'
 export const bookingStatusLabel = (booking: { apiStatus?: string; expired?: boolean; direction?: TripDirection }) =>
   booking.expired ? EXPIRED_REASON : tripStatusLabel(booking.apiStatus || '', booking.direction) || 'ไม่ทราบสถานะ'
+/** Still needs the dispatcher before it can run: approval, or a vehicle and driver. */
+export const isWaitingBooking = (booking: Pick<Booking, 'apiStatus'>) => ['REQUESTED', 'APPROVED', 'SCHEDULED'].includes(booking.apiStatus ?? '')
+export const hasStartedTrip = (booking: Pick<Booking, 'status' | 'apiStatus' | 'startedAt'>) => booking.status === 'in_transit' || (booking.apiStatus === 'ASSIGNED' && Boolean(booking.startedAt))
+/** The status on every dispatcher card: an assigned trip whose driver pressed Start reads as under way. */
+export const tripStateLabel = (booking: Booking) => booking.apiStatus === 'ASSIGNED' && booking.startedAt ? 'กำลังวิ่งงาน' : bookingStatusLabel(booking)
 const bangkokDay = (value: string | number) => new Date(new Date(value).getTime() + 7 * 3600000).toISOString().slice(0, 10)
 /** FR-056: the appointment's Bangkok day is before today and the trip never started. */
 export const isPastAppointment = (booking: { apiStatus?: string; appointmentAt: string; startedAt?: string | null }, now = Date.now()) =>
@@ -157,9 +162,10 @@ export function dispatcherScheduleError(error: unknown) {
 
 export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {
   const status: Booking['status'] = row.status === 'REQUESTED' ? 'pending' : row.status === 'REJECTED' ? 'rejected' : row.status === 'COMPLETED' ? 'completed' : ['CANCELLED', 'ABORTED'].includes(row.status) ? 'cancelled' : ['PICKING_UP', 'PICKED_UP', 'IN_TRANSIT'].includes(row.status) ? 'in_transit' : 'approved'
+  const village = catalog.villages?.find(item => item.id === row.villageId)?.name
   return {
     id: row.id, direction: tripDirection(row.direction), patientName: row.patientName, appointmentAt: row.appointmentAt, status, apiStatus: row.status,
-    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true, ...(row.possibleDuplicate ? { possibleDuplicate: true } : {}),
+    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true, ...(row.possibleDuplicate ? { possibleDuplicate: true } : {}), ...(village ? { villageName: village } : {}),
     ...(row.cancellationReason ? { cancellation: { at: '', by: 'dispatcher' as const, reason: row.cancellationReason } } : {}),
     startedAt: row.startedAt, originName: row.originName, vehicleName: row.vehicleName,
     destinationRevision: row.destinationRevision ?? undefined,

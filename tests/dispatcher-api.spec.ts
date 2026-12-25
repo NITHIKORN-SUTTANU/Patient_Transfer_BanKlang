@@ -1119,7 +1119,7 @@ test('FR-058 a trip home is labelled and worded as one on every dispatcher scree
   const onMap = page.locator('.dispatch-map-list-item').filter({ hasText: 'ผู้ป่วยกลับบ้าน' })
   await expect(onMap).toContainText(HOME)
   await onMap.click()
-  await expect(page.locator('.dispatch-map-inspector-grid')).toContainText('โรงพยาบาลที่ไปรับ')
+  await expect(page.locator('.dispatch-map-popup-card')).toContainText('ไปรับที่โรงพยาบาล 1 ธ.ค. 2569 · 14:00 น.')
   await expect(page.getByRole('article', { name: 'ข้อมูลงาน ผู้ป่วยกลับบ้าน' })).toBeVisible()
   await expect(page.getByLabel(/^แผนที่บ้านผู้ป่วยรายวัน/)).toBeVisible()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dispatch-map.png`, fullPage: true })
@@ -1214,9 +1214,9 @@ test('FR-059 the calendar shows which days have work waiting, and one date is sh
   const list = page.getByRole('region', { name: /3 ธ\.ค\. 2569/ })
   const items = list.getByRole('listitem')
   await expect(items).toHaveCount(2)
-  await expect(items.nth(0)).toContainText('ไปรับที่โรงพยาบาล 09:00 น.')
+  await expect(items.nth(0)).toContainText('ไปรับที่โรงพยาบาล 3 ธ.ค. 2569 · 09:00 น.')
   await expect(items.nth(0)).toContainText('โรงพยาบาล → บ้าน')
-  await expect(items.nth(1)).toContainText('นัดหมอ 11:00 น.')
+  await expect(items.nth(1)).toContainText('นัดหมอ 3 ธ.ค. 2569 · 11:00 น.')
   await items.nth(0).getByRole('button', { name: 'ตรวจสอบ →', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('BK-early')
   await page.keyboard.press('Escape')
@@ -1250,6 +1250,67 @@ test('FR-059 the calendar shows which days have work waiting, and one date is sh
   expect((await new AxeBuilder({ page }).include('.dispatch-calendar-view').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
   await items.nth(1).getByRole('button', { name: 'จัดรถ →', exact: true }).click()
   await expect(page).toHaveURL(/\/dispatcher\/assignment\?booking=late$/)
+})
+
+test('the table, map and calendar show the same details and buttons for the same trip', async ({ page }) => {
+  const trip = (id: string, patientName: string, status: string, day: string, extra = {}) => ({ ...requestRow(), id, reference: `BK-${id}`, patientName, status, appointmentAt: `${day}T10:00:00+07:00`,
+    villageId: 'village', mobility: 'wheelchair', assistance: ['boarding_support', 'caregiver_accompanies'], latitude: 18.6, longitude: 99, ...extra })
+  const rows = [trip('new', 'ผู้ป่วยคำขอใหม่', 'REQUESTED', '2026-12-03', { possibleDuplicate: true, latitude: null, longitude: null }), trip('approved', 'ผู้ป่วยรอรถ', 'APPROVED', '2026-12-04', { direction: 'TO_HOME' }),
+    trip('review', 'ผู้ป่วยตรวจตาราง', 'APPROVED', '2026-12-05', { scheduleReviewRequired: true }), trip('past', 'ผู้ป่วยเลยนัด', 'APPROVED', '2026-11-30')]
+  await page.clock.setFixedTime(new Date('2026-12-01T01:00:00Z'))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, hospitals: [{ id: 'hospital', name: 'โรงพยาบาลทดสอบ' }], villages: [{ id: 'village', name: 'บ้านทดสอบ', number: 3 }] } }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: rows } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  const facts = (card: Locator) => card.evaluate(element => ({
+    text: ['.dispatch-dashboard-patient', '.dispatch-dashboard-secondary', '.direction-label', '.dispatch-duplicate-tag', '.dispatch-dashboard-appointment', '.dispatch-urgency', '.dispatch-mobility-badge', '.dispatch-dashboard-blocker']
+      .map(selector => [...element.querySelectorAll(selector)].map(item => item.textContent)),
+    buttons: [...element.querySelectorAll('button')].map(button => button.textContent),
+  }))
+  const table = new Map<string, Awaited<ReturnType<typeof facts>>>()
+  for (const row of rows) table.set(row.id, await facts(page.locator(`tr[data-booking-id="${row.id}"]`)))
+  expect(table.get('new')).toEqual({ text: [['ผู้ป่วยคำขอใหม่'], ['บ้านทดสอบ', 'โรงพยาบาลทดสอบ', 'เวลาเดินทางโดยประมาณ'], ['บ้าน → โรงพยาบาล'], ['อาจจองซ้ำ'], ['นัดหมอ 3 ธ.ค. 2569 · 10:00 น.'], ['อีก 2 วัน'], ['รถเข็น', 'ช่วยขึ้นลงรถ', 'ผู้ดูแลไปด้วย'], []], buttons: ['ตรวจสอบ →', 'อนุมัติทันที'] })
+  expect(table.get('approved')!.buttons).toEqual(['ตรวจสอบ →', 'จัดรถ →'])
+  expect(table.get('review')!.text.at(-1)).toEqual(['ต้องตรวจตารางอีกครั้ง'])
+  expect(table.get('past')!.buttons).toEqual(['ตรวจสอบ →', 'ปิดงาน · เลยวันนัด'])
+  const views = page.locator('.dispatch-view-btn')
+  await views.nth(1).click()
+  await page.getByRole('group', { name: 'เลือกวันที่มีงานรับส่ง' }).getByRole('button', { name: /^ทุกวัน/ }).click()
+  const card = page.locator('.dispatch-map-popup-card')
+  for (const row of rows) {
+    const item = page.locator('.dispatch-map-list-item').filter({ hasText: row.patientName })
+    await expect(item.getByText('อาจจองซ้ำ', { exact: true })).toHaveCount(row.id === 'new' ? 1 : 0)
+    await expect(item).toContainText('10:00 น.')
+    await item.click()
+    await expect(card).toContainText(`BK-${row.id}`)
+    expect(await facts(card), `map ${row.id}`).toEqual(table.get(row.id))
+  }
+  await page.locator('.dispatch-map-list-item').filter({ hasText: 'ผู้ป่วยคำขอใหม่' }).click()
+  const check = async (area: Locator, name: string) => {
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      if (process.env.SHOTS) await area.screenshot({ path: `${process.env.SHOTS}/${name}-${width}.png` })
+    }
+    await page.setViewportSize({ width: 1280, height: 900 })
+    expect((await new AxeBuilder({ page }).include(name === 'card-map' ? '.dispatch-map-popup-card' : '.dispatch-calendar-day').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  }
+  await check(card, 'card-map')
+  await page.locator('.dispatch-map-list-item').filter({ hasText: 'ผู้ป่วยเลยนัด' }).click()
+  await card.getByRole('button', { name: 'ปิดงาน · เลยวันนัด', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'ยืนยันปิดงานเลยวันนัด' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await views.nth(2).click()
+  for (const row of rows) {
+    await page.locator('.dispatch-calendar-view').getByRole('button', { name: 'วันนี้', exact: true }).click()
+    if (row.id === 'past') await page.getByRole('button', { name: 'เดือนก่อนหน้า', exact: true }).click()
+    await page.getByRole('group', { name: 'ปฏิทินงานรับส่ง' }).locator(`[data-day="${Number(row.appointmentAt.slice(8, 10))}"]`).click()
+    const item = page.locator('.dispatch-calendar-day li')
+    await expect(item).toContainText(row.patientName)
+    expect(await facts(item), `calendar ${row.id}`).toEqual(table.get(row.id))
+    if (row.id === 'new') await check(item, 'card-calendar')
+  }
 })
 
 test('FR-060 the dashboard lists what needs action now, most urgent first, with its next step', async ({ page }) => {

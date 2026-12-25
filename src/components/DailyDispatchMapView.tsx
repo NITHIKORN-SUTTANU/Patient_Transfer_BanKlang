@@ -8,8 +8,8 @@ import {
   isNonTerminalBooking,
   normalizeMobilityCode,
 } from '../domain/capacity'
-import { isPastAppointment, tripStatusLabel } from '../services/dispatcherApi'
-import type { QuickApproval } from './DispatchCalendarView'
+import { hasStartedTrip, tripStateLabel } from '../services/dispatcherApi'
+import { TripCard, type TripCardActions } from './TripCard'
 import { DirectionLabel } from './DirectionLabel'
 import { DuplicateTag } from './SameDayBookings'
 import { staffWording } from '../services/bookingWording'
@@ -45,21 +45,9 @@ function pinStatus(b: Booking): { tone: PinTone; hex: string; statusText: string
     : b.status === 'completed'
     ? 'completed'
     : 'closed'
-  const statusText = tone === 'pending'
-    ? tripStatusLabel(b.apiStatus || 'REQUESTED', b.direction)
-    : tone === 'approved'
-    ? 'อนุมัติแล้ว · รอจัดรถ'
-    : tone === 'active' && b.apiStatus === 'ASSIGNED' && b.startedAt
-    ? 'กำลังวิ่งงาน'
-    : tone === 'active'
-    ? tripStatusLabel(b.apiStatus || 'ASSIGNED', b.direction)
-    : tone === 'completed'
-    ? 'เสร็จสิ้น'
-    : b.expired ? 'เลยวันนัด' : tripStatusLabel(b.apiStatus || 'CANCELLED', b.direction)
-  return { tone, hex: PIN_HEX[tone], statusText }
+  return { tone, hex: PIN_HEX[tone], statusText: tripStateLabel(b) }
 }
 
-const isUnderway = (b: Booking) => b.status === 'in_transit' || (b.apiStatus === 'ASSIGNED' && Boolean(b.startedAt))
 const tripMs = (b: Booking) => Date.parse(b.schedule?.pickupAt || b.appointmentAt)
 const mobilityText = (code: 'standard' | 'wheelchair' | 'stretcher') => code === 'stretcher' ? 'เปลนอน' : code === 'wheelchair' ? 'รถเข็น' : 'เดินได้'
 const mobilityPin = (code: 'standard' | 'wheelchair' | 'stretcher') => code === 'stretcher' ? 'เปล' : code === 'wheelchair' ? 'เข็น' : 'ทั่วไป'
@@ -70,10 +58,7 @@ export function DailyDispatchMapView({
   bookings,
   date,
   onDateChange,
-  onOpenDetails,
-  onGoAssign,
-  approval,
-  now,
+  actions,
   depot = null,
 }: {
   bookings: Booking[]
@@ -82,10 +67,7 @@ export function DailyDispatchMapView({
   /** The dashboard's shared date, or ALL. */
   date: 'ALL' | string
   onDateChange: (date: 'ALL' | string) => void
-  onOpenDetails: (booking: Booking) => void
-  onGoAssign: (booking: Booking) => void
-  approval: QuickApproval
-  now: number
+  actions: TripCardActions
 }) {
   const [todayDate] = useState(() => bangkokDateFromMs(Date.now()))
   const municipality = useMunicipality()
@@ -122,7 +104,7 @@ export function DailyDispatchMapView({
 
   const dayBookings = useMemo(() => dateScoped
     .filter(b => statusFilter === 'all' || isNonTerminalBooking(b))
-    .sort((a, b) => tripMs(a) - tripMs(b) || a.id.localeCompare(b.id)), [dateScoped, statusFilter])
+    .sort((a, b) => Date.parse(a.appointmentAt) - Date.parse(b.appointmentAt) || a.id.localeCompare(b.id)), [dateScoped, statusFilter])
 
   const toneCounts = useMemo(() => {
     const counts: Record<PinTone, number> = { pending: 0, approved: 0, active: 0, completed: 0, closed: 0 }
@@ -246,7 +228,7 @@ export function DailyDispatchMapView({
           const win = computeBackwardBlockedWindow(b.appointmentAt, { hospitalName: b.details?.hospital, existingSchedule: b.schedule, direction: b.direction })
           const btn = document.createElement('button')
           btn.type = 'button'
-          btn.className = `dispatch-map-marker pin ${status.tone} ${selected ? 'selected' : ''} ${isUnderway(b) ? 'is-working' : ''}`
+          btn.className = `dispatch-map-marker pin ${status.tone} ${selected ? 'selected' : ''} ${hasStartedTrip(b) ? 'is-working' : ''}`
           btn.style.setProperty('--pin', status.hex)
           btn.setAttribute('aria-label', `เลือกหมุด ${b.patientName} (${status.statusText})`)
           btn.setAttribute('aria-pressed', String(selected))
@@ -301,11 +283,6 @@ export function DailyDispatchMapView({
     }
     return chips.sort((a, b) => a.date.localeCompare(b.date))
   }, [activeDates, todayDate, effectiveDate])
-
-  const selectedMobility = selectedBooking ? normalizeMobilityCode(selectedBooking.details?.assistance) : 'standard'
-  const selectedStatus = selectedBooking ? pinStatus(selectedBooking) : null
-  const canAssign = Boolean(selectedBooking && selectedBooking.status === 'approved' && !selectedBooking.schedule)
-  const canApprove = selectedBooking?.status === 'pending' && !isPastAppointment(selectedBooking, now)
 
   return (
     <section className="dispatch-panel dispatch-map-view" aria-labelledby="daily-map-view-title">
@@ -393,38 +370,21 @@ export function DailyDispatchMapView({
             </p>
           )}
 
-          {selectedBooking && selectedWindow && selectedStatus && (
+          {selectedBooking && selectedWindow && (
             <article className="dispatch-map-popup-card" aria-live="polite" aria-label={`ข้อมูลงาน ${selectedBooking.patientName}`}>
-              <header>
-                <div className="dispatch-map-popup-title">
-                  <strong>{selectedBooking.patientName}</strong>
-                  <span className="dispatch-map-ref">{selectedBooking.reference ?? selectedBooking.id}</span>
-                </div>
-                <div className="dispatch-map-popup-tags">
-                  <span className={`dispatch-map-status-pill ${selectedStatus.tone}`}>
-                    {isUnderway(selectedBooking) && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
-                    {selectedStatus.statusText}
-                  </span>
-                  <span className={`dispatch-mobility-badge ${selectedMobility}`}>
-                    <ServiceSymbol kind={mobilitySymbol(selectedMobility)} />
-                    {mobilityText(selectedMobility)}
-                  </span>
-                </div>
-              </header>
-              <DirectionLabel direction={selectedBooking.direction} />
-              <DuplicateTag booking={selectedBooking} />
+              <TripCard booking={selectedBooking} actions={actions}>
               <dl className="dispatch-map-inspector-grid">
                 <div>
-                  <dt>{selectedBooking.direction === 'TO_HOME' ? staffWording('TO_HOME').whenTitle : 'เวลานัดหมาย / เวลารับ'}</dt>
-                  <dd>{selectedBooking.direction === 'TO_HOME' ? `${dispatchTime(selectedBooking.appointmentAt)} น.` : `${staffWording(selectedBooking.direction).when} ${dispatchTime(selectedBooking.appointmentAt)} น. · รับ ~${selectedWindow.pickupClock} น.`}</dd>
+                  <dt>เลขที่คำขอ</dt>
+                  <dd>{selectedBooking.reference ?? selectedBooking.id}</dd>
                 </div>
+                {selectedBooking.direction !== 'TO_HOME' && <div>
+                  <dt>เวลารับโดยประมาณ</dt>
+                  <dd>{selectedWindow.pickupClock} น.</dd>
+                </div>}
                 <div>
                   <dt>ช่วงเวลาปิดรถ</dt>
                   <dd className="dispatch-window-tag">{selectedWindow.windowLabel}</dd>
-                </div>
-                <div>
-                  <dt>{selectedBooking.direction === 'TO_HOME' ? 'โรงพยาบาลที่ไปรับ' : 'โรงพยาบาลปลายทาง'}</dt>
-                  <dd>{selectedBooking.details?.hospital || '—'}</dd>
                 </div>
                 <div>
                   <dt>{staffWording(selectedBooking.direction).place}</dt>
@@ -438,35 +398,7 @@ export function DailyDispatchMapView({
                   </dd>
                 </div>
               </dl>
-              <div className={`dispatch-map-popup-actions ${canAssign || canApprove ? 'has-assign' : ''}`}>
-                <button
-                  type="button"
-                  className="booking-button booking-secondary dispatch-map-action-btn"
-                  onClick={() => onOpenDetails(selectedBooking)}
-                >
-                  ดูรายละเอียด →
-                </button>
-                {canAssign && (
-                  <button
-                    type="button"
-                    className="booking-button dispatch-map-action-btn"
-                    onClick={() => onGoAssign(selectedBooking)}
-                  >
-                    จัดรถและคนขับ →
-                  </button>
-                )}
-                {canApprove && (
-                  <button
-                    type="button"
-                    className="booking-button dispatch-map-action-btn"
-                    disabled={approval.disabled}
-                    onClick={() => approval.onApprove(selectedBooking)}
-                  >
-                    อนุมัติทันที
-                  </button>
-                )}
-              </div>
-              {approval.error?.bookingId === selectedBooking.id && <p className="dispatch-dashboard-blocker" role="alert">{approval.error.message}</p>}
+              </TripCard>
             </article>
           )}
         </div>
@@ -479,11 +411,6 @@ export function DailyDispatchMapView({
             <ul>
               {dayBookings.slice(0, 50).map(b => {
                 const mob = normalizeMobilityCode(b.details?.assistance)
-                const win = computeBackwardBlockedWindow(b.appointmentAt, {
-                  hospitalName: b.details?.hospital,
-                  existingSchedule: b.schedule,
-                  direction: b.direction,
-                })
                 const status = pinStatus(b)
                 const tripDay = bangkokDateFromMs(tripMs(b))
                 const selected = selectedBooking?.id === b.id
@@ -491,7 +418,7 @@ export function DailyDispatchMapView({
                   <li key={b.id}>
                     <button
                       type="button"
-                      className={`dispatch-map-list-item ${selected ? 'selected' : ''} ${isUnderway(b) ? 'is-working' : ''}`}
+                      className={`dispatch-map-list-item ${selected ? 'selected' : ''} ${hasStartedTrip(b) ? 'is-working' : ''}`}
                       aria-pressed={selected}
                       onClick={() => setSelectedId(b.id)}
                     >
@@ -504,13 +431,14 @@ export function DailyDispatchMapView({
                         </span>
                       </div>
                       <DirectionLabel direction={b.direction} />
+                      <DuplicateTag booking={b} />
                       <span className="dispatch-map-list-time">
                         {isAllDays && <span className="dispatch-timeline-day-tag">{shortDate(tripDay)}</span>}
-                        {win ? `รับ ~${win.pickupClock} น.` : `${staffWording(b.direction).when} ${dispatchTime(b.appointmentAt)} น.`}
+                        {staffWording(b.direction).when} {dispatchTime(b.appointmentAt)} น.
                         <span className="dispatch-map-list-hospital"> · {(b.details?.hospital || 'ไม่ระบุโรงพยาบาล').replace(/^โรงพยาบาล/, 'รพ.')}</span>
                       </span>
                       <span className={`dispatch-map-list-status ${status.tone}`}>
-                        {isUnderway(b) && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
+                        {hasStartedTrip(b) && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
                         {status.statusText}
                       </span>
                     </button>

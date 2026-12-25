@@ -582,21 +582,12 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-map-marker.pin.selected.is-working { animation: none; }
 @keyframes dispatch-map-pin-pulse { 0% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), 0 0 0 0 rgba(245, 158, 11, 0.7); } 100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), 0 0 0 12px rgba(245, 158, 11, 0); } }
 .dispatch-map-popup-card { padding: 16px; border: 1.5px solid #9dc2b5; border-radius: 14px; background: #fafdfc; display: flex; flex-direction: column; gap: 12px; }
-.dispatch-map-popup-card header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
-.dispatch-map-popup-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dispatch-map-popup-title strong { font-size: 17px; color: #102f26; overflow-wrap: anywhere; }
-.dispatch-map-ref { font-size: 12px; font-weight: 600; color: #5d786e; overflow-wrap: anywhere; }
-.dispatch-map-popup-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.dispatch-map-status-pill, .dispatch-map-list-status { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid transparent; }
-.dispatch-map-status-pill.pending, .dispatch-map-list-status.pending { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
-.dispatch-map-status-pill.approved, .dispatch-map-list-status.approved { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
-.dispatch-map-status-pill.active, .dispatch-map-list-status.active { background: #ecfdf5; color: #166534; border-color: #a7f3d0; }
-.dispatch-map-status-pill.completed, .dispatch-map-list-status.completed { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
-.dispatch-map-status-pill.closed, .dispatch-map-list-status.closed { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
-.dispatch-map-popup-actions { display: flex; gap: 10px; }
-.dispatch-map-popup-actions > * { flex: 1 1 100%; }
-.dispatch-map-popup-actions.has-assign > :first-child { flex: 0 0 calc(60% - 5px); }
-.dispatch-map-popup-actions.has-assign > :last-child { flex: 0 0 calc(40% - 5px); }
+.dispatch-map-list-status { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid transparent; }
+.dispatch-map-list-status.pending { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
+.dispatch-map-list-status.approved { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.dispatch-map-list-status.active { background: #ecfdf5; color: #166534; border-color: #a7f3d0; }
+.dispatch-map-list-status.completed { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+.dispatch-map-list-status.closed { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
 .dispatch-map-list-count { margin-left: 6px; font-size: 13px; font-weight: 600; color: #5d786e; }
 .dispatch-map-list-item { width: 100%; text-align: left; padding: 10px 12px; border: 1px solid #d5e6e0; border-radius: 12px; background: white; display: flex; flex-direction: column; gap: 5px; cursor: pointer; font: inherit; color: #1d352d; transition: border-color 0.15s ease, background-color 0.15s ease; }
 .dispatch-map-list-item:hover { border-color: #9dc2b5; }
@@ -956,15 +947,17 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-calendar-day { display: grid; gap: 12px; min-width: 0; }
 .dispatch-calendar-day h3 { font-size: 18px; font-weight: 700; color: var(--color-primary); }
 .dispatch-calendar-day ul { display: grid; gap: 10px; max-height: 520px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.dispatch-calendar-day li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: 12px; }
-.dispatch-calendar-day li .dispatch-button { width: auto; flex-shrink: 0; min-height: 44px; }
-.dispatch-calendar-day li { flex-wrap: wrap; }
-.dispatch-calendar-day li .dispatch-calendar-trip { flex: 1 1 180px; }
-.dispatch-calendar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.dispatch-calendar-day li > [role="alert"] { flex-basis: 100%; margin: 0; }
-.dispatch-calendar-trip { display: grid; justify-items: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.dispatch-calendar-day li { padding: 12px; border: 1px solid var(--color-border); border-radius: 12px; }
+/* One trip card for the map and calendar; the table shows the same parts in columns. */
+.dispatch-trip-card { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.dispatch-trip-card-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px 16px; }
+.dispatch-trip-card-facts > div { min-width: 0; }
+.dispatch-trip-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dispatch-trip-card .dispatch-status-badge { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 4px 10px; font-size: 13px; }
+.dispatch-trip-card .dispatch-dashboard-blocker { margin: 0; }
+.dispatch-dashboard-action-buttons.is-single { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1023px) { .dispatch-calendar-view { grid-template-columns: minmax(0, 1fr); } .dispatch-calendar-day ul { max-height: none; } }
-@media (max-width: 480px) { .dispatch-calendar-view { padding: 14px; } .dispatch-calendar-view .booking-calendar { gap: 4px 3px; } .dispatch-calendar-view .booking-calendar small.is-waiting { padding: 0 2px; } .dispatch-calendar-day li { flex-wrap: wrap; } .dispatch-calendar-day li .dispatch-button { width: 100%; } }
+@media (max-width: 480px) { .dispatch-calendar-view { padding: 14px; } .dispatch-calendar-view .booking-calendar { gap: 4px 3px; } .dispatch-calendar-view .booking-calendar small.is-waiting { padding: 0 2px; } }
 
 /* FR-060: urgent work at the top of the dashboard. The left edge shows how urgent; the text always says why. */
 .dispatch-urgent { display: grid; gap: 10px; margin-bottom: 18px; padding: 16px; border: 1px solid var(--color-warning-border); border-radius: 16px; background: var(--color-warning-bg); }

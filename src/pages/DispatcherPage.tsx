@@ -16,7 +16,7 @@ import { DispatcherOperations } from '../components/DispatcherOperations'
 import { HeldTrips, ResourceReadyDialog } from '../components/ResourceReady'
 import type { ResourceHold } from '../services/dispatcherApi'
 import { WaitingLayer } from '../components/WaitingLayer'
-import { bookingCommand, bookingStatusLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
+import { bookingCommand, bookingStatusLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, hasStartedTrip, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
 
@@ -25,7 +25,7 @@ import { DispatchButton, DispatchModal } from '../components/DispatcherUI'
 import { ServiceTable } from '../components/ServiceTable'
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import { StaffSidebarProfile } from '../components/StaffSidebarProfile'
-import { DuplicateTag, PossibleDuplicates } from '../components/SameDayBookings'
+import { PossibleDuplicates } from '../components/SameDayBookings'
 import { PaginationControls } from '../components/PaginationControls'
 import { copyToClipboard } from '../services/clipboard'
 import { VehicleTimelineView } from '../components/VehicleTimelineView'
@@ -36,6 +36,7 @@ import { DispatchCalendarView } from '../components/DispatchCalendarView'
 import { DateFilterButton } from '../components/DateFilterButton'
 import { AssistanceBadges } from '../components/AssistanceBadges'
 import { DirectionLabel } from '../components/DirectionLabel'
+import { ExpireButton, StatusBadge, TripActions, TripPerson, TripWhen, type TripCardActions } from '../components/TripCard'
 import { staffWording } from '../services/bookingWording'
 import { formatPhone } from '../services/booking'
 import {
@@ -64,24 +65,6 @@ const dashboardViews: [DashboardView, string][] = [['board', 'มุมมอง
 const isTripBooking = (booking: Booking) => !['REQUESTED', 'APPROVED', 'SCHEDULED', 'REJECTED'].includes(booking.apiStatus || '')
 const tripSteps = (booking: Booking) => ['ออกรถ', 'รับผู้ป่วย', 'นำส่ง', staffWording(booking.direction).arriveShort]
 // Visual trip progress derived only from the authoritative lifecycle status and Start Trip.
-// Same colour families as the daily map pins: waiting review, waiting assignment, assigned/active, completed.
-function statusTone(booking: Booking) {
-  if (booking.status === 'pending') return 'tone-pending'
-  if (booking.status === 'approved' && !booking.schedule) return 'tone-approved'
-  if (booking.status === 'approved' || booking.status === 'in_transit') return 'tone-active'
-  if (booking.status === 'completed') return 'tone-completed'
-  return ''
-}
-function StatusBadge({ booking, glyph = false }: { booking: Booking; glyph?: boolean }) {
-  const underway = hasStartedTrip(booking)
-  return <span className={`dispatch-status-badge ${booking.status} ${statusTone(booking)}`.trim()}>
-    {underway ? <span className="dispatch-fleet-beacon" aria-hidden="true" /> : glyph && <span aria-hidden="true">{booking.status === 'completed' ? '✓ ' : booking.status === 'cancelled' ? '× ' : '◷ '}</span>}
-    {underway && booking.apiStatus === 'ASSIGNED' ? 'กำลังวิ่งงาน' : dispatchStatus(booking)}
-  </span>
-}
-function ExpireButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
-  return <DispatchButton danger disabled={disabled} onClick={onClick}>ปิดงาน · เลยวันนัด</DispatchButton>
-}
 function TripProgress({ booking, labelled = false }: { booking: Booking; labelled?: boolean }) {
   const progress = tripProgress(booking)
   if (!progress) return null
@@ -105,18 +88,6 @@ function tripProgress(booking: Booking): { done: number; current: number | null 
   }
 }
 // Days until the appointment, by Bangkok calendar date, so the nearest work stands out in the queues.
-function UrgencyChip({ appointmentAt, today, direction }: { appointmentAt: string; today: string; direction?: Booking['direction'] }) {
-  const words = staffWording(direction)
-  const days = Math.round((Date.parse(bangkokDate(Date.parse(appointmentAt))) - Date.parse(today)) / 86_400_000)
-  const [label, tone] = days < 0 ? ['เลยวันนัดแล้ว', 'overdue']
-    : days === 0 ? [words.today, 'urgent']
-    : days === 1 ? [words.tomorrow, 'urgent']
-    : days === 2 ? ['อีก 2 วัน', 'soon']
-    : [`อีก ${days} วัน`, 'later']
-  return <span className={`dispatch-urgency ${tone}`}>{label}</span>
-}
-const hasStartedTrip = (booking: Booking) => booking.status === 'in_transit' || (booking.apiStatus === 'ASSIGNED' && Boolean(booking.startedAt))
-
 function CopyInlineButton({ value, subject }: { value: string; subject: string }) {
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<number | null>(null)
@@ -139,8 +110,6 @@ function CopyInlineButton({ value, subject }: { value: string; subject: string }
     </button>
   )
 }
-
-const BookingAssistanceBadges = AssistanceBadges
 
 function revealAssignmentCard(card: HTMLElement) {
   const list = card.parentElement!
@@ -595,6 +564,20 @@ export function DispatcherPage() {
   const wheelchairCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('wheelchair')).length
   const stretcherCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('stretcher')).length
   const queueRowsById = new Map(remote.data?.rows.map(row => [row.id, row]))
+  /** What still needs checking in a waiting trip's schedule. */
+  const readiness = (booking: Booking) => {
+    const row = queueRowsById.get(booking.id), reviewing = booking.apiStatus === 'REQUESTED'
+    const blocked = !reviewing && row?.scheduleReviewRequired
+    const proposal = reviewing || blocked ? null : row?.proposedSchedule
+    const note = blocked ? 'ต้องตรวจตารางอีกครั้ง' : proposal ? 'มีตารางเสนอ' : row?.latitude == null || row.longitude == null ? 'เวลาเดินทางโดยประมาณ' : null
+    return note && <div className="dispatch-dashboard-readiness">
+      <span className={blocked ? 'dispatch-dashboard-blocker' : 'dispatch-dashboard-secondary'}>{note}</span>
+      {proposal && <time className="dispatch-dashboard-secondary" dateTime={proposal.pickupAt}>เวลารับตามแผน {dispatchDate(proposal.pickupAt)} · {dispatchTime(proposal.pickupAt)} น.</time>}
+    </div>
+  }
+  /** The table's, map's and calendar's shared trip details and buttons. */
+  const tripActions: TripCardActions = { now, busy, approval: quickApproval, readiness, onOpen: openDetails, onExpire: openExpire,
+    onAssign: booking => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(booking.id)}`) }
   const queueVillagesById = new Map(remote.data?.catalog.villages?.map(village => [village.id, village.name]))
 
   if (!Object.hasOwn(headers, screen)) return <Navigate to="/dispatcher" replace />
@@ -834,15 +817,11 @@ export function DispatcherPage() {
             bookings={state.bookings}
             date={dashboardDate}
             onDateChange={setChosenDate}
-            onOpenDetails={openDetails}
-            onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}
-            approval={quickApproval}
-            now={now}
+            actions={tripActions}
             depot={mapDepot}
           />
         ) : dashboardView === 'calendar' && remote.data ? (
-          <DispatchCalendarView bookings={state.bookings} catalog={remote.data!.catalog} day={dashboardDate === 'ALL' ? '' : dashboardDate} onDayChange={setChosenDate}
-            onOpenDetails={openDetails} onGoAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} approval={quickApproval} hasMore={remote.hasMore} now={now} />
+          <DispatchCalendarView bookings={state.bookings} catalog={remote.data!.catalog} day={dashboardDate === 'ALL' ? '' : dashboardDate} onDayChange={setChosenDate} actions={tripActions} hasMore={remote.hasMore} />
         ) : <div className="dispatch-dashboard-queues">
           {[
             { id: 'dispatch-queue', titleId: 'queue-title', title: 'คำขอรอตรวจสอบ', description: 'ตรวจสอบข้อมูล แล้วอนุมัติหรือปฏิเสธคำขอ', jobs: queue, pagedJobs: pagedQueue, page: queuePage, onPageChange: setQueuePage, paginationLabel: 'แบ่งหน้าคำขอรอตรวจสอบ', empty: 'ไม่มีคำขอรอตรวจสอบ', status: 'pending' },
@@ -853,42 +832,20 @@ export function DispatcherPage() {
             <ServiceTable headings={['ผู้ป่วย / หมู่บ้าน', 'เวลานัด / โรงพยาบาล', 'การช่วยเหลือ', panel.status === 'pending' ? 'สิ่งที่ต้องตรวจสอบ' : 'ความพร้อมจัดรถ']} label={panel.title}>
               {panel.pagedJobs.length ? panel.pagedJobs.map((b, rowIndex) => {
                 const primaryClass = rowIndex > 0 || panel.page > 1 ? 'dispatch-button-tonal' : undefined
-                const row = queueRowsById.get(b.id)
-                const village = row?.villageId ? queueVillagesById.get(row.villageId) : undefined
-                const noPickupPoint = row?.latitude == null || row.longitude == null
-                const reviewing = panel.status === 'pending'
-                const proposal = row?.scheduleReviewRequired ? null : row?.proposedSchedule
-                const decision = !reviewing && row?.scheduleReviewRequired ? 'ต้องตรวจตารางอีกครั้ง'
-                  : !reviewing && proposal ? 'มีตารางเสนอ'
-                  : noPickupPoint ? 'เวลาเดินทางโดยประมาณ' : null
                 return <tr key={b.id} data-booking-id={b.id}>
                   <th scope="row">
-                    <strong className="dispatch-dashboard-patient">{b.patientName}</strong>
-                    <span className="dispatch-dashboard-secondary">{village ?? (noPickupPoint ? 'ไม่ระบุหมู่บ้าน' : staffWording(b.direction).placePoint)}</span>
-                    <DirectionLabel direction={b.direction} />
-                    <DuplicateTag booking={b} />
+                    <TripPerson booking={b} />
                   </th>
                   <td>
-                    <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>{staffWording(b.direction).when} {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span></time>
-                    <UrgencyChip appointmentAt={b.appointmentAt} today={today} direction={b.direction} />
-                    <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
+                    <TripWhen booking={b} now={now} />
                   </td>
                   <td className="dispatch-dashboard-assistance-cell">
-                    <BookingAssistanceBadges booking={b} />
+                    <AssistanceBadges booking={b} />
                   </td>
                   <td className="dispatch-dashboard-action-cell">
                     <div className="dispatch-dashboard-action">
-                      {(decision || (proposal && !reviewing)) && <div className="dispatch-dashboard-readiness">
-                        {decision && <span className={!reviewing && row?.scheduleReviewRequired ? 'dispatch-dashboard-blocker' : 'dispatch-dashboard-secondary'}>{decision}</span>}
-                        {proposal && !reviewing && <time className="dispatch-dashboard-secondary" dateTime={proposal.pickupAt}>เวลารับตามแผน {dispatchDate(proposal.pickupAt)} · {dispatchTime(proposal.pickupAt)} น.</time>}
-                      </div>}
-                      <div className="dispatch-dashboard-action-buttons">
-                        <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ตรวจสอบ →</DispatchButton>
-                        {isPastAppointment(b, now) ? <ExpireButton disabled={busy} onClick={() => openExpire(b)} /> : reviewing
-                          ? <DispatchButton className={primaryClass} disabled={busy || remote.loading || undoing} onClick={() => void decide('approved', b, true)}>อนุมัติทันที</DispatchButton>
-                          : <DispatchButton className={primaryClass} onClick={() => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)}>จัดรถ →</DispatchButton>}
-                      </div>
-                      {reviewing && quickApprovalError?.bookingId === b.id && <p className="dispatch-dashboard-blocker" role="alert">{quickApprovalError.message}</p>}
+                      {readiness(b)}
+                      <TripActions booking={b} actions={tripActions} primaryClass={primaryClass} />
                     </div>
                   </td>
                 </tr>
@@ -897,7 +854,7 @@ export function DispatcherPage() {
             <PaginationControls totalItems={panel.jobs.length} pageSize={DISPATCHER_PAGE_SIZE} page={panel.page} onPageChange={panel.onPageChange} label={panel.paginationLabel} />
           </section>)}
         </div>}
-        {/* Shared by both views: the switch changes only how the work queue is shown. */}
+        {/* Shared by all views: the switch changes only how the work queue is shown. */}
         {fleetOverview}
         <VehicleTimelineView bookings={state.bookings} vehicles={state.vehicles} catalogVehicles={remote.data?.catalog.vehicles} date={dashboardDate} onDateChange={setChosenDate} onSelectBooking={openDetails} />
       </>}
@@ -920,13 +877,9 @@ export function DispatcherPage() {
                         <DirectionLabel direction={b.direction} />
                       </div>
                       <div>
-                        <time className="dispatch-dashboard-appointment" dateTime={b.appointmentAt}>
-                          {staffWording(b.direction).when} {dispatchDate(b.appointmentAt)} · <span className="dispatch-dashboard-appointment-clock">{dispatchTime(b.appointmentAt)} น.</span>
-                        </time>
-                        <UrgencyChip appointmentAt={b.appointmentAt} today={today} direction={b.direction} />
-                        <span className="dispatch-dashboard-secondary">{b.details?.hospital || 'ไม่มีข้อมูลโรงพยาบาล'}</span>
+                        <TripWhen booking={b} now={now} />
                       </div>
-                      <BookingAssistanceBadges booking={b} />
+                      <AssistanceBadges booking={b} />
                       <div className="dispatch-dashboard-action-buttons">
                         <DispatchButton secondary onClick={() => openDetails(b)}>ดูรายละเอียด</DispatchButton>
                         {isPastAppointment(b, now) ? <ExpireButton disabled={busy} onClick={() => openExpire(b)} /> : <DispatchButton aria-pressed={isSelected} onClick={() => { setError(''); setParams({ booking: b.id }) }}>
