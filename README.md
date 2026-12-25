@@ -1,45 +1,36 @@
-# ระบบรับส่งผู้ป่วย เทศบาลตำบลบ้านกลาง (Patient Transfer)
+# ระบบจองรถรับส่งผู้ป่วย เทศบาลตำบลบ้านกลาง
 
-ระบบจองรถรับส่งผู้ป่วยที่ **ไม่ใช่กรณีฉุกเฉิน** ระหว่างบ้านกับโรงพยาบาล ประชาชนจองผ่าน LINE เจ้าหน้าที่จัดรถ คนขับ และผู้ดูแลระบบใช้งานผ่านเว็บไซต์ กรณีฉุกเฉินโทร **1669**
+จองรถไปโรงพยาบาลหรือกลับบ้านผ่าน LINE สำหรับผู้ป่วยที่ **ไม่ฉุกเฉิน** ถ้าฉุกเฉินโทร **1669**
 
-## ทดลองใช้งาน (Live access by role)
+ตอนนี้เปิดให้ลองเล่นแล้ว กดลิงก์ด้านล่างได้เลย 👇
 
-> **นี่คือระบบทดลอง** กรุณาใช้ชื่อ เบอร์โทร และที่อยู่สมมติเท่านั้น ห้ามกรอกข้อมูลผู้ป่วยจริง และจะไม่มีรถไปรับจริง
+## ลองใช้งานตรงนี้ (Live access by role)
 
-| ผู้ทดลอง | ลิงก์ | การเข้าสู่ระบบ |
+| อยากลองเป็น | กดลิงก์นี้ | เข้าระบบด้วย |
 | --- | --- | --- |
-| ประชาชน / ผู้ดูแลผู้ป่วย | **[จองรถผ่าน LINE](https://liff.line.me/2012622841-ICLJ2q8K)** | บัญชี LINE ของท่าน |
-| เจ้าหน้าที่จัดรถ คนขับ ผู้ดูแลระบบ | **[เข้าสู่ระบบเจ้าหน้าที่](https://patienttransferbanklang.vercel.app/staff/login)** | ชื่อผู้ใช้และรหัสผ่านที่ได้รับเป็นการส่วนตัว |
+| 🙋 คนจองรถ | **[จองรถผ่าน LINE](https://liff.line.me/2012622841-ICLJ2q8K)** | LINE ของตัวเอง |
+| 🗓️ เจ้าหน้าที่จัดรถ | **[หน้าจัดรถ](https://patienttransferbanklang.vercel.app/dispatcher)** | ชื่อผู้ใช้และรหัสผ่านที่ส่งให้ส่วนตัว |
+| 🚐 คนขับ | **[หน้าคนขับ](https://patienttransferbanklang.vercel.app/driver)** | ชื่อผู้ใช้และรหัสผ่านที่ส่งให้ส่วนตัว |
+| ⚙️ ผู้ดูแลระบบ | **[หน้าผู้ดูแล](https://patienttransferbanklang.vercel.app/admin)** | ชื่อผู้ใช้และรหัสผ่านที่ส่งให้ส่วนตัว |
 
-เจ้าหน้าที่ทุกบทบาทใช้หน้าเข้าสู่ระบบเดียวกัน ระบบจะเปิดหน้าตามบทบาทของบัญชีให้เอง หรือเปิดตรงได้ที่ [เจ้าหน้าที่จัดรถ](https://patienttransferbanklang.vercel.app/dispatcher) · [คนขับ](https://patienttransferbanklang.vercel.app/driver) · [ผู้ดูแลระบบ](https://patienttransferbanklang.vercel.app/admin)
+ยังไม่มีชื่อผู้ใช้กับรหัสผ่าน ทักมาขอได้เลย
 
-ครั้งแรกอาจใช้เวลาโหลด 30–60 วินาที เพราะเซิร์ฟเวอร์ทดลองพักการทำงานเมื่อไม่มีผู้ใช้
+## ก่อนลอง อ่านนิดนึง
 
-### ลองตามขั้นตอนนี้
+- เป็น **ระบบทดลอง** จองแล้วไม่มีรถไปรับจริง
+- ใช้ชื่อ เบอร์โทร และที่อยู่ **สมมติ** เท่านั้น อย่าใส่ข้อมูลผู้ป่วยจริง
+- เปิดครั้งแรกอาจช้าหน่อย รอประมาณ 30–60 วินาที เพราะเซิร์ฟเวอร์ทดลองพักตอนไม่มีคนใช้
 
-1. **ประชาชน** จองรถล่วงหน้าอย่างน้อย 48 ชั่วโมง
-2. **เจ้าหน้าที่จัดรถ** อนุมัติคำขอ แล้วเลือกรถและคนขับ
-3. **คนขับ** เห็นงานในรายการงานวันถัดไป และกดเริ่มงานได้เมื่อถึงวันเดินทาง
-4. **ประชาชน** เห็นสถานะในหน้าการจองอัปเดตเอง
+## ลองเล่นตามนี้ก็ได้
 
-วิธีใช้แต่ละหน้าจออยู่ใน [คู่มือผู้ใช้](docs/guides/USER-GUIDE.md)
+1. **จองรถ** ผ่าน LINE เลือกวันล่วงหน้าอย่างน้อย 48 ชั่วโมง
+2. เข้าเป็น **เจ้าหน้าที่จัดรถ** กดอนุมัติ แล้วเลือกรถกับคนขับ
+3. เข้าเป็น **คนขับ** จะเห็นงานที่ได้รับ ส่วนปุ่มเริ่มงานกดได้เมื่อถึงวันเดินทาง
+4. กลับไปดูที่ **LINE** สถานะการจองจะเปลี่ยนให้เอง
+5. เข้าเป็น **ผู้ดูแลระบบ** ดูภาพรวมว่าวันนี้รถกับคนขับใครว่าง ใครมีงาน
+
+อยากรู้ว่าแต่ละหน้าใช้ยังไง ดูที่ [คู่มือผู้ใช้](docs/guides/USER-GUIDE.md) เจอตรงไหนแปลกหรือใช้ยาก บอกได้เลย
 
 ## สำหรับบริษัทผู้ติดตั้ง
 
-ติดตั้งจาก [เวอร์ชันที่ออกล่าสุด (tag)](https://github.com/NITHIKORN-SUTTANU/Patient_Transfer_BanKlang/tags) ไม่ใช่จาก `main` ระบบจริงใช้เซิร์ฟเวอร์และฐานข้อมูลของตนเอง ไม่ใช้ระบบทดลองด้านบน
-
-| เอกสาร | เนื้อหา |
-| --- | --- |
-| [บันทึกการออกเวอร์ชัน](docs/guides/RELEASE-NOTES.md) | สิ่งที่เปลี่ยนแปลงและ migration ที่ต้องรัน |
-| [การติดตั้ง](docs/guides/DEPLOYMENT.md) | ขั้นตอนติดตั้งบนเซิร์ฟเวอร์จริง |
-| [รายการตรวจสอบเทศบาลใหม่](docs/guides/NEW-MUNICIPALITY.md) | ข้อมูลที่ต้องเตรียมและลำดับการตั้งค่า |
-| [การดูแลระบบ](docs/guides/OPERATIONS.md) | งานประจำวัน การสำรองและกู้คืนข้อมูล |
-
-## For developers
-
-- **Requirements:** the SRS in [English](docs/requirements/SRS.md) and [Thai](docs/requirements/SRS-TH.md), with matching IDs.
-- **Guides:** [documentation index](docs/README.md); start with [local development](docs/guides/LOCAL-DEVELOPMENT.md). Progress is in the [integration plan](docs/plans/INTEGRATION-PLAN.md).
-- **Trial hosting:** web on Vercel, API on Render, PostgreSQL on Supabase. Pushing to `main` deploys the web and API but does not run migrations.
-- **Trial LINE entry:** LIFF app `2012622841-ICLJ2q8K`; its Endpoint URL must be `https://patienttransferbanklang.vercel.app/booking`.
-- **Builds:** `npm run build` always uses the real API and database, with demo mode off. `npm run build:demo` or `npm run dev:demo` previews every role from browser storage, without a database or LINE.
-- **Safety:** keep `ALLOW_LINE_DELIVERY=false` unless real LINE messages are authorized. `ALLOW_ADMIN_SEED=true` is for test environments only. Never commit passwords, keys or patient data; this repository is public.
+ลองเล่นด้านบนก่อนได้ พอจะติดตั้งจริงให้ใช้ [เวอร์ชันล่าสุด](https://github.com/NITHIKORN-SUTTANU/Patient_Transfer_BanKlang/tags) แล้วทำตาม [วิธีติดตั้ง](docs/guides/DEPLOYMENT.md) กับ [รายการที่ต้องเตรียม](docs/guides/NEW-MUNICIPALITY.md) เอกสารอื่นอยู่ใน [สารบัญเอกสาร](docs/README.md)

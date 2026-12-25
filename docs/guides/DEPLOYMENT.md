@@ -79,7 +79,7 @@ Shortcut used below: `alias pt='docker compose -f compose.production.yaml --env-
    pt --profile routing-setup run --rm routing-prepare
    ```
 4. Start: `pt up -d`.
-5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–033 on a new database); the first file appears in `BACKUP_DIR` within a minute.
+5. Check: `pt ps` shows `preflight` and `migrate` exited 0 and `api`, `database`, `routing`, `backup`, `gateway` healthy or running; `pt logs migrate` lists the applied migrations (001–037 on a new database); the first file appears in `BACKUP_DIR` within a minute.
 6. Create the first administrator without putting the password in the command or shell history:
    ```sh
    read -rs STAFF_PASSWORD && export STAFF_PASSWORD
@@ -101,6 +101,8 @@ Keep `ALLOW_LINE_DELIVERY=false` until the municipality explicitly authorizes re
 - Never delete the `production_database` volume.
 
 ## Verified rehearsals
+
+**25 December 2026, release candidate for v1.1.2 (images only):** the production `api` and `web` images built; with fictional settings the preflight passed (only the `SET_IN_ADMIN` warning), 001–037 were applied to an empty database, the first administrator was created and signed in, and the administrator endpoints answered. Compose, routing, backup, restore and HTTPS were not repeated; see 11 December.
 
 **11 December 2026, release candidate `aae77e1`:** a separate Compose project (`-p pt-rehearsal`) with fictional settings on Docker Desktop, removed afterwards. The preflight passed with only the `SET_IN_ADMIN` contact-phone warning; `api` and `gateway` images built; routing setup with `ROUTING_BBOX=98.8,18.4,99.2,18.7` took 2 min 43 s (download, crop, prepare); `migrate` applied **001–026**; `api`, `database`, `backup` healthy and `routing` running; OSRM returned a route from inside the API container (15.6 min, 14.5 km); the documented first-admin command created an account that signed in (`/api/auth/me` role `admin`) and read `/api/admin/service-data` on an empty database (no demo records); `/api/config` showed the municipality profile, LIFF ID and LINE enabled; backups were written every interval; `restore.sh` verified SHA-256 and restored all tables and 26 migrations into a new database. Still not run: the HTTPS gateway (needs a real hostname) and a LINE sign-in through LIFF on the production host. On Windows Git Bash, prefix the restore command with `MSYS_NO_PATHCONV=1` (otherwise `/scripts/restore.sh` is rewritten and nothing runs); a Linux server needs nothing extra.
 
