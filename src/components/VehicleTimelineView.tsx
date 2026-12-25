@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Booking, Vehicle } from '../data/seed'
 import { DirectionLabel } from './DirectionLabel'
 import { staffWording } from '../services/bookingWording'
@@ -16,6 +16,7 @@ import { useServiceHours } from '../services/municipality'
 import type { ServiceHours } from '../domain/appointmentHours'
 import { dispatchDate } from '../services/dispatch'
 import { DateFilterButton } from './DateFilterButton'
+import { resourceStatus, type ResourceAttention } from '../domain/resourceStatus'
 import { ServiceSymbol } from './ServiceSymbol'
 
 interface TimelineAxis { start: number; end: number; scale: number[] }
@@ -83,6 +84,8 @@ export function VehicleTimelineView({
   date,
   onDateChange,
   onSelectBooking,
+  attention,
+  nowMs,
 }: {
   bookings: Booking[]
   vehicles: Vehicle[]
@@ -91,15 +94,13 @@ export function VehicleTimelineView({
   date: 'ALL' | string
   onDateChange: (date: 'ALL' | string) => void
   onSelectBooking?: (booking: Booking) => void
+  /** Vehicles waiting for the dispatcher, as on the vehicle cards. */
+  attention: ReadonlyMap<string, ResourceAttention>
+  nowMs: number
 }) {
   const [todayDate] = useState(() => bangkokDateFromMs(Date.now()))
-  const [nowMs, setNowMs] = useState(() => Date.now())
   const serviceHours = useServiceHours()
   const axis = useMemo(() => timelineAxis(serviceHours), [serviceHours])
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   // Collect dates with scheduled/assigned trips first, falling back to any non-terminal dates.
   const { scheduledDates, activeDates } = useMemo(() => {
@@ -206,6 +207,9 @@ export function VehicleTimelineView({
     return total
   }, [tripsByVehicle])
 
+  const finishedToday = useMemo(() => new Set(bookings.filter(b => b.status === 'completed' && b.vehicleId
+    && bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)) === todayDate).map(b => b.vehicleId)), [bookings, todayDate])
+
   if (fleetList.length === 0) return null
 
   const isTodayView = !isAllDays && selectedDate === todayDate
@@ -279,30 +283,22 @@ export function VehicleTimelineView({
       <div className="dispatch-timeline-rows">
         {fleetList.map(v => {
           const dayTrips = tripsByVehicle.get(v.id) ?? []
-          const latestFree = dayTrips.length > 0 ? dayTrips[dayTrips.length - 1].window.freeClock : ''
-          const working = v.active && !v.held && dayTrips.some(trip => isTripUnderway(trip.booking))
-          const statusLabel = !v.active
-            ? 'ปิดใช้งาน'
-            : v.held
-            ? 'รอยืนยันความพร้อม'
-            : dayTrips.length > 0
-            ? isAllDays
-              ? `มี ${dayTrips.length} งานตามแผน`
-              : working
-              ? `กำลังวิ่งงาน · ว่าง ${latestFree} น.`
-              : `ว่างอีกครั้ง ${latestFree} น.`
-            : isAllDays
-            ? 'ไม่มีงานค้าง'
-            : 'ว่างทั้งวัน'
+          // Today uses the same status as the vehicle card; other days only say how many trips are planned.
+          const status = isTodayView || !v.active
+            ? resourceStatus({ active: v.active, attention: attention.get(v.id), finished: finishedToday.has(v.id), nowMs, clock: bangkokClockFromMs,
+              trips: dayTrips.map(({ booking, window }) => ({ startMs: window.startMs, endMs: window.endMs, started: isTripUnderway(booking) })) })
+            : dayTrips.length ? { kind: 'planned', tone: 'busy', label: `มี ${dayTrips.length} งาน` }
+            : { kind: 'free', tone: 'free', label: isAllDays ? 'ไม่มีงานค้าง' : 'ว่างทั้งวัน' }
+          const working = status.kind === 'working'
 
           return (
-            <article key={v.id} className={`dispatch-timeline-row ${!v.active || v.held ? 'inactive' : ''} ${dayTrips.length === 0 ? 'is-idle' : ''} ${working ? 'is-working' : ''}`}>
+            <article key={v.id} className={`dispatch-timeline-row ${!v.active ? 'inactive' : ''} ${dayTrips.length === 0 ? 'is-idle' : ''} ${working ? 'is-working' : ''}`}>
               <div className="dispatch-timeline-vehicle-info">
                 <div className="dispatch-timeline-vehicle-head">
                   <strong>{v.label}</strong>
-                  <span className={`dispatch-free-badge ${dayTrips.length > 0 ? 'busy' : !v.active || v.held ? 'off' : 'free'}`}>
+                  <span className={`dispatch-free-badge ${status.tone}`}>
                     {working && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
-                    {statusLabel}
+                    {status.label}
                   </span>
                 </div>
                 <div className="dispatch-mobility-chips">
@@ -322,7 +318,7 @@ export function VehicleTimelineView({
                   return (
                     <div className="dispatch-timeline-track" style={{ height: `${trackHeight}px` }} aria-hidden="true">
                       <div className="dispatch-timeline-off-hours" style={{ left: `${offHoursPct}%` }} />
-                      {dayTrips.length === 0 && <span className="dispatch-timeline-track-empty">{!v.active ? 'ปิดใช้งาน' : v.held ? 'รอยืนยันความพร้อม' : 'ว่างทั้งวัน'}</span>}
+                      {dayTrips.length === 0 && <span className="dispatch-timeline-track-empty">{status.kind === 'check' || status.kind === 'incident' ? 'ไม่มีงานเหลือวันนี้' : status.label}</span>}
                       {lanedTrips.map(({ booking, window, lane }) => {
                         const leftPct = pctFromMs(window.startMs, axis)
                         const rightPct = pctFromMs(window.endMs, axis)

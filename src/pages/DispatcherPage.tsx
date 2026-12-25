@@ -41,12 +41,14 @@ import { CallContact, ExpireButton, StatusBadge, TripActions, TripPerson, TripWh
 import { staffWording } from '../services/bookingWording'
 import { formatPhone } from '../services/booking'
 import {
+  bangkokClockFromMs,
   bangkokDateFromMs,
   computeBackwardBlockedWindow,
   isNonTerminalBooking,
   parseVehicleCapabilities,
   type CapacityVehicleInput,
 } from '../domain/capacity'
+import { resourceStatus, type ResourceAttention, type ResourceStatusKind } from '../domain/resourceStatus'
 import '../booking.css'
 import '../dispatcher.css'
 import { RefreshIconButton } from '../components/RefreshIconButton'
@@ -55,6 +57,9 @@ const nav = [{ path: '/dispatcher', label: 'แดชบอร์ดงานร
 const headers = { dashboard: ['ภาพรวมงานรับส่ง', 'ตรวจสอบคำขอ จัดรถ และติดตามการเดินทาง'], assignment: ['จัดรถและคนขับ', 'เลือกงาน ตรวจสอบเวลาและทรัพยากร ก่อนยืนยันการมอบหมาย'], tracking: ['ติดตามงานรับส่ง', 'ดูความคืบหน้าและรายละเอียดของงานที่มอบหมายแล้ว'] }
 const dispatchStatus = (booking: Booking) => bookingStatusLabel(booking)
 const AUTO_REFRESH_MS = 25_000
+const tripDay = (b: Booking) => bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt))
+const tripWindow = (b: Booking) => computeBackwardBlockedWindow(b.appointmentAt, { hospitalName: b.details?.hospital, existingSchedule: b.schedule, direction: b.direction })
+const driverOrder: ResourceStatusKind[] = ['working', 'incident', 'check', 'late', 'later', 'free', 'done', 'dayoff', 'inactive']
 // The toast offers undo for 5 s; the server accepts undo for 15 s (FR-024), leaving room for slow networks.
 const APPROVAL_UNDO_TOAST_MS = 5_000
 // Called from the approval handler (not during render).
@@ -461,7 +466,7 @@ export function DispatcherPage() {
     ? remote.data.catalog.vehicles.filter(v => !v.deleted).map(v => ({ ...v, label: `${v.name} · ${v.plate}` }))
     : state.vehicles
   const totalFleetCount = fleetVehiclesForCap.length
-  const activeFleetVehicles = fleetVehiclesForCap.filter(v => v.active && !v.held)
+  const activeFleetVehicles = fleetVehiclesForCap.filter(v => v.active)
   // One date for the calendar, map and timeline (FR-059): today, or the next day with trips, until the dispatcher chooses.
   const tripDays = state.bookings.filter(b => !['CANCELLED', 'REJECTED'].includes(b.apiStatus ?? '')).map(b => bangkokDateFromMs(Date.parse(b.schedule?.pickupAt || b.appointmentAt)))
   const dashboardDate = chosenDate ?? tripDays.filter(day => day >= today).sort()[0] ?? today
@@ -480,46 +485,46 @@ export function DispatcherPage() {
   const driverLabelFor = (driverId?: string) =>
     driverId ? (state.drivers.find(d => d.id === driverId)?.name || remote.data?.catalog.drivers.find(d => d.id === driverId)?.name || driverId) : ''
 
+  // Why a vehicle or driver waits for the dispatcher: an incident, or a normal drop-off not yet confirmed ready.
+  const holds = remote.data?.catalog.holds ?? []
+  const attentionFor = (held: boolean, hold?: ResourceHold, incident?: Booking): ResourceAttention | undefined =>
+    incident ? 'incident' : !held ? undefined : hold?.event && hold.event.command !== 'CONFIRM_HANDOVER' ? 'incident' : 'check'
+  const statusTrips = (trips: Booking[]) => trips.flatMap(b => {
+    const window = tripWindow(b)
+    return window ? [{ startMs: window.startMs, endMs: window.endMs, started: hasStartedTrip(b) }] : []
+  })
+  const todaysTripsOf = (match: (b: Booking) => boolean) => state.bookings
+    .filter(b => match(b) && isNonTerminalBooking(b) && (hasStartedTrip(b) || tripDay(b) === today))
+    .sort((a, b) => Date.parse(a.schedule?.pickupAt || a.appointmentAt) - Date.parse(b.schedule?.pickupAt || b.appointmentAt))
+  const finishedToday = (match: (b: Booking) => boolean) => state.bookings
+    .filter(b => match(b) && b.status === 'completed' && tripDay(b) === today)
+    .sort((a, b) => Date.parse(b.schedule?.arrivalAt || b.appointmentAt) - Date.parse(a.schedule?.arrivalAt || a.appointmentAt))
+
   const fleetLiveStatus = fleetVehiclesForCap.map(v => {
     const incidentTrip = state.bookings.find(b => isActiveIncident(b) && b.vehicleId === v.id)
-    const vehicleTrips = fleetTrips
-      .filter(b => b.vehicleId === v.id)
-      .sort((a, b) => Date.parse(a.schedule?.pickupAt || a.appointmentAt) - Date.parse(b.schedule?.pickupAt || b.appointmentAt))
+    const vehicleTrips = todaysTripsOf(b => b.vehicleId === v.id)
     const workingTrip = vehicleTrips.find(hasStartedTrip)
     const currentTrip = workingTrip ?? vehicleTrips[0]
-    const completedTodayTrip = state.bookings
-      .filter(b => b.vehicleId === v.id && b.status === 'completed' && bangkokDateFromMs(Date.parse(b.schedule?.arrivalAt || b.appointmentAt)) === today)
-      .sort((a, b) => Date.parse(b.schedule?.endsAt || b.appointmentAt) - Date.parse(a.schedule?.endsAt || a.appointmentAt))[0]
+    const completedTodayTrip = finishedToday(b => b.vehicleId === v.id)[0]
     const referenceTrip = incidentTrip ?? currentTrip ?? completedTodayTrip
-    const win = currentTrip
-      ? computeBackwardBlockedWindow(currentTrip.appointmentAt, { hospitalName: currentTrip.details?.hospital, existingSchedule: currentTrip.schedule, direction: currentTrip.direction })
-      : null
+    const win = currentTrip ? tripWindow(currentTrip) : null
     const capabilities = parseVehicleCapabilities(v)
-    const hasIncident = Boolean(incidentTrip || v.held)
-    const statusKind = !v.active ? 'inactive' : hasIncident ? 'incident' : currentTrip ? 'busy' : 'free'
-    const working = statusKind === 'busy' && Boolean(workingTrip)
-    const statusText = statusKind === 'inactive' ? 'ปิดใช้งาน'
-      : statusKind === 'incident' ? incidentTrip ? 'มีเหตุขัดข้อง' : 'รอยืนยันความพร้อม'
-      : working ? 'กำลังวิ่งงาน'
-      : statusKind === 'busy' ? 'มีงานวันนี้' : 'ว่างทั้งวัน'
-    const locationText = hasIncident
-      ? incidentTrip
-        ? `มีเหตุขัดข้อง · งาน ${incidentTrip.reference ?? incidentTrip.id}`
-        : completedTodayTrip?.resourceHold
-          ? `ส่งถึง ${tripEnd(completedTodayTrip)} · รอยืนยันความพร้อม`
-          : 'ระงับการใช้งาน · รอยืนยันความพร้อม'
+    const hold = holds.find(item => item.vehicleIds.includes(v.id))
+    const attention = attentionFor(Boolean(v.held), hold, incidentTrip)
+    const status = resourceStatus({ active: v.active, attention,
+      trips: statusTrips(vehicleTrips), finished: Boolean(completedTodayTrip), nowMs: now, clock: bangkokClockFromMs })
+    const waitingCheck = status.kind === 'incident' || status.kind === 'check'
+    const locationText = status.kind === 'incident'
+      ? incidentTrip ? `มีเหตุขัดข้อง · งาน ${incidentTrip.reference ?? incidentTrip.id}` : 'ระงับการใช้งาน · รอยืนยันความพร้อม'
+      : status.kind === 'check'
+      ? completedTodayTrip ? `ส่งผู้ป่วยถึง${tripEnd(completedTodayTrip)}แล้ว` : 'จบงานล่าสุดแล้ว'
       : currentTrip
-      ? `${working ? 'กำลังรับ-ส่ง' : 'งานถัดไป'} · ปลายทาง ${tripEnd(currentTrip)}`
+      ? `${status.kind === 'working' ? 'กำลังรับ-ส่ง' : 'งานถัดไป'} · ปลายทาง ${tripEnd(currentTrip)}`
       : completedTodayTrip
       ? `จบงานล่าสุดที่ ${tripEnd(completedTodayTrip)}${completedTodayTrip.direction === 'TO_HOME' ? '' : ' (พร้อมต่อรอบ)'}`
       : `ประจำที่ศูนย์รถ ${municipality.shortName}`
-    const locationTone: 'incident' | 'active' | 'completed' | 'depot' = hasIncident
-      ? 'incident'
-      : currentTrip
-      ? 'active'
-      : completedTodayTrip
-      ? 'completed'
-      : 'depot'
+    const locationTone = status.kind === 'incident' ? 'incident' : status.kind === 'check' ? 'check'
+      : currentTrip ? 'active' : completedTodayTrip ? 'completed' : 'depot'
     return {
       id: v.id,
       label: v.label || v.id,
@@ -527,45 +532,48 @@ export function DispatcherPage() {
       incidentTripId: incidentTrip?.id,
       capabilities,
       driverName: driverLabelFor(referenceTrip?.driverId) || 'ยังไม่ระบุคนขับ',
-      statusKind,
-      working,
-      statusText,
+      status,
+      attention,
+      waitingCheck,
+      hold,
       locationText,
       locationTone,
       tripId: (incidentTrip ?? currentTrip)?.id ?? '',
       tripRef: (incidentTrip ?? currentTrip)?.reference ?? (incidentTrip ?? currentTrip)?.id ?? '',
-      freeClock: !hasIncident && currentTrip ? (win?.freeClock ?? '') : '',
+      // While running, the status itself says when the vehicle is free.
+      planText: currentTrip && win && status.kind !== 'working' && status.kind !== 'incident' ? `ออกรถ ${win.departureClock} น. · ว่าง ${win.freeClock} น.` : '',
     }
   })
-  const fleetInUseCount = busyVehicleIds.size
-  const fleetAvailableCount = Math.max(0, activeFleetVehicles.length - fleetInUseCount)
+  // Counts match the cards today; while assigning they describe the chosen trip's day (FR-061).
+  const fleetCount = (...kinds: ResourceStatusKind[]) => fleetLiveStatus.filter(unit => kinds.includes(unit.status.kind)).length
+  const countsToday = fleetDay === today
+  const fleetInUseCount = countsToday ? fleetCount('working', 'late', 'later') : busyVehicleIds.size
+  const fleetAvailableCount = countsToday ? fleetCount('free') : Math.max(0, activeFleetVehicles.length - busyVehicleIds.size)
+  const fleetDoneCount = countsToday ? fleetCount('done') : 0
+  const fleetCheckCount = countsToday ? fleetCount('check') : 0
+  const fleetIncidentCount = countsToday ? fleetCount('incident') : 0
 
   // Driver status today (dashboard): on a trip, held, has work, free, day off or turned off.
   // workingToday comes from the server (service-hours window today, not a day off).
   const driverLiveStatus = (remote.data?.catalog.drivers ?? []).filter(d => !d.deleted).map(d => {
-    const trips = fleetTrips.filter(b => b.driverId === d.id)
-      .sort((a, b) => Date.parse(a.schedule?.pickupAt || a.appointmentAt) - Date.parse(b.schedule?.pickupAt || b.appointmentAt))
+    const trips = todaysTripsOf(b => b.driverId === d.id)
     const workingTrip = trips.find(hasStartedTrip)
     const nextTrip = trips.find(b => !hasStartedTrip(b))
     const incidentTrip = state.bookings.find(b => isActiveIncident(b) && b.driverId === d.id)
     const currentTrip = workingTrip ?? nextTrip
-    const workingToday = d.workingToday !== false
-    const kind: 'working' | 'incident' | 'busy' | 'free' | 'dayoff' | 'inactive' = !d.active ? 'inactive'
-      : incidentTrip || d.held ? 'incident'
-      : workingTrip ? 'working'
-      : trips.length ? 'busy'
-      : !workingToday ? 'dayoff' : 'free'
-    const statusText = { inactive: 'ปิดใช้งาน', incident: incidentTrip ? 'มีเหตุขัดข้อง' : 'รอยืนยันความพร้อม', working: 'กำลังวิ่งงาน', busy: 'มีงานวันนี้', dayoff: 'วันหยุด / ลา', free: 'ว่าง' }[kind]
+    const finished = finishedToday(b => b.driverId === d.id).length
+    const hold = holds.find(item => item.driverIds.includes(d.id))
+    const status = resourceStatus({ active: d.active, attention: attentionFor(d.held, hold, incidentTrip), trips: statusTrips(trips),
+      finished: finished > 0, dayOff: d.workingToday === false, nowMs: now, clock: bangkokClockFromMs })
     const vehicle = currentTrip?.vehicleId ? fleetVehiclesForCap.find(v => v.id === currentTrip.vehicleId) : undefined
-    const workText = kind === 'inactive' ? '' : kind === 'dayoff' ? 'ไม่ได้ทำงานวันนี้'
-      : trips.length ? `${trips.length} งานวันนี้${nextTrip?.schedule ? ` · ถัดไป ${dispatchTime(nextTrip.schedule.pickupAt)} น.` : ''}` : 'ไม่มีงานวันนี้'
-    return { id: d.id, name: d.name, kind, statusText, workText, vehicleText: vehicle ? (vehicle.label || vehicle.id) : '',
-      incidentTripId: incidentTrip?.id, hold: remote.data?.catalog.holds?.find(item => item.driverIds.includes(d.id)) }
-  }).sort((a, b) => ['working', 'incident', 'busy', 'free', 'dayoff', 'inactive'].indexOf(a.kind) - ['working', 'incident', 'busy', 'free', 'dayoff', 'inactive'].indexOf(b.kind) || a.name.localeCompare(b.name, 'th'))
-  const driversWorkingToday = driverLiveStatus.filter(d => !['inactive', 'dayoff'].includes(d.kind)).length
-  const driversWithWork = driverLiveStatus.filter(d => ['working', 'busy'].includes(d.kind)).length
-  const driversFree = driverLiveStatus.filter(d => d.kind === 'free').length
-  const driversOff = driverLiveStatus.filter(d => d.kind === 'dayoff').length
+    const next = nextTrip?.schedule ? ` · รับถัดไป ${dispatchTime(nextTrip.schedule.pickupAt)} น.` : ''
+    const workText = status.kind === 'inactive' ? '' : status.kind === 'dayoff' ? 'ไม่ได้ทำงานวันนี้'
+      : trips.length ? `${finished ? `เสร็จแล้ว ${finished} · ` : ''}เหลือ ${trips.length} งาน${next}`
+      : finished ? `เสร็จแล้ว ${finished} งาน` : status.kind === 'free' ? 'ไม่มีงานวันนี้' : 'ไม่มีงานเหลือวันนี้'
+    return { id: d.id, name: d.name, status, workText, vehicleText: vehicle ? (vehicle.label || vehicle.id) : '', incidentTripId: incidentTrip?.id, hold }
+  }).sort((a, b) => driverOrder.indexOf(a.status.kind) - driverOrder.indexOf(b.status.kind) || a.name.localeCompare(b.name, 'th'))
+  const driverCount = (...kinds: ResourceStatusKind[]) => driverLiveStatus.filter(d => kinds.includes(d.status.kind)).length
+  const driversWorkingToday = driverLiveStatus.length - driverCount('inactive', 'dayoff')
   const wheelchairCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('wheelchair')).length
   const stretcherCapCount = activeFleetVehicles.filter(v => parseVehicleCapabilities(v).includes('stretcher')).length
   const queueRowsById = new Map(remote.data?.rows.map(row => [row.id, row]))
@@ -614,12 +622,13 @@ export function DispatcherPage() {
       : (screen !== 'dashboard' && queue.length > 0) || (screen !== 'assignment' && waiting.length > 0)
       ? 'amber'
       : null
+  const vehicleAttention = new Map(fleetLiveStatus.filter(unit => unit.attention).map(unit => [unit.id, unit.attention!]))
   const fleetOverview = totalFleetCount > 0 && (
     <section className="dispatch-fleet-bar" aria-label="สถานะรถรับส่งทั้งหมด">
       <div className="dispatch-fleet-bar-top">
         <div className="dispatch-fleet-pill">
-          <span>รถทั้งหมด / เปิดใช้งาน</span>
-          <strong>{activeFleetVehicles.length} / {totalFleetCount} คัน</strong>
+          <span>เปิดใช้งาน</span>
+          <strong>{activeFleetVehicles.length} จาก {totalFleetCount} คัน</strong>
         </div>
         <div className="dispatch-fleet-pill busy">
           <span>มีงาน{fleetDay === today ? 'วันนี้' : ` ${dispatchDate(fleetDay)}`}</span>
@@ -629,6 +638,9 @@ export function DispatcherPage() {
           <span>ว่างทั้งวัน{fleetDay !== today && ` ${dispatchDate(fleetDay)}`}</span>
           <strong>{fleetAvailableCount} คัน</strong>
         </div>
+        {fleetDoneCount > 0 && <div className="dispatch-fleet-pill free"><span>เสร็จงานวันนี้แล้ว</span><strong>{fleetDoneCount} คัน</strong></div>}
+        {fleetCheckCount > 0 && <div className="dispatch-fleet-pill check"><span>รอยืนยันความพร้อม</span><strong>{fleetCheckCount} คัน</strong></div>}
+        {fleetIncidentCount > 0 && <div className="dispatch-fleet-pill incident"><span>มีเหตุขัดข้อง</span><strong>{fleetIncidentCount} คัน</strong></div>}
         <div className="dispatch-fleet-caps">
           <span className="dispatch-mobility-badge wheelchair"><ServiceSymbol kind="wheel" />รถเข็น {wheelchairCapCount} คัน</span>
           <span className="dispatch-mobility-badge stretcher"><ServiceSymbol kind="bed" />เปลนอน {stretcherCapCount} คัน</span>
@@ -642,12 +654,12 @@ export function DispatcherPage() {
           </div>
           <div className="dispatch-fleet-matrix" aria-label="สถานะรถแต่ละคันวันนี้">
             {fleetLiveStatus.map(unit => (
-              <article key={unit.id} className={`dispatch-fleet-unit is-${unit.statusKind}`}>
+              <article key={unit.id} className={`dispatch-fleet-unit is-${unit.status.tone}`}>
                 <div className="dispatch-fleet-unit-head">
                   <strong>{unit.label}</strong>
-                  <span className={`dispatch-unit-badge ${unit.statusKind}`}>
-                    {unit.working && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
-                    {unit.statusText}
+                  <span className={`dispatch-unit-badge ${unit.status.tone}`}>
+                    {unit.status.kind === 'working' && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
+                    {unit.status.label}
                   </span>
                 </div>
                 <div className="dispatch-fleet-unit-caps" aria-label="อุปกรณ์ที่รองรับ">
@@ -658,30 +670,29 @@ export function DispatcherPage() {
                     </span>
                   ))}
                 </div>
-                {unit.statusKind !== 'inactive' && <div className="dispatch-fleet-unit-details">
+                {unit.status.kind !== 'inactive' && <div className="dispatch-fleet-unit-details">
                   <span className="dispatch-fleet-driver"><ServiceSymbol kind="person" />{unit.driverName}</span>
                   <span className={`dispatch-fleet-loc tone-${unit.locationTone}`}>{unit.locationText}</span>
                 </div>}
-                {unit.statusKind === 'incident' ? (
+                {unit.waitingCheck ? (
                   <>
                     <p className="dispatch-fleet-unit-meta">
                       {unit.needsIncidentResolution ? 'ระงับคิวชั่วคราวจนกว่าเจ้าหน้าที่จะคลี่คลายเหตุและยืนยันความพร้อม' : 'รอเจ้าหน้าที่ตรวจสอบตำแหน่งและยืนยันความพร้อม'}
                     </p>
                     <button
                       type="button"
-                      className="dispatch-fleet-action-btn is-incident"
+                      className={`dispatch-fleet-action-btn is-${unit.status.tone}`}
                       onClick={() => {
                         // An incident on a running trip is resolved in that trip; a held vehicle is released in one pop-up.
-                        const hold = remote.data?.catalog.holds?.find(item => item.vehicleIds.includes(unit.id))
                         if (unit.needsIncidentResolution && unit.incidentTripId) navigate(`/dispatcher/tracking?booking=${encodeURIComponent(unit.incidentTripId)}&dialog=tracking`)
-                        else if (hold) setReadyHold(hold)
+                        else if (unit.hold) setReadyHold(unit.hold)
                         else navigate('/dispatcher/tracking')
                       }}
                     >
                       {unit.needsIncidentResolution ? 'คลี่คลายเหตุ / ยืนยันความพร้อม →' : 'ยืนยันความพร้อม →'}
                     </button>
                   </>
-                ) : unit.statusKind === 'busy' && unit.tripId ? (
+                ) : unit.tripId ? (
                   <p className="dispatch-fleet-unit-meta">
                     <button
                       type="button"
@@ -690,7 +701,7 @@ export function DispatcherPage() {
                     >
                       งาน {unit.tripRef} →
                     </button>
-                    {unit.freeClock ? ` · พร้อมตามแผน ${unit.freeClock} น.` : ''}
+                    {unit.planText && ` · ${unit.planText}`}
                   </p>
                 ) : null}
               </article>
@@ -701,24 +712,26 @@ export function DispatcherPage() {
               <strong>สถานะคนขับวันนี้</strong>
               <span className="dispatch-driver-pills">
                 <span>ทำงานวันนี้ <b>{driversWorkingToday}</b> คน</span>
-                <span>มีงาน <b>{driversWithWork}</b></span>
-                <span>ว่าง <b>{driversFree}</b></span>
-                <span>หยุด / ลา <b>{driversOff}</b></span>
+                <span>มีงาน <b>{driverCount('working', 'late', 'later')}</b></span>
+                <span>ว่าง <b>{driverCount('free', 'done')}</b></span>
+                {driverCount('check') > 0 && <span>รอยืนยันความพร้อม <b>{driverCount('check')}</b></span>}
+                {driverCount('incident') > 0 && <span>มีเหตุขัดข้อง <b>{driverCount('incident')}</b></span>}
+                <span>หยุด / ลา <b>{driverCount('dayoff')}</b></span>
               </span>
             </div>
             <div className="dispatch-fleet-matrix dispatch-driver-matrix" aria-label="สถานะคนขับแต่ละคนวันนี้">
               {driverLiveStatus.map(driver => (
-                <article key={driver.id} className={`dispatch-fleet-unit dispatch-driver-unit is-${driver.kind === 'working' ? 'busy' : driver.kind}`}>
+                <article key={driver.id} className={`dispatch-fleet-unit dispatch-driver-unit is-${driver.status.tone}`}>
                   <div className="dispatch-fleet-unit-head">
                     <strong><ServiceSymbol kind="person" />{driver.name}</strong>
-                    <span className={`dispatch-unit-badge ${driver.kind === 'working' ? 'busy' : driver.kind}`}>
-                      {driver.kind === 'working' && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
-                      {driver.statusText}
+                    <span className={`dispatch-unit-badge ${driver.status.tone}`}>
+                      {driver.status.kind === 'working' && <span className="dispatch-fleet-beacon" aria-hidden="true" />}
+                      {driver.status.label}
                     </span>
                   </div>
                   {driver.workText && <p className="dispatch-driver-work">{driver.workText}</p>}
-                  {driver.vehicleText && <p className="dispatch-driver-vehicle">รถ {driver.vehicleText}</p>}
-                  {driver.kind === 'incident' && (driver.incidentTripId || driver.hold) && <button type="button" className="dispatch-fleet-action-btn is-incident"
+                  {driver.vehicleText && <p className="dispatch-driver-vehicle">{driver.vehicleText.startsWith('รถ') ? '' : 'รถ '}{driver.vehicleText}</p>}
+                  {['incident', 'check'].includes(driver.status.kind) && (driver.incidentTripId || driver.hold) && <button type="button" className={`dispatch-fleet-action-btn is-${driver.status.tone}`}
                     onClick={() => { if (driver.incidentTripId) navigate(`/dispatcher/tracking?booking=${encodeURIComponent(driver.incidentTripId)}&dialog=tracking`); else if (driver.hold) setReadyHold(driver.hold) }}>
                     {driver.incidentTripId ? 'คลี่คลายเหตุ / ยืนยันความพร้อม →' : 'ยืนยันความพร้อม →'}
                   </button>}
@@ -866,7 +879,8 @@ export function DispatcherPage() {
         </div>}
         {/* Shared by all views: the switch changes only how the work queue is shown. */}
         {fleetOverview}
-        <VehicleTimelineView bookings={state.bookings} vehicles={state.vehicles} catalogVehicles={remote.data?.catalog.vehicles} date={dashboardDate} onDateChange={setChosenDate} onSelectBooking={openDetails} />
+        <VehicleTimelineView bookings={state.bookings} vehicles={state.vehicles} catalogVehicles={remote.data?.catalog.vehicles} date={dashboardDate} onDateChange={setChosenDate} onSelectBooking={openDetails}
+          attention={vehicleAttention} nowMs={now} />
       </>}
       {screen === 'assignment' && (
         <div className="dispatch-assignment-grid">
