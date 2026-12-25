@@ -117,9 +117,6 @@ test('provisional 50-user synthetic workload reports normal, routing and export 
         switch (step % 8) {
           case 1: return read('dispatch_list', '/bookings', row => Array.isArray(row.bookings))
           case 2: return read('dispatch_review', `/bookings/${actor.booking.id}/review`, row => row.bookingId === actor.booking.id)
-          case 3: return { name: 'verification', path: `/bookings/${actor.booking.id}/verification`,
-            body: { eventId: randomUUID(), expectedLatestId: actor.latestVerification ?? null, outcome: 'confirmed', notes: 'ตรวจข้อมูลสังเคราะห์' },
-            validate: row => !!row.id, saved: row => { actor.latestVerification = row.id } }
           case 4: return actor.booking.status === 'REQUESTED'
             ? { name: 'approval', path: `/bookings/${actor.booking.id}/commands`, body: command(actor.booking, 'APPROVE'),
               validate: row => row.status === 'APPROVED', saved: row => { actor.booking = row } }
@@ -177,7 +174,6 @@ test('provisional 50-user synthetic workload reports normal, routing and export 
     assert.equal(finalCounts.bookings - initialCounts.bookings, successes('citizen_intake'))
     assert.equal(finalCounts.events - initialCounts.events, samples.filter(row => row.ok &&
       (['approval', 'confirm_schedule'].includes(row.operation) || row.operation.startsWith('driver_') && !['driver_jobs', 'driver_history'].includes(row.operation))).length)
-    assert.equal((await sql('SELECT count(*)::int AS n FROM patient_transfer.verification_logs')).rows[0].n, successes('verification'))
     assert.equal((await sql("SELECT count(*)::int AS n FROM patient_transfer.audit_logs WHERE action IN ('EXPORT_DAILY_MANIFEST','EXPORT_MONTHLY_REPORT')")).rows[0].n,
       successes('daily_xlsx') + successes('monthly_xlsx'))
     assert.equal((await sql('SELECT count(*)::int AS n FROM patient_transfer.schedules WHERE committed')).rows[0].n, 4,

@@ -25,7 +25,7 @@ import {manifestFile} from './manifest-files.mjs'
 import {municipalityProfile} from './municipality.mjs'
 import {publicServiceSettings} from './service-hours.mjs'
 import {monthlyRequest,monthlyReport,monthlyFile,auditMonthlyReport} from './monthly-report.mjs'
-import {dispatchReview,ownSameDayBookings,saveVerification} from './dispatch-review.mjs'
+import {dispatchReview,ownSameDayBookings} from './dispatch-review.mjs'
 import { bookingResourceOptions } from './resource-options.mjs'
 import { bookingList, driverMissed } from './booking-lists.mjs'
 import { importSeedBookings, resetSeedBookings, adminAnalytics } from './seed-admin.mjs'
@@ -191,8 +191,6 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
           }
           if(path==='/api/bookings') return publicBooking(await createBooking(client,user,body,now,noticeVersion),user)
           if(path==='/api/bookings/same-day') return ownSameDayBookings(client,user,body)
-          const verificationMatch=path.match(/^\/api\/bookings\/([^/]+)\/verification$/)
-          if(verificationMatch)return saveVerification(client,user,verificationMatch[1],body,now)
           if(path==='/api/profiles') return saveProfile(client,user,body,now,noticeVersion)
           const profileMatch=path.match(/^\/api\/profiles\/([^/]+)$/)
           if(profileMatch) return saveProfile(client,user,body,now,noticeVersion,profileMatch[1])

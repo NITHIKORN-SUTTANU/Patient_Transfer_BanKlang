@@ -2,7 +2,6 @@ import {check,fields,uuid} from './errors.mjs'
 import {citizenText} from './citizen-fields.mjs'
 import {checkDate} from './booking-slots.mjs'
 
-export const verificationOutcomes=['confirmed','correction_needed','unreachable','requester_declined']
 // Deliberately exact normalization, without fuzzy matching or identity inference.
 export const normalizedName=value=>value.normalize('NFC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('und')
 const normalizedPhone=value=>value.replace(/[\s-]/g,'').replace(/^\+66/,'0')
@@ -58,6 +57,7 @@ export async function dispatchReview(client,user,id,cursor){
  const row=await booking(client,user,id)
  if(cursor!==null&&cursor!==undefined)uuid(cursor)
  const duplicates=await possibleDuplicates(client,row)
+ // Call results are no longer recorded (FR-030 withdrawn); earlier ones stay readable.
  // Keyset paging never hides earlier verification history behind a fixed total limit.
  let boundary=null
  if(cursor){const {rows:[entry]}=await client.query('SELECT revision FROM patient_transfer.verification_logs WHERE id=$1 AND booking_id=$2',[cursor,id]);check(entry,400,'Invalid review cursor');boundary=entry.revision}
@@ -66,20 +66,4 @@ export async function dispatchReview(client,user,id,cursor){
  const {rows:[latest]}=await client.query('SELECT id FROM patient_transfer.verification_logs WHERE booking_id=$1 ORDER BY revision DESC LIMIT 1',[id])
  const {rows:[capacityDecision]}=await client.query(`SELECT c.id,c.recorded_at AS "recordedAt",c.alternatives,c.explanation,r.source_check_id AS "sourceCheckId" FROM patient_transfer.capacity_rejections r JOIN patient_transfer.trip_events e ON e.id=r.event_id JOIN patient_transfer.capacity_checks c ON c.id=r.validated_check_id WHERE e.booking_id=$1 ORDER BY e.sequence DESC LIMIT 1`,[id])
  return {bookingId:id,latestId:latest?.id??null,duplicates,history:history.slice(0,50),nextCursor:history.length>50?history[49].id:null,capacityDecision:capacityDecision??null}
-}
-export async function saveVerification(client,user,id,body,now){
- await booking(client,user,id)
- fields(body,['eventId','expectedLatestId','outcome','notes','correctsId'],['eventId','expectedLatestId','outcome','notes'])
- const eventId=uuid(body.eventId),expected=body.expectedLatestId===null?null:uuid(body.expectedLatestId),corrects=body.correctsId===undefined||body.correctsId===null?null:uuid(body.correctsId)
- check(verificationOutcomes.includes(body.outcome),400,'Invalid verification outcome')
- const notes=citizenText(body.notes,'notes',1000,true)
- check(!corrects||notes.length>0,400,'Correction explanation required')
- const {rows:[replay]}=await client.query('SELECT * FROM patient_transfer.verification_logs WHERE id=$1',[eventId])
- if(replay){check(replay.booking_id===id&&replay.actor_id===user.id&&replay.outcome===body.outcome&&replay.notes===notes&&replay.corrects_id===corrects,409,'Verification event identity already used');return {id:replay.id}}
- const {rows:[latest]}=await client.query('SELECT id FROM patient_transfer.verification_logs WHERE booking_id=$1 ORDER BY revision DESC LIMIT 1',[id])
- check((latest?.id??null)===expected,409,'Verification history changed; reload before saving')
- check(!corrects||corrects===latest?.id,409,'Correction must reference the latest verification entry')
- await client.query('INSERT INTO patient_transfer.verification_logs(id,booking_id,actor_id,outcome,notes,recorded_at,corrects_id) VALUES($1,$2,$3,$4,$5,$6,$7)',[eventId,id,user.id,body.outcome,notes,now,corrects])
- await client.query(`INSERT INTO patient_transfer.audit_logs(actor_id,action,entity_type,entity_id,recorded_at,after_data) VALUES($1,'RECORD_VERIFICATION','booking_verification',$2,$3,$4)`,[user.id,eventId,now,{bookingId:id,outcome:body.outcome,correctsId:corrects}])
- return {id:eventId}
 }

@@ -376,15 +376,12 @@ async function addShowcase() {
       let booking = await call('/bookings', f.role, body)
       state.set(index, booking); stats.submitted++
       if (plan.missed === 'requested') { stats.missed++; return }
-      // Requests from the last 30 hours wait for a real dispatcher; about half have had the
-      // confirmation call already, so the queue shows both "to call" and "to approve".
+      // Requests from the last 30 hours wait for a real dispatcher.
       if (plan.submit >= realNow - 30 * 3600000) {
         stats.pending++
-        if (index % 2) schedule(office(plan.submit + between(0.3, 3) * 3600000), 2, () => call(`/bookings/${booking.id}/verification`, 'dispatcher', { eventId: randomUUID(), expectedLatestId: null, outcome: 'confirmed', notes: 'โทรยืนยันวันเวลานัดและจุดรับกับผู้ขอแล้ว' }))
         return
       }
       schedule(office(plan.submit + between(0.3, 6) * 3600000), 2, async () => {
-        if (rnd() < 0.75) await call(`/bookings/${booking.id}/verification`, 'dispatcher', { eventId: randomUUID(), expectedLatestId: null, outcome: 'confirmed', notes: 'โทรยืนยันวันเวลานัดและจุดรับกับผู้ขอแล้ว' })
         if (plan.outcome === 'reject') { booking = await command(booking, 'dispatcher', 'REJECT', { reason: 'ผู้ป่วยอาการไม่คงที่ ควรใช้บริการรถฉุกเฉิน 1669', rejectionKind: 'other' }); stats.rejected++; return }
         booking = await command(booking, 'dispatcher', 'APPROVE')
         state.set(index, booking)

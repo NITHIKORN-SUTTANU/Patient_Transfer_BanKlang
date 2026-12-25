@@ -80,15 +80,6 @@ interface DemoAudit {
   after?: unknown
 }
 
-interface DemoVerificationEntry {
-  id: string
-  outcome: string
-  notes: string
-  recordedAt: string
-  actor: string
-  correctsId: string | null
-}
-
 interface DemoDatabase {
   seq: number
   configurationRevision: number
@@ -118,7 +109,6 @@ interface DemoDatabase {
   dispatcherQueueSamplesAdded?: true
   profiles: PatientProfile[]
   auditEvents: DemoAudit[]
-  verifications: Record<string, DemoVerificationEntry[]>
 }
 
 function isoOffsetDays(daysFromNow: number, clock: string): string {
@@ -412,7 +402,6 @@ function createInitialDemoDatabase(): DemoDatabase {
         reason: 'ตั้งค่าข้อมูลรถรับส่งเริ่มต้นเทศบาลตำบลบ้านกลาง 5 คัน',
       },
     ],
-    verifications: {},
   })
 }
 
@@ -1014,29 +1003,13 @@ export async function handleDemoApiRequest<T>(
     }
 
     if (action === 'review') {
-      const history = db.verifications[booking.id] ?? []
       return {
-        latestId: history[0]?.id ?? null,
+        latestId: null,
         duplicates: [],
-        history,
+        history: [],
         nextCursor: null,
         capacityDecision: null,
       } as T
-    }
-
-    if (action === 'verification' && isPost) {
-      const list = db.verifications[booking.id] ?? []
-      const entry: DemoVerificationEntry = {
-        id: `VER-DEMO-${db.seq++}`,
-        outcome: String(body?.outcome ?? 'confirmed'),
-        notes: String(body?.notes ?? ''),
-        recordedAt: new Date().toISOString(),
-        actor: 'เจ้าหน้าที่จัดรถ (โหมดสาธิต)',
-        correctsId: typeof body?.correctsId === 'string' ? body.correctsId : null,
-      }
-      db.verifications[booking.id] = [entry, ...list]
-      saveDb(db)
-      return entry as T
     }
 
     if ((action === 'schedule' || action === 'assignment' || action === 'modification' || action === 'configuration-preview') && isPost) {
