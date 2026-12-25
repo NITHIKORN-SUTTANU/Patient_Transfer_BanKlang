@@ -15,6 +15,7 @@ The same SRS v2.1 is available in [Thai](requirements/SRS-TH.md) and [English](r
 | [Deployment](guides/DEPLOYMENT.md) | Production stack, configuration preflight, cutover and rollback |
 | [New municipality (Thai)](guides/NEW-MUNICIPALITY.md) | Checklist, setup order and handover contents for a municipality or the deploying company |
 | [Operations (Thai)](guides/OPERATIONS.md) | Daily checks, backup/restore, routing data, LINE delivery, passwords, secrets, releases, incidents |
+| [Release notes (Thai)](guides/RELEASE-NOTES.md) | What changed in each version, for the municipality and the installing company |
 | [User guide (Thai)](guides/USER-GUIDE.md) | Citizen/caregiver, dispatcher, driver and administrator instructions |
 | [LINE setup](guides/LINE-SETUP.md) | Private configuration and live integration prerequisites |
 | [Maps](guides/MAPS.md) | Map/search/navigation implementation and provider considerations |

@@ -1,6 +1,6 @@
 # Production deployment
 
-Version 0.6, 19 December 2026 (migrations to 030; same behaviour as the trial, see "Trial and production"; release candidate rehearsed end to end on 11 December; cutover record form in NEW-MUNICIPALITY.md section 7).
+Version 0.7, 25 December 2026 (migrations to 037; same behaviour as the trial, see "Trial and production"; release candidate rehearsed end to end on 11 December; cutover record form in NEW-MUNICIPALITY.md section 7).
 One code base serves every municipality; each gets its own deployment. The Thai checklist for a new municipality is [NEW-MUNICIPALITY.md](NEW-MUNICIPALITY.md); day-to-day operation is in [OPERATIONS.md](OPERATIONS.md) (Thai). Covers the deployment/configuration and release/rollback items of SRS section 6.2.
 
 ## What the production stack is

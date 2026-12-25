@@ -14,7 +14,7 @@ test('full pages hydrate once and restore cursor ordering even if database hydra
   } }
   const result = await bookingList(client, { id: 'dispatcher', role: 'dispatcher' }, null, row => ({ id: row.id }))
   assert.deepEqual(result.bookings.map(row => row.id), rows.slice(0, 100).map(row => row.id))
-  assert.equal(queries.length, 4, 'One snapshot begin, selection, bulk hydration and commit per page')
+  assert.equal(queries.length, 5, 'One snapshot begin, selection, bulk hydration, duplicate check (FR-068) and commit per page')
   assert.deepEqual(queries[2].values, [rows.slice(0, 100).map(row => row.id)])
   assert.equal(JSON.parse(Buffer.from(result.nextCursor, 'base64url')).at, rows[99].cursor_at)
 })
