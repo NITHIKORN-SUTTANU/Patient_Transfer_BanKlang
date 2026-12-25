@@ -191,6 +191,48 @@ test('failure pagination and reviewer ownership prevent forged reviews; inactive
   } finally {await f.close()}
 })
 
+test('FR-070 a requester whose latest message failed is listed for a call until contacted, replaced or past',async({page})=>{
+  test.setTimeout(60000)
+  const f=await fixture()
+  try {
+    const list=async()=>(await f.request('/notification-failures?current=1')).failures as {id:string;revision:number}[]
+    const at=async(id:string,minute:number)=>f.pool.query(`UPDATE patient_transfer.notifications SET created_at=now()+$2*interval '1 minute' WHERE id=$1`,[id,minute])
+    const fail=async(code:string,retry=false)=>deliverNotifications(f.pool,async()=>({ok:false,retry,code}),{now:f.control.now})
+    expect(await list()).toEqual([])
+    const first=await f.notification();await at(first,1)
+    await fail('LINE_HTTP_503',true)
+    expect(await list(),'still retrying').toEqual([])
+    await f.pool.query('UPDATE patient_transfer.notifications SET next_attempt_at=NULL WHERE id=$1',[first])
+    expect(await list()).toEqual([expect.objectContaining({id:first,bookingId:f.booking.id,patientName:f.booking.patientName,contactPhone:'0800000000'})])
+    // Only the newest failed message counts, and a later delivered one clears it.
+    const second=await f.notification();await at(second,2);await fail('LINE_HTTP_400')
+    expect((await list()).map(row=>row.id)).toEqual([second])
+    const third=await f.notification();await at(third,3);await deliverNotifications(f.pool,async()=>({ok:true}),{now:f.control.now})
+    expect((await f.row(third)).status).toBe('SENT');expect(await list()).toEqual([])
+    const last=await f.notification();await at(last,4);await fail('LINE_HTTP_400')
+    const [item]=await list();expect(item.id).toBe(last)
+    // The receipt is left out: the requester has just booked.
+    await f.pool.query("UPDATE patient_transfer.notifications SET template_key='REQUEST_RECEIVED' WHERE id=$1",[last]);expect(await list()).toEqual([])
+    await f.pool.query("UPDATE patient_transfer.notifications SET template_key='SYNTHETIC_NOTIFICATION' WHERE id=$1",[last])
+    const now=f.control.now
+    f.control.now='2030-01-15T16:59:00Z';await f.login('dispatcher');expect(await list(),'until the end of the appointment day').toHaveLength(1)
+    f.control.now='2030-01-15T17:00:00Z';expect(await list()).toEqual([])
+    f.control.now=now;await f.login('dispatcher')
+    const current=(await list())[0],before=await f.snapshot(f.booking.id)
+    for(const role of ['citizen','driver','admin']) await f.request('/notification-failures?current=1',role,undefined,403)
+    await f.request(`/admin/notification-failures/${last}`,'admin',{action:'contacted',expectedRevision:current.revision},400)
+    await f.request(`/notification-failures/${last}`,'dispatcher',{action:'contacted',expectedRevision:current.revision-1},409)
+    await f.open(page);await page.getByRole('link',{name:/^แดชบอร์ด/}).first().click()
+    const box=page.getByRole('region',{name:'ผู้จองไม่ได้รับ LINE'})
+    await expect(box).toContainText(f.booking.patientName)
+    await box.getByRole('button',{name:'โทรแจ้งแล้ว',exact:true}).click()
+    await expect(box).toHaveCount(0)
+    expect(await f.row(last)).toMatchObject({status:'FAILED',review_note:'โทรแจ้งผู้จองแล้ว'})
+    expect(await list()).toEqual([]);expect(await f.snapshot(f.booking.id)).toEqual(before)
+    expect((await f.pool.query("SELECT count(*)::int AS n FROM patient_transfer.audit_logs WHERE action='NOTIFICATION_CONTACTED' AND entity_id=$1",[last])).rows[0].n).toBe(1)
+  } finally {await f.close()}
+})
+
 test('dispatcher hides message failures and admin can review without retrying or seeing patient data',async({page})=>{
   test.setTimeout(60000)
   const f=await fixture()

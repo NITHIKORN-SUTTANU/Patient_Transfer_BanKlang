@@ -32,6 +32,7 @@ import { VehicleTimelineView } from '../components/VehicleTimelineView'
 import { DailyDispatchMapView } from '../components/DailyDispatchMapView'
 import { departureMinutesLate } from '../domain/urgentWork'
 import { UrgentWork } from '../components/UrgentWork'
+import { MissedMessages } from '../components/MissedMessages'
 import { DispatchCalendarView } from '../components/DispatchCalendarView'
 import { DateFilterButton } from '../components/DateFilterButton'
 import { AssistanceBadges } from '../components/AssistanceBadges'
@@ -790,6 +791,10 @@ export function DispatcherPage() {
         {remote.data && <UrgentWork bookings={state.bookings} catalog={remote.data.catalog} reviewIds={new Set(remote.data.rows.filter(row => row.scheduleReviewRequired).map(row => row.id))} now={now} disabled={busy}
           onOpen={openDetails} onAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} onReady={setReadyHold} onExpire={openExpire}
           onChangeTime={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} />}
+        {remote.data && <MissedMessages refreshKey={remote.updatedAt} onOpen={id => {
+          const booking = state.bookings.find(b => b.id === id)
+          if (booking) openDetails(booking); else navigate(`/dispatcher/tracking?booking=${encodeURIComponent(id)}&dialog=tracking`)
+        }} />}
         <section className="dispatch-work-actions" aria-label="ภาพรวมคำขอ">
           <button type="button" className="dispatch-work-card dispatch-work-card-priority" onClick={showRequestQueue}>
             <span className="dispatch-work-icon"><ServiceSymbol kind="list" /></span>

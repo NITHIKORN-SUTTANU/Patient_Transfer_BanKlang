@@ -1,5 +1,5 @@
 import { dayText, pickDate } from './helpers/date.ts'
-import { test, expect, type Page, type Route } from '@playwright/test'
+import { test, expect, expect as baseExpect, type Page, type Route } from '@playwright/test'
 import { emptyCatalog, enterDispatcher, mockDispatcherLogin } from './helpers/dispatcher'
 import AxeBuilder from '@axe-core/playwright'
 import { pickTime } from './helpers/time'
@@ -133,6 +133,9 @@ test('dispatcher fleet icons, timeline and map keep their layout across screen w
 })
 
 test('dashboard keeps the review and assignment queues independently scannable with 200 bookings each', async ({ page }) => {
+  // 400 bookings take seconds to draw on the development server, more when the computer is busy.
+  test.setTimeout(120_000)
+  const expect = baseExpect.configure({ timeout: 20_000 })
   const draft = requestRow()
   const proposedSchedule = { ...schedule, vehicleId: 'vehicle', driverId: 'driver' }
   const bookings = ['REQUESTED', 'SCHEDULED'].flatMap(status => Array.from({ length: 200 }, (_, number) => ({
@@ -1446,6 +1449,45 @@ test('FR-056 FR-060 the assignment tab names a late trip, offers its next steps,
   await expect(past).toHaveCount(0)
   await expect(card('past')).toHaveCount(0)
   await expect(card('late').getByRole('button').first()).toHaveText('✓ เลือกแล้ว')
+})
+
+test('FR-070 requesters who missed a LINE message are listed for a call, and the box is absent when there are none', async ({ page }) => {
+  let failures = Array.from({ length: 4 }, (_, n) => ({ id: `m${n}`, revision: 3, event: n ? 'TRIP_REJECT' : 'ASSIGNED', bookingId: n ? `other-${n}` : 'booking-id', reference: `BK-${n}`, patientName: `ผู้ป่วยคนที่ ${n}`, contactPhone: '0811111111', appointmentAt: '2026-12-01T03:00:00Z', direction: 'TO_HOSPITAL' }))
+  const sent: unknown[] = []
+  let refuse = true
+  await mockDispatcherLogin(page)
+  await page.route('**/api/notification-failures**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { failures } })
+    if (refuse) { refuse = false; return route.fulfill({ status: 409, json: { error: 'Notification changed; reload' } }) }
+    sent.push(route.request().postDataJSON())
+    failures = failures.filter(item => !route.request().url().endsWith(`/${item.id}`))
+    return route.fulfill({ json: { recorded: true } })
+  })
+  await page.route('**/api/catalog', route => route.fulfill({ json: emptyCatalog }))
+  await page.route('**/api/bookings**', route => route.fulfill({ json: { bookings: [requestRow()] } }))
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  const box = page.getByRole('region', { name: 'ผู้จองไม่ได้รับ LINE' }), items = box.getByRole('listitem')
+  await expect(items).toHaveCount(3)
+  await expect(items.first()).toContainText('ยังไม่ทราบ: จัดรถและเวลารับแล้ว')
+  await expect(items.first().getByRole('link', { name: 'โทรผู้จอง' })).toHaveAttribute('href', 'tel:0811111111')
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    if (process.env.SHOTS) await box.screenshot({ path: `${process.env.SHOTS}/missed-${width}.png` })
+  }
+  expect((await new AxeBuilder({ page }).include('[aria-labelledby="dispatch-missed-title"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  // A refused save keeps the item and says why.
+  await items.first().getByRole('button', { name: 'โทรแจ้งแล้ว' }).click()
+  await expect(box.getByRole('alert')).toBeVisible()
+  await expect(items.first()).toContainText('ผู้ป่วยคนที่ 0')
+  for (let left = 3; left >= 0; left--) {
+    await items.first().getByRole('button', { name: 'โทรแจ้งแล้ว' }).click()
+    await expect(items).toHaveCount(Math.min(left, 3))
+  }
+  await expect(box).toHaveCount(0)
+  expect(sent).toHaveLength(4)
+  expect(sent[0]).toEqual({ action: 'contacted', expectedRevision: 3 })
 })
 
 test('tracking opens on today, marks a trip that has not left, and keeps one set of filters', async ({ page }) => {

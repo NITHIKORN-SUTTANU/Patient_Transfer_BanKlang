@@ -17,7 +17,7 @@ import { adminAccounts, adminAudit, adminSummary, adminTrips, deleteAccount, sav
 import { deleteResource, listWindows, saveDaysOff, saveResource, saveWindow } from './admin-resources.mjs'
 import { serviceData, saveHospital, saveVillage, saveDepot, deleteClosure, saveClosure, saveServiceHours, saveBookingLimit, saveContactPhone } from './service-admin.mjs'
 import { reviseDestination } from './destination.mjs'
-import { notificationFailures,reviewNotification } from './notification-review.mjs'
+import { missedMessages,notificationFailures,reviewNotification } from './notification-review.mjs'
 import {dispatcherAlerts,acknowledgeAlert} from './dispatcher-alerts.mjs'
 import {approvedAppOrigin} from './notification-messages.mjs'
 import {dailyManifest,manifestRequest,auditManifest} from './daily-manifest.mjs'
@@ -257,6 +257,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/dispatcher-alerts') {send(200,await dispatcherAlerts(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor')));return}
         if(request.method==='GET'&&['/api/notification-failures','/api/admin/notification-failures'].includes(path)) {
           check(user.role===(path.startsWith('/api/admin/')?'admin':'dispatcher'),403,'Scoped notification review authority required')
+          if(user.role==='dispatcher'&&new URL(request.url,'http://localhost').searchParams.get('current')==='1') {send(200,await missedMessages(client,user,clock()));return}
           send(200,await notificationFailures(client,user,new URL(request.url,'http://localhost').searchParams.get('cursor'),{configured:!!process.env.LINE_CHANNEL_ACCESS_TOKEN,deliveryEnabled:process.env.ALLOW_LINE_DELIVERY==='true',linksConfigured:!!approvedAppOrigin(process.env.PUBLIC_APP_URL)}));return
         }
         if(request.method==='GET'&&path==='/api/auth/me') {send(200,{id:user.id,role:user.role,name:user.display_name,driverId:user.driver_id});return}
