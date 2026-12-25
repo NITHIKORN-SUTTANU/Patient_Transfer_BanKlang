@@ -16,7 +16,7 @@ import { ScheduleOverlapNotice } from './ScheduleOverlapNotice'
 import { DirectionLabel } from './DirectionLabel'
 import { staffWording } from '../services/bookingWording'
 
-export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refreshing = false, onAssigned, onBusyChange }: { booking: ApiBooking; catalog: Catalog; bookings: ApiBooking[]; reload: () => void; refreshing?: boolean; onAssigned: () => void; onBusyChange?: (busy: boolean) => void }) {
+export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refreshing = false, startWithNewTime = false, onAssigned, onBusyChange }: { booking: ApiBooking; catalog: Catalog; bookings: ApiBooking[]; reload: () => void; refreshing?: boolean; /** Opens with the new-time fields, for a trip whose time has passed. */ startWithNewTime?: boolean; onAssigned: () => void; onBusyChange?: (busy: boolean) => void }) {
   const words = staffWording(booking.direction)
   const resourceHeadingId = useId()
   const actionHintId = useId()
@@ -37,7 +37,7 @@ export function ApiDispatchAssignment({ booking, catalog, bookings, reload, refr
   const [overlap, setOverlap] = useState<ScheduleOverlap | null>(null)
   const [reason, setReason] = useState('')
   // FR-063: a new appointment time, saved together with the schedule it needs. Null while nobody is changing it.
-  const [newTime, setNewTime] = useState<{ date: string; time: string } | null>(null)
+  const [newTime, setNewTime] = useState<{ date: string; time: string } | null>(() => startWithNewTime ? { date: bangkokDate(Date.parse(booking.appointmentAt)), time: dispatchTime(booking.appointmentAt) } : null)
   const chosen = newTime ? appointmentTimestamp(newTime.date, newTime.time) : NaN
   const newAppointment = Number.isFinite(chosen) && chosen !== Date.parse(booking.appointmentAt) ? new Date(chosen).toISOString() : ''
   const appointmentAt = newAppointment || booking.appointmentAt

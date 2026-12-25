@@ -15,7 +15,7 @@ export interface ApiBooking {
   id: string; reference: string; status: string; revision: number; executionVersion: number;
   patientName: string; appointmentAt: string; hospitalId: string; contactPhone: string; pickupAddress: string;
   latitude: number | null; longitude: number | null; mobility: string; vehicleId: string | null; driverId: string | null;
-  startedAt: string | null; incidentOpen: boolean; resourceHold: boolean; scheduleReviewRequired: boolean; expired?: boolean;
+  startedAt: string | null; incidentOpen: boolean; resourceHold: boolean; scheduleReviewRequired: boolean; expired?: boolean; noVehicle?: boolean;
   /** FR-062: why staff cancelled it. */
   cancellationReason?: string;
   originName?: string; vehicleName?: string;
@@ -68,8 +68,10 @@ export const tripStatusLabel = (status: string, direction?: TripDirection): stri
   (tripDirection(direction) === 'TO_HOME' ? homeStatusLabels[status] : undefined) ?? statusLabels[status] ?? status
 // FR-056: a booking closed because its appointment day passed shows เลยวันนัด instead of ยกเลิกแล้ว.
 export const EXPIRED_REASON = 'เลยวันนัด'
-export const bookingStatusLabel = (booking: { apiStatus?: string; expired?: boolean; direction?: TripDirection }) =>
-  booking.expired ? EXPIRED_REASON : tripStatusLabel(booking.apiStatus || '', booking.direction) || 'ไม่ทราบสถานะ'
+/** A trip that never had a vehicle is named so, apart from an assigned trip that did not start. */
+export const expiredLabel = (hadVehicle: boolean) => hadVehicle ? EXPIRED_REASON : 'ไม่ได้จัดรถ'
+export const bookingStatusLabel = (booking: { apiStatus?: string; expired?: boolean; noVehicle?: boolean; direction?: TripDirection }) =>
+  booking.expired ? expiredLabel(!booking.noVehicle) : tripStatusLabel(booking.apiStatus || '', booking.direction) || 'ไม่ทราบสถานะ'
 /** Still needs the dispatcher before it can run: approval, or a vehicle and driver. */
 export const isWaitingBooking = (booking: Pick<Booking, 'apiStatus'>) => ['REQUESTED', 'APPROVED', 'SCHEDULED'].includes(booking.apiStatus ?? '')
 export const hasStartedTrip = (booking: Pick<Booking, 'status' | 'apiStatus' | 'startedAt'>) => booking.status === 'in_transit' || (booking.apiStatus === 'ASSIGNED' && Boolean(booking.startedAt))
@@ -165,7 +167,7 @@ export function viewBooking(row: ApiBooking, catalog: Catalog): Booking {
   const village = catalog.villages?.find(item => item.id === row.villageId)?.name
   return {
     id: row.id, direction: tripDirection(row.direction), patientName: row.patientName, appointmentAt: row.appointmentAt, status, apiStatus: row.status,
-    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true, ...(row.possibleDuplicate ? { possibleDuplicate: true } : {}), ...(village ? { villageName: village } : {}),
+    revision: row.revision, executionVersion: row.executionVersion, incidentOpen: row.incidentOpen, resourceHold: row.resourceHold, expired: row.expired === true, ...(row.noVehicle ? { noVehicle: true } : {}), ...(row.possibleDuplicate ? { possibleDuplicate: true } : {}), ...(village ? { villageName: village } : {}),
     ...(row.cancellationReason ? { cancellation: { at: '', by: 'dispatcher' as const, reason: row.cancellationReason } } : {}),
     startedAt: row.startedAt, originName: row.originName, vehicleName: row.vehicleName,
     destinationRevision: row.destinationRevision ?? undefined,

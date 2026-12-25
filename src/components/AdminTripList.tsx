@@ -24,7 +24,7 @@ const statusText = (status: string) => combinedStatusLabels[status] ?? status
 const endReasonText: Record<string, string> = {
   requester_cancelled: 'ผู้จองยกเลิก', staff_cancelled: 'เจ้าหน้าที่ยกเลิก',
   no_capacity: 'ไม่มีรถหรือคนขับว่าง', not_eligible: 'ไม่ผ่านการตรวจสอบคำขอ',
-  pickup_failed: 'รับผู้ป่วยไม่สำเร็จ', incident: 'เกิดเหตุระหว่างเดินทาง', expired: 'เลยวันนัด',
+  pickup_failed: 'รับผู้ป่วยไม่สำเร็จ', incident: 'เกิดเหตุระหว่างเดินทาง', expired: 'เลยวันนัด', no_vehicle: 'ไม่ได้จัดรถ',
 }
 const thisMonth = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7)
 const monthNames = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม']

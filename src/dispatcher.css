@@ -968,15 +968,16 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-urgent h2 { margin: 0; color: var(--color-ink); font-size: 18px; font-weight: 700; }
 .dispatch-urgent ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .dispatch-urgent li { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--color-border); border-left: 4px solid #b45309; border-radius: 12px; background: white; }
-.dispatch-urgent li.is-incident, .dispatch-urgent li.is-departure { border-left-color: var(--color-error); }
+.dispatch-urgent li.is-incident, .dispatch-urgent li.is-unassigned, .dispatch-urgent li.is-departure { border-left-color: var(--color-error); }
 .dispatch-urgent li.is-review, .dispatch-urgent li.is-past { border-left-color: var(--color-muted); }
 .dispatch-urgent li > div:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .dispatch-urgent li strong { color: var(--color-ink); font-size: 15px; }
-.dispatch-urgent li.is-incident strong, .dispatch-urgent li.is-departure strong { color: var(--color-error); }
+.dispatch-urgent li.is-incident strong, .dispatch-urgent li.is-unassigned strong, .dispatch-urgent li.is-departure strong { color: var(--color-error); }
 .dispatch-urgent li span { color: var(--color-muted); font-size: 14px; }
 .dispatch-urgent-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 8px; }
 .dispatch-urgent-actions .dispatch-button { width: auto; min-height: 44px; padding: 8px 14px; font-size: 14px; }
 .dispatch-urgent-call { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--color-primary); color: white; font-size: 14px; font-weight: 600; text-decoration: none; }
+.dispatch-ready-body .dispatch-urgent-call { justify-content: center; }
 .dispatch-urgent-call svg { width: 18px; height: 18px; }
 .dispatch-urgent > .dispatch-details-link { min-height: 44px; justify-self: start; }
 @media (max-width: 767px) { .dispatch-urgent { padding: 12px; } .dispatch-urgent li { flex-direction: column; align-items: stretch; } .dispatch-urgent-actions > * { flex: 1 1 auto; justify-content: center; } }

@@ -1,14 +1,16 @@
 /** FR-060: how long after the planned departure a trip that has not left is shown to the dispatcher. */
 export const DEPARTURE_GRACE_MINUTES = 10
+/** FR-060: how long before the appointment a trip without a confirmed vehicle becomes urgent. */
+export const NO_VEHICLE_WARNING_MINUTES = 180
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE
 const ENDED = ['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED'], WAITING = ['REQUESTED', 'APPROVED', 'SCHEDULED']
 
 interface Trip { id: string; apiStatus?: string; appointmentAt: string; startedAt?: string | null; incidentOpen?: boolean; resourceHold?: boolean; schedule?: { departureAt: string } }
 interface Hold { bookingId: string | null; event: { command: string } | null }
 /** Most urgent first. */
-const kinds = ['incident', 'departure', 'waiting', 'ready', 'review', 'past'] as const
+const kinds = ['incident', 'unassigned', 'departure', 'waiting', 'ready', 'review', 'past'] as const
 export type UrgentKind = typeof kinds[number]
-export type UrgentItem<B, H> = { kind: Exclude<UrgentKind, 'ready'>; booking: B; hold?: undefined; minutesLate?: number; /** Every driver is off that day. */ noDriver?: boolean } | { kind: 'ready'; booking?: undefined; hold: H; minutesLate?: undefined; noDriver?: undefined }
+export type UrgentItem<B, H> = { kind: Exclude<UrgentKind, 'ready'>; booking: B; hold?: undefined; minutesLate?: number; /** Until the appointment; zero or less once it has passed. */ minutesToGo?: number; /** Every driver is off that day. */ noDriver?: boolean } | { kind: 'ready'; booking?: undefined; hold: H; minutesLate?: undefined; minutesToGo?: undefined; noDriver?: undefined }
 
 const bangkokDay = (ms: number) => new Date(ms + 7 * 60 * MINUTE).toISOString().slice(0, 10)
 
@@ -29,14 +31,16 @@ export function urgentWork<B extends Trip, H extends Hold>({ bookings, holds, re
     const appointment = Date.parse(booking.appointmentAt), day = bangkokDay(appointment)
     const minutesLate = departureMinutesLate(booking, now)
     const waiting = WAITING.includes(status)
+    const minutesToGo = Math.ceil((appointment - now) / MINUTE) || 0
     const kind = booking.incidentOpen || booking.resourceHold ? 'incident'
       : minutesLate !== null ? 'departure'
+      : waiting && day >= today && minutesToGo <= NO_VEHICLE_WARNING_MINUTES ? 'unassigned'
       : waiting && (day === today || day === tomorrow) ? 'waiting'
       : reviewIds.has(booking.id) && !booking.startedAt && day >= today ? 'review'
       : (waiting || status === 'ASSIGNED') && !booking.startedAt && day < today ? 'past' : null
-    const noDriver = kind === 'waiting' && !!noDriverDays?.has(day)
+    const noDriver = (kind === 'waiting' || kind === 'unassigned') && !!noDriverDays?.has(day)
     // Nobody can drive that day, so it leads the waiting trips: it needs a decision, not only an assignment.
-    if (kind) items.push({ item: { kind, booking, ...(kind === 'departure' ? { minutesLate: minutesLate! } : {}), ...(noDriver ? { noDriver } : {}) }, at: noDriver ? appointment - 7 * DAY : appointment })
+    if (kind) items.push({ item: { kind, booking, ...(kind === 'departure' ? { minutesLate: minutesLate! } : {}), ...(kind === 'unassigned' ? { minutesToGo } : {}), ...(noDriver ? { noDriver } : {}) }, at: noDriver && kind === 'waiting' ? appointment - 7 * DAY : appointment })
   }
   // After a normal handover the driver's next Start Trip confirms readiness (FR-019), so only other holds need the dispatcher.
   const incidents = new Set(items.filter(({ item }) => item.kind === 'incident').map(({ item }) => item.booking!.id))

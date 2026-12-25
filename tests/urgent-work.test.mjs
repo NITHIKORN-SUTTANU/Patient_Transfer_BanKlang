@@ -31,6 +31,20 @@ test('FR-060 unapproved or unassigned trips count today and tomorrow only, by Ba
   assert.deepEqual(names(list([trip('later', 'APPROVED', '03', '00:00'), trip('tomorrow', 'REQUESTED', '02', '16:00'), trip('today', 'SCHEDULED', '01', '16:00'), trip('done', 'COMPLETED', '01', '08:00'), trip('ready', 'ASSIGNED', '02', '09:00', planned('02', '08:00'))])),
     ['waiting:today', 'waiting:tomorrow'])
 })
+test('FR-060 a trip without a vehicle becomes urgent 3 hours before its time and says when the time has passed', () => {
+  const soon = trip('soon', 'APPROVED', '01', '11:10'), minutes = (booking, later = 0) => list([booking], { now: now + later }).map(item => [item.kind, item.minutesToGo])
+  assert.deepEqual(minutes(soon), [['unassigned', 180]])
+  assert.deepEqual(minutes(soon, -60_001), [['waiting', undefined]])
+  assert.deepEqual(minutes(soon, 179.5 * 60_000), [['unassigned', 1]])
+  assert.deepEqual(minutes(soon, 180 * 60_000), [['unassigned', 0]])
+  assert.deepEqual(minutes(soon, 205 * 60_000), [['unassigned', -25]])
+  // A request nobody approved counts too; an assigned trip does not; the next day it is only closed.
+  assert.deepEqual(minutes({ ...soon, apiStatus: 'REQUESTED' }), [['unassigned', 180]])
+  assert.deepEqual(minutes({ ...soon, apiStatus: 'ASSIGNED', ...planned('01', '10:00') }), [])
+  assert.deepEqual(minutes(soon, 24 * 3600_000), [['past', undefined]])
+  assert.deepEqual(names(list([trip('late', 'ASSIGNED', '01', '09:00', planned('01', '07:00')), soon, trip('gone', 'SCHEDULED', '01', '08:00'), trip('broken', 'PICKED_UP', '01', '09:00', { incidentOpen: true })])),
+    ['incident:broken', 'unassigned:gone', 'unassigned:soon', 'departure:late'])
+})
 test('FR-060 a waiting trip on a day when every driver is off leads the waiting trips', () => {
   const items = list([trip('early', 'APPROVED', '01', '12:00'), trip('nobody', 'REQUESTED', '02', '09:00'), trip('later', 'APPROVED', '02', '15:00'), trip('ready', 'ASSIGNED', '02', '10:00', planned('02', '09:00'))], { noDriverDays: new Set(['2026-12-02']) })
   assert.deepEqual(items.map(item => [item.booking.id, !!item.noDriver]), [['nobody', true], ['later', true], ['early', false]])

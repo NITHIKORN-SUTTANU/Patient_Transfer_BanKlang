@@ -16,7 +16,7 @@ import { DispatcherOperations } from '../components/DispatcherOperations'
 import { HeldTrips, ResourceReadyDialog } from '../components/ResourceReady'
 import type { ResourceHold } from '../services/dispatcherApi'
 import { WaitingLayer } from '../components/WaitingLayer'
-import { bookingCommand, bookingStatusLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, hasStartedTrip, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
+import { bookingCommand, bookingStatusLabel, expiredLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, hasStartedTrip, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
 
@@ -372,7 +372,7 @@ export function DispatcherPage() {
     submitting.current = true; setBusy(true); setExpireError('')
     try {
       await bookingCommand(expiring, { type: 'CANCEL', reason: EXPIRED_REASON, expired: true })
-      setNotice({ message: `ปิดงาน ${expiring.reference ?? expiring.id} เป็น "เลยวันนัด" แล้ว` })
+      setNotice({ message: `ปิดงาน ${expiring.reference ?? expiring.id} เป็น "${expiredLabel(expiring.apiStatus === 'ASSIGNED')}" แล้ว` })
       setExpiring(null)
       remote.reload()
     } catch (e) { setExpireError(dispatcherError(e)) }
@@ -784,7 +784,8 @@ export function DispatcherPage() {
 
       {screen === 'dashboard' && <>
         {remote.data && <UrgentWork bookings={state.bookings} catalog={remote.data.catalog} reviewIds={new Set(remote.data.rows.filter(row => row.scheduleReviewRequired).map(row => row.id))} now={now} disabled={busy}
-          onOpen={openDetails} onAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} onReady={setReadyHold} onExpire={openExpire} />}
+          onOpen={openDetails} onAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} onReady={setReadyHold} onExpire={openExpire}
+          onChangeTime={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}&change=1`)} />}
         <section className="dispatch-work-actions" aria-label="ภาพรวมคำขอ">
           <button type="button" className="dispatch-work-card dispatch-work-card-priority" onClick={showRequestQueue}>
             <span className="dispatch-work-icon"><ServiceSymbol kind="list" /></span>
@@ -900,6 +901,7 @@ export function DispatcherPage() {
               bookings={remote.data!.rows}
               reload={remote.reload}
               refreshing={remote.loading}
+              startWithNewTime={params.get('change') === '1' && Date.parse(selected.appointmentAt) <= now}
               onAssigned={() => {
                 remote.reload()
                 setNotice({ message: `มอบหมายงาน ${selected.id} แล้ว` })
@@ -997,10 +999,12 @@ export function DispatcherPage() {
           {expiring.driverId && <div><dt>คนขับ</dt><dd>{driverLabelFor(expiring.driverId) || expiring.driverId}</dd></div>}
         </dl>
         <ul className="dispatch-expire-effects">
-          <li>ย้ายไปประวัติด้วยสถานะ “เลยวันนัด”</li>
+          <li>ย้ายไปประวัติด้วยสถานะ “{expiredLabel(expiring.apiStatus === 'ASSIGNED')}”</li>
           <li>ไม่ส่งข้อความแจ้งผู้จองหรือคนขับ</li>
         </ul>
         {expiring.driverId && <p className="dispatch-ready-note">หากผู้ป่วยอาจได้เดินทางจริงแล้ว กรุณาสอบถามคนขับก่อนปิดงาน</p>}
+        {expiring.apiStatus !== 'ASSIGNED' && <><p className="dispatch-ready-note">งานนี้ไม่เคยได้จัดรถ กรุณาโทรหาผู้จองก่อนปิดงาน และแนะนำให้จองใหม่หากยังต้องเดินทาง</p>
+          {expiring.details?.phone && <a className="dispatch-urgent-call" href={`tel:${expiring.details.phone.replace(/[^0-9+]/g, '')}`}><ServiceSymbol kind="phone" />โทรผู้จอง {formatPhone(expiring.details.phone)}</a>}</>}
         {expireError && <p className="dispatch-alert" role="alert">{expireError}</p>}
       </div>
     </DispatchModal>}

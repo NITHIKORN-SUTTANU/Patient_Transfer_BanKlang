@@ -121,13 +121,13 @@ export async function adminTrips(client,user,query) {
   const {rows}=await client.query(`SELECT b.id,b.reference,b.direction,b.status,b.appointment_at AS "appointmentAt",b.started_at AS "startedAt",s.handover_at AS "handoverAt",
       v.village_number AS "villageNumber",v.name AS "villageName",coalesce(r.hospital_name,h.name) AS "hospitalName",
       s.vehicle_name_snapshot AS "vehicleName",s.vehicle_plate_snapshot AS "vehiclePlate",s.driver_name_snapshot AS "driverName",
-      e.command AS "lastCommand",e.command_data->>'rejectionKind' AS "rejectionKind",e.command_data->>'expired'='true' AS "expired",u.role AS "actorRole"
+      e.command AS "lastCommand",e.command_data->>'rejectionKind' AS "rejectionKind",e.command_data->>'expired'='true' AS "expired",e.from_status AS "fromStatus",u.role AS "actorRole"
     FROM patient_transfer.bookings b
     LEFT JOIN patient_transfer.service_villages v ON v.id=b.village_id
     JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
     LEFT JOIN LATERAL (SELECT * FROM patient_transfer.schedules WHERE booking_id=b.id AND committed ORDER BY released_at IS NULL DESC,created_at DESC LIMIT 1) s ON true
     LEFT JOIN LATERAL (SELECT hospital_name FROM patient_transfer.trip_route_legs WHERE booking_id=b.id ORDER BY version DESC LIMIT 1) r ON true
-    LEFT JOIN LATERAL (SELECT command,command_data,actor_id FROM patient_transfer.trip_events WHERE booking_id=b.id
+    LEFT JOIN LATERAL (SELECT command,command_data,from_status,actor_id FROM patient_transfer.trip_events WHERE booking_id=b.id
       AND command IN ('CANCEL','REJECT','FAILED_PICKUP','REPORT_INCIDENT') ORDER BY sequence DESC LIMIT 1) e ON true
     LEFT JOIN patient_transfer.users u ON u.id=e.actor_id
     WHERE to_char(b.appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')=$1 AND (cardinality($2::text[])=0 OR b.status::text=ANY($2::text[]))
@@ -137,11 +137,11 @@ export async function adminTrips(client,user,query) {
   const counts=after?undefined:Object.fromEntries((await client.query(`SELECT status,count(*)::int AS count FROM patient_transfer.bookings
     WHERE to_char(appointment_at AT TIME ZONE 'Asia/Bangkok','YYYY-MM')=$1 GROUP BY status`,[month])).rows.map(row=>[row.status,row.count]))
   const page=rows.slice(0,limit)
-  const reason=row=>row.status==='CANCELLED'?(row.expired?'expired':row.lastCommand==='FAILED_PICKUP'?'pickup_failed':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
+  const reason=row=>row.status==='CANCELLED'?(row.expired?expiredReason(row):row.lastCommand==='FAILED_PICKUP'?'pickup_failed':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
     :row.status==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
     :row.status==='ABORTED'?'incident':null
   const last=page.at(-1)
-  return {...(counts&&{counts}),trips:page.map(({lastCommand,rejectionKind,actorRole,expired,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole,expired})})),
+  return {...(counts&&{counts}),trips:page.map(({lastCommand,rejectionKind,actorRole,expired,fromStatus,...row})=>({...row,endReason:reason({...row,lastCommand,rejectionKind,actorRole,expired,fromStatus})})),
     nextCursor:rows.length>limit?Buffer.from(`${last.appointmentAt.toISOString()}|${last.id}`).toString('base64url'):null}
 }
 export async function adminSummary(client,user) {
@@ -154,7 +154,9 @@ export async function adminSummary(client,user) {
 // what happened, to which booking, who (and their role) and when, the status change and a fixed end category;
 // never the patient's details or the free text typed by dispatchers, drivers or citizens.
 const ADMIN_ENTITIES=['staff_account','vehicles','drivers','hospital','village','depot','closure','hours','contact_phone','booking_limit']
-const tripEndReason=row=>row.toStatus==='CANCELLED'?(row.expired?'expired':row.action==='FAILED_PICKUP'?'pickup_failed':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
+// FR-056: closed while still waiting means it never had a vehicle.
+const expiredReason=row=>row.fromStatus==='ASSIGNED'?'expired':'no_vehicle'
+const tripEndReason=row=>row.toStatus==='CANCELLED'?(row.expired?expiredReason(row):row.action==='FAILED_PICKUP'?'pickup_failed':row.actorRole==='citizen'?'requester_cancelled':'staff_cancelled')
   :row.toStatus==='REJECTED'?(row.rejectionKind==='capacity'?'no_capacity':'not_eligible')
   :row.toStatus==='ABORTED'?'incident':null
 export async function adminAudit(client,user,query) {

@@ -56,6 +56,29 @@ test('FR-067 the open status page shows a new status in place, announces it once
   expect(await page.evaluate(() => window.scrollY)).toBe(120)
 })
 
+test('FR-067 a trip still without a vehicle asks the citizen to call from the day before, and says so once its time has passed', async ({ page }) => {
+  const server = await setup(page, '/booking/status/booking')
+  const notice = (title: string) => page.locator('section, article, div').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).last()
+  await expect(page.getByRole('heading', { name: 'ยังไม่ได้จัดรถ', exact: true })).toHaveCount(0)
+  Object.assign(server.rows[0], { status: 'APPROVED', schedule: null, appointmentAt: '2030-01-17T03:30:00Z' })
+  await page.clock.runFor(STEP)
+  await expect(page.locator('.booking-summary-card')).toContainText('17 ม.ค.')
+  await expect(page.getByRole('heading', { name: 'ยังไม่ได้จัดรถ', exact: true })).toHaveCount(0)
+  server.rows[0].appointmentAt = '2030-01-16T03:30:00Z'
+  await page.clock.runFor(STEP)
+  await expect(notice('ยังไม่ได้จัดรถ')).toContainText('การเดินทางพรุ่งนี้ยังไม่มีรถและเวลารับ')
+  await expect(page.getByRole('link', { name: /^โทรติดต่อเทศบาล/ })).toHaveAttribute('href', 'tel:0530000000')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/citizen-tomorrow.png`, fullPage: true })
+  server.rows[0].appointmentAt = '2030-01-15T00:30:00Z'
+  await page.clock.runFor(STEP)
+  await expect(notice('ยังไม่มีรถไปรับ')).toContainText('เลยเวลานัดแล้ว')
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([])
+  Object.assign(server.rows[0], { status: 'CANCELLED', expired: true, noVehicle: true })
+  await page.clock.runFor(STEP)
+  await expect(page.getByRole('heading', { name: 'ไม่ได้จัดรถ', exact: true })).toBeVisible()
+  await expect(page.locator('.booking-summary-card')).toContainText('ไม่ได้จัดรถ')
+})
+
 test('FR-067 the booking list follows changes too', async ({ page }) => {
   const server = await setup(page, '/booking/bookings')
   await expect(card(page)).toHaveCount(1)

@@ -9,8 +9,8 @@ export function monthlyRequest(body) {
  return body
 }
 export const outcomes=['completed','aborted','failed_pickup','other_cancelled','rejected','requested','approved','scheduled','assigned','picking_up','picked_up','in_transit']
-const empty=()=>({requests:0,approvedActivity:0,...Object.fromEntries(outcomes.map(key=>[key,0]))})
-function add(t,row){check(outcomes.includes(row.outcome),500,'Unknown report state');t.requests++;t.approvedActivity+=Number(row.approved);t[row.outcome]++}
+const empty=()=>({requests:0,approvedActivity:0,noVehicle:0,...Object.fromEntries(outcomes.map(key=>[key,0]))})
+function add(t,row){check(outcomes.includes(row.outcome),500,'Unknown report state');t.requests++;t.approvedActivity+=Number(row.approved);t.noVehicle+=Number(row.no_vehicle??false);t[row.outcome]++}
 function finish(t){return {...t,cancelledCombined:t.failed_pickup+t.other_cancelled,completionRate:t.completed+t.aborted+t.failed_pickup===0?'N/A':(100*t.completed/(t.completed+t.aborted+t.failed_pickup)).toFixed(1)}}
 
 export async function monthlyReport(client,user,month,asOf) {
@@ -23,6 +23,7 @@ export async function monthlyReport(client,user,month,asOf) {
    CASE WHEN b.status='CANCELLED' THEN CASE WHEN EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='FAILED_PICKUP' AND e.recorded_at<=$2) THEN 'failed_pickup' ELSE 'other_cancelled' END ELSE lower(b.status::text) END AS outcome,
    EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='APPROVE' AND e.recorded_at<=$2
      AND NOT EXISTS(SELECT 1 FROM patient_transfer.trip_events u WHERE u.booking_id=b.id AND u.command='UNDO_APPROVE' AND u.sequence>e.sequence AND u.recorded_at<=$2)) AS approved,
+   b.status='CANCELLED' AND EXISTS(SELECT 1 FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='CANCEL' AND e.command_data->>'expired'='true' AND e.from_status<>'ASSIGNED' AND e.recorded_at<=$2) AS no_vehicle,
    coalesce(leg.hospital_id,b.hospital_id) AS hospital_id,coalesce(leg.hospital_name,b.hospital_name_snapshot,'ไม่ทราบชื่อที่บันทึก') AS hospital_name,
    s.vehicle_id,s.driver_id,s.vehicle_name_snapshot,s.vehicle_plate_snapshot,s.driver_name_snapshot
   FROM patient_transfer.bookings b
@@ -59,7 +60,7 @@ export async function auditMonthlyReport(client,user,report,now) {
   VALUES($1,'EXPORT_MONTHLY_REPORT','report_export',$2,$3,$4,$5)`,[user.id,report.id,`Monthly xlsx report ${report.month}`,now,
   {kind:'monthly_aggregate',format:'xlsx',month:report.month,timezone:report.timezone,periodStart:report.periodStart,periodEnd:report.periodEnd,asOf:report.asOf,cohort:report.cohort,attribution:report.attribution,rowCount:report.summary.requests}])
 }
-const metrics=[['requests','คำขอทั้งหมด'],['approvedActivity','เคยอนุมัติ (กิจกรรมแยก ไม่บวกกับผลลัพธ์)'],...outcomes.map(key=>[key,key]),['cancelledCombined','ยกเลิกรวม (failed_pickup + other_cancelled; ไม่บวกซ้ำ)'],['completionRate','อัตราสำเร็จ (%)']]
+const metrics=[['requests','คำขอทั้งหมด'],['approvedActivity','เคยอนุมัติ (กิจกรรมแยก ไม่บวกกับผลลัพธ์)'],...outcomes.map(key=>[key,key]),['cancelledCombined','ยกเลิกรวม (failed_pickup + other_cancelled; ไม่บวกซ้ำ)'],['noVehicle','ไม่ได้จัดรถจนเลยวันนัด (นับอยู่ใน other_cancelled แล้ว; ไม่บวกซ้ำ)'],['completionRate','อัตราสำเร็จ (%)']]
 export async function monthlyFile(report) {
  const workbook=new ExcelJS.Workbook();workbook.creator='Municipal transport service';workbook.created=new Date(report.generatedAt??report.asOf)
  function sheet(name,dimensions,rows){

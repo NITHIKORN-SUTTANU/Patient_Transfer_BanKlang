@@ -33,6 +33,10 @@ test('outcomes partition the cohort; approval and cancelled totals are separate;
  assert.equal(sheet.getCell(14,header.indexOf('คำขอทั้งหมด')).value,12)
  assert.equal(sheet.getCell(14,header.indexOf('อัตราสำเร็จ (%)')).value,'33.3')
 })
+test('FR-056 trips that never got a vehicle are counted beside, not on top of, the outcomes',async()=>{
+ const report=await capture([{...row('other_cancelled'),no_vehicle:true},row('other_cancelled')])
+ assert.equal(report.summary.noVehicle,1);assert.equal(report.summary.other_cancelled,2);assert.equal(report.summary.requests,2);assert.equal(report.villages[0].noVehicle,1)
+})
 test('empty and excluded-only cohorts have N/A rather than zero; near rounding boundaries remain exact',async()=>{
  assert.equal((await capture([])).summary.completionRate,'N/A')
  assert.equal((await capture([row('rejected'),row('other_cancelled'),row('requested')])).summary.completionRate,'N/A')

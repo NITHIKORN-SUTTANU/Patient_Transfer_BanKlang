@@ -9,6 +9,14 @@ export function nearDateLabel(appointmentAt: string) {
   return days === 0 ? 'วันนี้' : days === 1 ? 'พรุ่งนี้' : days > 1 && days <= 7 ? `อีก ${days} วัน` : ''
 }
 
+/** Near or past its time without a confirmed vehicle, so the citizen is asked to call. From the day before, in Thailand. */
+export function noVehicleNotice(booking: { apiStatus?: string; appointmentAt: string }, now = Date.now()): 'พรุ่งนี้' | 'วันนี้' | 'passed' | '' {
+  if (!['REQUESTED', 'APPROVED', 'SCHEDULED'].includes(booking.apiStatus ?? '')) return ''
+  if (Date.parse(booking.appointmentAt) <= now) return 'passed'
+  const near = nearDateLabel(booking.appointmentAt)
+  return near === 'วันนี้' || near === 'พรุ่งนี้' ? near : ''
+}
+
 /** Consecutive trips of the same month in Thailand; `bookings` is already in date order. */
 export function groupByMonth<T extends { appointmentAt: string }>(bookings: T[]) {
   const months: { month: string; title: string; bookings: T[] }[] = []

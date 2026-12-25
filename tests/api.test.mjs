@@ -1,3 +1,4 @@
+import { monthlyReport } from '../server/monthly-report.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -1092,20 +1093,27 @@ test('authenticated API persists complete synthetic journeys',async t=>{
       for(const booking of [requested,approved,scheduled]) {
         const closed=await command(booking,'CANCEL',expired)
         assert.equal(closed.status,'CANCELLED');assert.equal(closed.expired,true)
+        // Closed while still waiting: it never had a vehicle.
+        assert.equal(closed.noVehicle===true,booking!==scheduled)
       }
       assert.equal(await notices(scheduled.id),before,'no message to requester or driver')
       assert.equal((await request('/driver/missed','driver')).trips.some(row=>row.id===scheduled.id),false)
       const {rows:[schedule]}=await pool.query('SELECT released_at FROM patient_transfer.schedules WHERE booking_id=$1 AND committed ORDER BY created_at DESC LIMIT 1',[scheduled.id])
       assert.ok(schedule.released_at,'reservation released')
       assert.equal((await request(`/bookings/${requested.id}`,'citizen')).expired,true)
+      assert.equal((await request(`/bookings/${requested.id}`,'citizen')).noVehicle,true)
       const trips=(await request('/admin/trips?month=2030-01&status=CANCELLED&limit=100','admin')).trips
       assert.equal(trips.find(row=>row.id===scheduled.id).endReason,'expired')
+      for(const booking of [requested,approved]) assert.equal(trips.find(row=>row.id===booking.id).endReason,'no_vehicle')
+      const month=await monthlyReport(pool,{role:'admin'},'2030-01',now)
+      assert.equal(month.summary.noVehicle,2);assert.ok(month.summary.other_cancelled>=3,'still counted once, in other_cancelled')
       // Minimized audit: booking number, status change and fixed outcome, never the typed reason or patient details.
       const audit=(await auditEvents())
       const closure=audit.find(row=>row.entityType==='booking'&&row.action==='CANCEL'&&row.reference===scheduled.reference)
       assert.ok(closure,'closure audited')
       assert.equal(closure.fromStatus,'ASSIGNED');assert.equal(closure.toStatus,'CANCELLED');assert.equal(closure.endReason,'expired');assert.equal(closure.actorRole,'dispatcher')
       assert.equal(closure.reason??null,null)
+      assert.equal(audit.find(row=>row.action==='CANCEL'&&row.reference===approved.reference).endReason,'no_vehicle')
       // Driver records are left out: they hold the driver's own phone, which is the same synthetic number.
       const audited=JSON.stringify(audit.filter(row=>row.entityType!=='drivers'))
       for(const secret of ['Synthetic patient','0800000000','Synthetic address']) assert.equal(audited.includes(secret),false,secret)

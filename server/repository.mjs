@@ -47,7 +47,9 @@ async function readBookingRows(client, id, lock = false) {
     (SELECT e.command_data->>'reason' FROM patient_transfer.trip_events e WHERE e.booking_id=b.id AND e.command='CANCEL' AND e.actor_role='dispatcher' AND NOT e.command_data ? 'expired' ORDER BY e.sequence DESC LIMIT 1) AS cancellation_reason,
     EXISTS(SELECT 1 FROM patient_transfer.resource_holds rh WHERE rh.booking_id=b.id AND rh.ends_at IS NULL AND (rh.vehicle_id=s.vehicle_id OR rh.driver_id=s.driver_id)) AS current_resource_hold,
     EXISTS(SELECT 1 FROM patient_transfer.resource_holds rh WHERE rh.booking_id=b.id AND rh.ends_at IS NULL) AS resource_hold,
-    EXISTS(SELECT 1 FROM patient_transfer.trip_events xe WHERE xe.booking_id=b.id AND xe.command='CANCEL' AND xe.command_data->>'expired'='true') AS expired
+    EXISTS(SELECT 1 FROM patient_transfer.trip_events xe WHERE xe.booking_id=b.id AND xe.command='CANCEL' AND xe.command_data->>'expired'='true') AS expired,
+    -- FR-056: closed while it was still waiting, so it never had a vehicle.
+    EXISTS(SELECT 1 FROM patient_transfer.trip_events xe WHERE xe.booking_id=b.id AND xe.command='CANCEL' AND xe.command_data->>'expired'='true' AND xe.from_status<>'ASSIGNED') AS no_vehicle
     FROM patient_transfer.bookings b JOIN patient_transfer.hospitals h ON h.id=b.hospital_id
     LEFT JOIN patient_transfer.schedules s ON s.booking_id=b.id AND s.committed AND s.released_at IS NULL
     LEFT JOIN patient_transfer.locations o ON o.id=s.origin_location_id

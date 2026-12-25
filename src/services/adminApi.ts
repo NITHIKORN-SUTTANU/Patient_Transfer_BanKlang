@@ -27,7 +27,7 @@ const tripActions: Record<string, string> = {
   CONFIRM_READY: 'ยืนยันความพร้อม', CORRECT_MILESTONE: 'แก้สถานะที่บันทึกผิด', REVISE_DESTINATION: 'เปลี่ยนโรงพยาบาลหลังรับผู้ป่วย', ACCEPT_CONFIGURATION: 'ยอมรับตารางที่คำนวณใหม่',
 }
 export const tripEndReasonText: Record<string, string> = {
-  requester_cancelled: 'ผู้จองยกเลิก', staff_cancelled: 'เจ้าหน้าที่ยกเลิก', expired: 'เลยวันนัด', no_capacity: 'ไม่มีรถหรือคนขับว่าง',
+  requester_cancelled: 'ผู้จองยกเลิก', staff_cancelled: 'เจ้าหน้าที่ยกเลิก', expired: 'เลยวันนัด', no_vehicle: 'ไม่ได้จัดรถ', no_capacity: 'ไม่มีรถหรือคนขับว่าง',
   not_eligible: 'ไม่ผ่านการตรวจสอบคำขอ', pickup_failed: 'รับผู้ป่วยไม่สำเร็จ', incident: 'เกิดเหตุระหว่างเดินทาง',
 }
 export const actorRoleText: Record<string, string> = { citizen: 'ผู้ใช้บริการ', dispatcher: 'เจ้าหน้าที่จัดรถ', driver: 'คนขับ', admin: 'ผู้ดูแลระบบ' }
@@ -61,7 +61,7 @@ export function adminError(error: unknown) {
   return 'เชื่อมต่อระบบไม่ได้ กรุณาโหลดข้อมูลล่าสุดเพื่อตรวจสอบผลก่อนทำรายการซ้ำ'
 }
 function tripEvent(event: AdminAudit): AuditEvent {
-  const action = event.action === 'CANCEL' && event.endReason === 'expired' ? 'ปิดงานเลยวันนัด' : tripActions[event.action] ?? event.action
+  const action = event.action === 'CANCEL' && ['expired', 'no_vehicle'].includes(event.endReason ?? '') ? 'ปิดงานเลยวันนัด' : tripActions[event.action] ?? event.action
   return { id: event.id, category: 'trips', action, at: event.recordedAt, recordId: event.reference ?? 'งานรับส่ง',
     actor: event.actor === 'citizen' ? 'ผู้ใช้บริการ' : event.actor ?? 'ไม่ระบุผู้ดำเนินการ', actorRole: event.actorRole ? actorRoleText[event.actorRole] ?? event.actorRole : undefined,
     trip: { reference: event.reference ?? undefined, from: event.fromStatus ?? undefined, to: event.toStatus ?? undefined, endReason: event.endReason ? tripEndReasonText[event.endReason] ?? event.endReason : undefined },
