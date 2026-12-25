@@ -16,7 +16,7 @@ import { DispatcherOperations } from '../components/DispatcherOperations'
 import { HeldTrips, ResourceReadyDialog } from '../components/ResourceReady'
 import type { ResourceHold } from '../services/dispatcherApi'
 import { WaitingLayer } from '../components/WaitingLayer'
-import { bookingCommand, bookingStatusLabel, expiredLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, hasStartedTrip, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
+import { bookingCommand, bookingStatusLabel, expiredLabel, combinedStatusLabels, dispatcherError, EXPIRED_REASON, hasStartedTrip, isLateWaiting, isPastAppointment, useDispatcherData } from '../services/dispatcherApi'
 import { INTERACTIVE_DEMO_DATABASE_KEY, useInteractiveDemo } from '../services/interactiveDemo'
 import { createSeedState } from '../data/seed'
 
@@ -36,7 +36,7 @@ import { DispatchCalendarView } from '../components/DispatchCalendarView'
 import { DateFilterButton } from '../components/DateFilterButton'
 import { AssistanceBadges } from '../components/AssistanceBadges'
 import { DirectionLabel } from '../components/DirectionLabel'
-import { ExpireButton, StatusBadge, TripActions, TripPerson, TripWhen, type TripCardActions } from '../components/TripCard'
+import { CallContact, ExpireButton, StatusBadge, TripActions, TripPerson, TripWhen, type TripCardActions } from '../components/TripCard'
 import { staffWording } from '../services/bookingWording'
 import { formatPhone } from '../services/booking'
 import {
@@ -232,6 +232,9 @@ export function DispatcherPage() {
     .sort((a, b) => Date.parse(a.appointmentAt) - Date.parse(b.appointmentAt) || a.id.localeCompare(b.id))
   const waiting = state.bookings.filter(b => b.status === 'approved' && !b.schedule)
     .sort((a, b) => Date.parse(a.appointmentAt) - Date.parse(b.appointmentAt) || a.id.localeCompare(b.id))
+  // While assigning, trips past their day can only be closed, so they come last (FR-056).
+  const pastIds = new Set(waiting.filter(b => isPastAppointment(b, now)).map(b => b.id))
+  const assignable = [...waiting.filter(b => !pastIds.has(b.id)), ...waiting.filter(b => pastIds.has(b.id))]
   const assigned = state.bookings.filter(isTripBooking)
   const isActiveIncident = (b: Booking) => Boolean((b.incidentOpen || b.resourceHold) && !['COMPLETED', 'CANCELLED', 'REJECTED', 'ABORTED'].includes(b.apiStatus || ''))
   const activeIncidentBookings = state.bookings
@@ -241,7 +244,7 @@ export function DispatcherPage() {
   const todaysJobs = assigned.filter(b => bangkokDate(Date.parse((b.schedule?.pickupAt || b.appointmentAt))) === today)
   const completedTodayCount = todaysJobs.filter(b => b.status === 'completed').length
   const selectedId = params.get('booking')
-  const selected = selectedId ? waiting.find(b => b.id === selectedId) : waiting[0]
+  const selected = selectedId ? waiting.find(b => b.id === selectedId) : waiting.find(b => !pastIds.has(b.id))
   // The approval notice leads to this booking's scheduling; while that assignment form is open it has done its job
   // and must not cover the form's confirm actions in the bottom-right corner.
   const visibleNotice = notice?.assignmentId && screen === 'assignment' && selected?.id === notice.assignmentId ? null : notice
@@ -374,6 +377,7 @@ export function DispatcherPage() {
       await bookingCommand(expiring, { type: 'CANCEL', reason: EXPIRED_REASON, expired: true })
       setNotice({ message: `ปิดงาน ${expiring.reference ?? expiring.id} เป็น "${expiredLabel(expiring.apiStatus === 'ASSIGNED')}" แล้ว` })
       setExpiring(null)
+      if (screen === 'assignment' && selectedId === expiring.id) setParams({}, { replace: true })
       remote.reload()
     } catch (e) { setExpireError(dispatcherError(e)) }
     finally { submitting.current = false; setBusy(false) }
@@ -785,7 +789,7 @@ export function DispatcherPage() {
       {screen === 'dashboard' && <>
         {remote.data && <UrgentWork bookings={state.bookings} catalog={remote.data.catalog} reviewIds={new Set(remote.data.rows.filter(row => row.scheduleReviewRequired).map(row => row.id))} now={now} disabled={busy}
           onOpen={openDetails} onAssign={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} onReady={setReadyHold} onExpire={openExpire}
-          onChangeTime={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}&change=1`)} />}
+          onChangeTime={b => navigate(`/dispatcher/assignment?booking=${encodeURIComponent(b.id)}`)} />}
         <section className="dispatch-work-actions" aria-label="ภาพรวมคำขอ">
           <button type="button" className="dispatch-work-card dispatch-work-card-priority" onClick={showRequestQueue}>
             <span className="dispatch-work-icon"><ServiceSymbol kind="list" /></span>
@@ -865,11 +869,12 @@ export function DispatcherPage() {
             <h2>1. เลือกงานที่รอจัดตาราง</h2>
             {waiting.length ? (
               <div className="dispatch-waiting-list">
-                {waiting.map(b => {
+                {assignable.map(b => {
                   const row = queueRowsById.get(b.id)
                   const village = row?.villageId ? queueVillagesById.get(row.villageId) : undefined
                   const hasPickup = row?.latitude != null && row.longitude != null
                   const isSelected = selected?.id === b.id
+                  const past = pastIds.has(b.id), late = isLateWaiting(b, now)
                   return (
                     <article ref={isSelected ? selectedCard : undefined} key={b.id} data-booking-id={b.id} className={`dispatch-assignment-card${isSelected ? ' selected' : ''}`}>
                       <div>
@@ -881,11 +886,12 @@ export function DispatcherPage() {
                         <TripWhen booking={b} now={now} />
                       </div>
                       <AssistanceBadges booking={b} />
-                      <div className="dispatch-dashboard-action-buttons">
-                        <DispatchButton secondary onClick={() => openDetails(b)}>ดูรายละเอียด</DispatchButton>
-                        {isPastAppointment(b, now) ? <ExpireButton disabled={busy} onClick={() => openExpire(b)} /> : <DispatchButton aria-pressed={isSelected} onClick={() => { setError(''); setParams({ booking: b.id }) }}>
-                          {isSelected ? '✓ เลือกแล้ว' : 'เลือกงานนี้ →'}
+                      <div className={`dispatch-dashboard-action-buttons${past || late ? ' has-call' : ''}`}>
+                        {past || late ? <CallContact booking={b} /> : <DispatchButton secondary onClick={() => openDetails(b)}>ดูรายละเอียด</DispatchButton>}
+                        {past ? <ExpireButton disabled={busy} onClick={() => openExpire(b)} /> : <DispatchButton aria-pressed={isSelected} onClick={() => { setError(''); setParams({ booking: b.id }) }}>
+                          {isSelected ? '✓ เลือกแล้ว' : late ? 'เปลี่ยนวันเวลา →' : 'เลือกงานนี้ →'}
                         </DispatchButton>}
+                        {late && <DispatchButton secondary disabled={busy} onClick={() => openDetails(b)}>ยกเลิกงาน →</DispatchButton>}
                       </div>
                     </article>
                   )
@@ -893,7 +899,14 @@ export function DispatcherPage() {
               </div>
             ) : <p className="dispatch-empty">ไม่มีงานรอจัดตาราง กรุณาอนุมัติคำขอจากแดชบอร์ดก่อน</p>}
           </section>
-          {selected ? (
+          {selected && isPastAppointment(selected, now) ? (
+            <section className="dispatch-panel dispatch-assignment-past" aria-labelledby="dispatch-assignment-past-title">
+              <h2 id="dispatch-assignment-past-title">เลยวันนัดแล้ว</h2>
+              <p><strong>{selected.patientName}</strong> · {dispatchDate(selected.appointmentAt)} {dispatchTime(selected.appointmentAt)} น.</p>
+              <p className="dispatch-alert">จัดรถให้งานนี้ไม่ได้แล้ว กรุณาโทรหาผู้จองก่อน แล้วปิดงาน</p>
+              <div className="dispatch-dashboard-action-buttons has-call"><CallContact booking={selected} /><ExpireButton disabled={busy} onClick={() => openExpire(selected)} /></div>
+            </section>
+          ) : selected ? (
             <ApiDispatchAssignment
               key={`${selected.id}:${selected.revision}`}
               booking={remote.data!.rows.find(row => row.id === selected.id)!}
@@ -901,7 +914,7 @@ export function DispatcherPage() {
               bookings={remote.data!.rows}
               reload={remote.reload}
               refreshing={remote.loading}
-              startWithNewTime={params.get('change') === '1' && Date.parse(selected.appointmentAt) <= now}
+              startWithNewTime={isLateWaiting(selected, now)}
               onAssigned={() => {
                 remote.reload()
                 setNotice({ message: `มอบหมายงาน ${selected.id} แล้ว` })
@@ -914,7 +927,7 @@ export function DispatcherPage() {
           ) : (
             <section className="dispatch-panel dispatch-empty">
               <h2>{selectedId ? 'ไม่พบงานที่รอจัดตารางนี้' : 'เลือกงานที่รอจัดตาราง'}</h2>
-              <p>งานอาจถูกมอบหมายแล้ว หรือยังไม่ได้รับอนุมัติ</p>
+              <p>{!selectedId && waiting.length ? 'งานที่เหลือเลยวันนัดแล้ว กรุณาปิดงานในรายการ' : 'งานอาจถูกมอบหมายแล้ว หรือยังไม่ได้รับอนุมัติ'}</p>
               <Link to="/dispatcher">กลับแดชบอร์ด</Link>
             </section>
           )}

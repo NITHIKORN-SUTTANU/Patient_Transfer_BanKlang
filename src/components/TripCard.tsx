@@ -3,11 +3,12 @@ import type { Booking } from '../data/seed'
 import { bangkokDate } from '../services/booking'
 import { staffWording } from '../services/bookingWording'
 import { dispatchDate, dispatchTime } from '../services/dispatch'
-import { hasStartedTrip, isPastAppointment, isWaitingBooking, tripStateLabel } from '../services/dispatcherApi'
+import { hasStartedTrip, isLateWaiting, isPastAppointment, isWaitingBooking, tripStateLabel } from '../services/dispatcherApi'
 import { AssistanceBadges } from './AssistanceBadges'
 import { DirectionLabel } from './DirectionLabel'
 import { DispatchButton } from './DispatcherUI'
 import { DuplicateTag } from './SameDayBookings'
+import { ServiceSymbol } from './ServiceSymbol'
 
 // One trip's details and buttons, shared by the dashboard's table, map and calendar so they always say the same.
 
@@ -38,6 +39,11 @@ export function StatusBadge({ booking, glyph = false }: { booking: Booking; glyp
     {tripStateLabel(booking)}
   </span>
 }
+/** โทรผู้จอง, where the next step starts with a call. */
+export function CallContact({ booking }: { booking: Booking }) {
+  const phone = booking.details?.phone
+  return phone ? <a className="dispatch-urgent-call" href={`tel:${phone.replace(/[^0-9+]/g, '')}`}><ServiceSymbol kind="phone" />โทรผู้จอง</a> : null
+}
 export function ExpireButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return <DispatchButton danger disabled={disabled} onClick={onClick}>ปิดงาน · เลยวันนัด</DispatchButton>
 }
@@ -45,6 +51,7 @@ function UrgencyChip({ booking, now }: { booking: Booking; now: number }) {
   const words = staffWording(booking.direction)
   const days = Math.round((Date.parse(bangkokDate(Date.parse(booking.appointmentAt))) - Date.parse(bangkokDate(now))) / 86_400_000)
   const [label, tone] = days < 0 ? ['เลยวันนัดแล้ว', 'overdue']
+    : isLateWaiting(booking, now) ? [words.late, 'overdue']
     : days === 0 ? [words.today, 'urgent']
     : days === 1 ? [words.tomorrow, 'urgent']
     : days === 2 ? ['อีก 2 วัน', 'soon']

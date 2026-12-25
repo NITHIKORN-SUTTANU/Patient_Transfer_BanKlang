@@ -978,6 +978,11 @@ html:has(:is(.dispatch-booking-review, .dispatch-tracking-modal, .dispatch-overl
 .dispatch-urgent-actions .dispatch-button { width: auto; min-height: 44px; padding: 8px 14px; font-size: 14px; }
 .dispatch-urgent-call { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 12px; background: var(--color-primary); color: white; font-size: 14px; font-weight: 600; text-decoration: none; }
 .dispatch-ready-body .dispatch-urgent-call { justify-content: center; }
+.dispatch-dashboard-action-buttons.has-call { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.has-call .dispatch-urgent-call { grid-column: 1 / -1; justify-content: center; }
+.has-call > .dispatch-button:nth-child(2):last-child { grid-column: 1 / -1; }
+.dispatch-assignment-past { padding: 21px; }
+.dispatch-assignment-past > * + * { margin-top: 12px; }
 .dispatch-urgent-call svg { width: 18px; height: 18px; }
 .dispatch-urgent > .dispatch-details-link { min-height: 44px; justify-self: start; }
 @media (max-width: 767px) { .dispatch-urgent { padding: 12px; } .dispatch-urgent li { flex-direction: column; align-items: stretch; } .dispatch-urgent-actions > * { flex: 1 1 auto; justify-content: center; } }

@@ -32,13 +32,13 @@ export function pinLabel(label: string | undefined, direction: unknown) {
 export const villageLabel = (trip: { villageNumber?: number | null; villageName?: string | null }) => trip.villageName ? `หมู่ ${trip.villageNumber} ${trip.villageName}` : 'ไม่ระบุหมู่บ้าน'
 
 const staffToHospital = {
-  when: 'นัดหมอ', whenTitle: 'นัดหมาย', today: 'นัดวันนี้', tomorrow: 'นัดพรุ่งนี้', place: 'จุดรับ', placeMissing: 'ไม่มีจุดรับ', placeSection: 'จุดรับและความช่วยเหลือ', placePoint: 'มีพิกัดจุดรับ',
+  when: 'นัดหมอ', whenTitle: 'นัดหมาย', today: 'นัดวันนี้', late: 'เลยเวลานัดแล้ว', tomorrow: 'นัดพรุ่งนี้', place: 'จุดรับ', placeMissing: 'ไม่มีจุดรับ', placeSection: 'จุดรับและความช่วยเหลือ', placePoint: 'มีพิกัดจุดรับ',
   placeMap: 'ดูแผนที่จุดรับ', placeOpen: 'เปิดจุดรับใน Google Maps ↗', placeNote: 'จุดรับที่ผู้จองระบุ ไม่ใช่ตำแหน่งรถแบบเรียลไทม์', placeCoordinates: 'พิกัดจุดรับ หากทราบตำแหน่งแน่นอน',
   arrive: 'ถึงโรงพยาบาล', arriveShort: 'ถึง รพ.', arriveTime: 'เวลาถึงโรงพยาบาล', waiting: 'เวลารอที่จุดรับเพิ่มเติม (นาที)',
   changeTime: 'เปลี่ยนวันเวลานัด', newDate: 'วันนัดใหม่', newTime: 'เวลานัดใหม่',
 }
 const staffToHome: typeof staffToHospital = {
-  when: 'ไปรับที่โรงพยาบาล', whenTitle: 'เวลารับที่โรงพยาบาล', today: 'รับกลับวันนี้', tomorrow: 'รับกลับพรุ่งนี้', place: 'บ้านผู้ป่วย', placeMissing: 'ไม่มีที่อยู่บ้าน', placeSection: 'บ้านที่ไปส่งและความช่วยเหลือ', placePoint: 'มีพิกัดบ้าน',
+  when: 'ไปรับที่โรงพยาบาล', whenTitle: 'เวลารับที่โรงพยาบาล', today: 'รับกลับวันนี้', late: 'เลยเวลารับแล้ว', tomorrow: 'รับกลับพรุ่งนี้', place: 'บ้านผู้ป่วย', placeMissing: 'ไม่มีที่อยู่บ้าน', placeSection: 'บ้านที่ไปส่งและความช่วยเหลือ', placePoint: 'มีพิกัดบ้าน',
   placeMap: 'ดูแผนที่บ้าน', placeOpen: 'เปิดตำแหน่งบ้านใน Google Maps ↗', placeNote: 'บ้านที่ผู้จองระบุ ไม่ใช่ตำแหน่งรถแบบเรียลไทม์', placeCoordinates: 'พิกัดบ้าน หากทราบตำแหน่งแน่นอน',
   arrive: 'ถึงบ้าน', arriveShort: 'ถึงบ้าน', arriveTime: 'เวลาถึงบ้าน', waiting: 'เวลารอที่โรงพยาบาลเพิ่มเติม (นาที)',
   changeTime: 'เปลี่ยนวันเวลาที่ให้ไปรับ', newDate: 'วันรับใหม่', newTime: 'เวลารับใหม่',

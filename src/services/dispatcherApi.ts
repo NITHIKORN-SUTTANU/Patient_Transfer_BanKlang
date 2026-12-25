@@ -81,6 +81,9 @@ const bangkokDay = (value: string | number) => new Date(new Date(value).getTime(
 /** FR-056: the appointment's Bangkok day is before today and the trip never started. */
 export const isPastAppointment = (booking: { apiStatus?: string; appointmentAt: string; startedAt?: string | null }, now = Date.now()) =>
   ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ASSIGNED'].includes(booking.apiStatus || '') && !booking.startedAt && bangkokDay(booking.appointmentAt) < bangkokDay(now)
+/** Still waiting for a vehicle on its own day after its time: call, then a new time or cancellation (FR-060). */
+export const isLateWaiting = (booking: { apiStatus?: string; appointmentAt: string }, now = Date.now()) =>
+  isWaitingBooking(booking) && Date.parse(booking.appointmentAt) <= now && bangkokDay(booking.appointmentAt) === bangkokDay(now)
 // A trip that still holds its vehicle/driver, with the last thing that happened (message as written).
 export interface ResourceHold {
   bookingId: string | null; reference: string | null; status: string | null; since: string; vehicleIds: string[]; driverIds: string[]

@@ -1396,6 +1396,58 @@ test('FR-060 a trip without a vehicle is urgent before its time and offers a cal
   await expect(page.getByRole('group', { name: 'เปลี่ยนวันเวลานัด' })).toHaveCount(0)
 })
 
+test('FR-056 FR-060 the assignment tab names a late trip, offers its next steps, and only closes one past its day', async ({ page }) => {
+  const trip = (id: string, patientName: string, at: string) => ({ ...requestRow(), id, reference: `BK-${id}`, patientName, status: 'APPROVED', appointmentAt: `2026-12-${at}:00+07:00`, contactPhone: '0811111111' })
+  let rows: ReturnType<typeof trip>[] = [trip('past', 'ผู้ป่วยเมื่อวาน', '01T09:00'), trip('late', 'ผู้ป่วยเลยเวลา', '02T08:00'), trip('later', 'ผู้ป่วยช่วงบ่าย', '02T14:00')]
+  await page.clock.setFixedTime(new Date('2026-12-02T08:25:00+07:00'))
+  await mockDispatcherLogin(page)
+  await page.route('**/api/catalog', route => route.fulfill({ json: { ...emptyCatalog, locations: [{ id: 'depot', name: 'ศูนย์รถ', kind: 'depot' }], depotLocationId: 'depot' } }))
+  await page.route('**/api/bookings**', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { bookings: rows } })
+    const closed = { ...rows.find(row => route.request().url().includes(`/${row.id}/`))!, status: 'CANCELLED', expired: true, noVehicle: true }
+    rows = rows.map(row => row.id === closed.id ? closed : row)
+    return route.fulfill({ json: closed })
+  })
+  await page.route('https://**', route => route.abort())
+  await enterDispatcher(page)
+  await page.getByRole('link', { name: 'จัดรถและคนขับ', exact: true }).first().click()
+  const cards = page.locator('.dispatch-waiting [data-booking-id]'), card = (id: string) => page.locator(`.dispatch-waiting [data-booking-id="${id}"]`)
+  // The trip past its day is last, and the first one that can still be assigned is open.
+  await expect(cards).toHaveCount(3)
+  expect(await cards.evaluateAll(all => all.map(item => (item as HTMLElement).dataset.bookingId))).toEqual(['late', 'later', 'past'])
+  await expect(card('late')).toContainText('เลยเวลานัดแล้ว')
+  await expect(card('late').getByRole('button')).toHaveText(['✓ เลือกแล้ว', 'ยกเลิกงาน →'])
+  await expect(card('late').getByRole('link', { name: 'โทรผู้จอง' })).toHaveAttribute('href', 'tel:0811111111')
+  const newTime = page.getByRole('group', { name: 'เปลี่ยนวันเวลานัด' })
+  await expect(newTime).toBeVisible()
+  await expect(card('later').getByRole('button')).toHaveText(['ดูรายละเอียด', 'เลือกงานนี้ →'])
+  await card('later').getByRole('button', { name: 'เลือกงานนี้ →' }).click()
+  await expect(newTime).toHaveCount(0)
+  await expect(card('late').getByRole('button')).toHaveText(['เปลี่ยนวันเวลา →', 'ยกเลิกงาน →'])
+  await card('late').getByRole('button', { name: 'ยกเลิกงาน →' }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'ยกเลิกการจอง', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card('past').getByRole('button')).toHaveText(['ปิดงาน · เลยวันนัด'])
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    if (process.env.SHOTS) await page.locator('.dispatch-waiting').screenshot({ path: `${process.env.SHOTS}/tab-${width}.png` })
+  }
+  expect((await new AxeBuilder({ page }).include('.dispatch-waiting').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+  // A link to the past trip never opens the form.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await enterDispatcher(page, '/dispatcher/assignment?booking=past')
+  const past = page.getByRole('region', { name: 'เลยวันนัดแล้ว' })
+  await expect(past.getByRole('link', { name: 'โทรผู้จอง' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^ยืนยันมอบหมาย/ })).toHaveCount(0)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tab-past.png` })
+  await past.getByRole('button', { name: 'ปิดงาน · เลยวันนัด' }).click()
+  await page.getByRole('dialog', { name: 'ยืนยันปิดงานเลยวันนัด' }).getByRole('button', { name: 'ยืนยันปิดงาน' }).click()
+  await expect(past).toHaveCount(0)
+  await expect(card('past')).toHaveCount(0)
+  await expect(card('late').getByRole('button').first()).toHaveText('✓ เลือกแล้ว')
+})
+
 test('tracking opens on today, marks a trip that has not left, and keeps one set of filters', async ({ page }) => {
   const at = (day: string, clock: string) => `2026-12-${day}T${clock}:00+07:00`
   const trip = (id: string, patientName: string, day: string, clock: string, extra = {}) => ({ ...requestRow(), id, reference: `BK-${id}`, patientName, status: 'ASSIGNED', appointmentAt: at(day, clock), vehicleId: 'vehicle', driverId: 'driver',
