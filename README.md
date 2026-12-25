@@ -1,32 +1,45 @@
-# Patient Transfer
+# ระบบรับส่งผู้ป่วย เทศบาลตำบลบ้านกลาง (Patient Transfer)
 
-The [main SRS v2.1](docs/requirements/SRS.md) governs requirements, system design, acceptance and real-environment go-live by 15 December 2026. The current UI is the final design; only small SRS-required additions are authorized.
+ระบบจองรถรับส่งผู้ป่วยที่ **ไม่ใช่กรณีฉุกเฉิน** ระหว่างบ้านกับโรงพยาบาล ประชาชนจองผ่าน LINE เจ้าหน้าที่จัดรถ คนขับ และผู้ดูแลระบบใช้งานผ่านเว็บไซต์ กรณีฉุกเฉินโทร **1669**
 
-อ่าน SRS ฉบับเดียวกันได้ทั้ง [ภาษาไทย](docs/requirements/SRS-TH.md) และ [ภาษาอังกฤษ](docs/requirements/SRS.md) โดยคงรหัสข้อกำหนด ตัวเลข และแผนภาพตรงกัน
+## ทดลองใช้งาน (Live access by role)
 
-Start with the [documentation index](docs/README.md). Use the [integration plan](docs/plans/INTEGRATION-PLAN.md) for actual progress and remaining work.
+> **นี่คือระบบทดลอง** กรุณาใช้ชื่อ เบอร์โทร และที่อยู่สมมติเท่านั้น ห้ามกรอกข้อมูลผู้ป่วยจริง และจะไม่มีรถไปรับจริง
 
-## Live access by role
+| ผู้ทดลอง | ลิงก์ | การเข้าสู่ระบบ |
+| --- | --- | --- |
+| ประชาชน / ผู้ดูแลผู้ป่วย | **[จองรถผ่าน LINE](https://liff.line.me/2012622841-ICLJ2q8K)** | บัญชี LINE ของท่าน |
+| เจ้าหน้าที่จัดรถ คนขับ ผู้ดูแลระบบ | **[เข้าสู่ระบบเจ้าหน้าที่](https://patienttransferbanklang.vercel.app/staff/login)** | ชื่อผู้ใช้และรหัสผ่านที่ได้รับเป็นการส่วนตัว |
 
-Trial deployment (fictional data only, not for real patients): web on Vercel, API on Render, PostgreSQL on Supabase. Production runs on one server installed by the company ([Deployment](docs/guides/DEPLOYMENT.md)).
+เจ้าหน้าที่ทุกบทบาทใช้หน้าเข้าสู่ระบบเดียวกัน ระบบจะเปิดหน้าตามบทบาทของบัญชีให้เอง หรือเปิดตรงได้ที่ [เจ้าหน้าที่จัดรถ](https://patienttransferbanklang.vercel.app/dispatcher) · [คนขับ](https://patienttransferbanklang.vercel.app/driver) · [ผู้ดูแลระบบ](https://patienttransferbanklang.vercel.app/admin)
 
-| Role | Entry point |
+ครั้งแรกอาจใช้เวลาโหลด 30–60 วินาที เพราะเซิร์ฟเวอร์ทดลองพักการทำงานเมื่อไม่มีผู้ใช้
+
+### ลองตามขั้นตอนนี้
+
+1. **ประชาชน** จองรถล่วงหน้าอย่างน้อย 48 ชั่วโมง
+2. **เจ้าหน้าที่จัดรถ** อนุมัติคำขอ แล้วเลือกรถและคนขับ
+3. **คนขับ** เห็นงานในรายการงานวันถัดไป และกดเริ่มงานได้เมื่อถึงวันเดินทาง
+4. **ประชาชน** เห็นสถานะในหน้าการจองอัปเดตเอง
+
+วิธีใช้แต่ละหน้าจออยู่ใน [คู่มือผู้ใช้](docs/guides/USER-GUIDE.md)
+
+## สำหรับบริษัทผู้ติดตั้ง
+
+ติดตั้งจาก [เวอร์ชันที่ออกล่าสุด (tag)](https://github.com/NITHIKORN-SUTTANU/Patient_Transfer_BanKlang/tags) ไม่ใช่จาก `main` ระบบจริงใช้เซิร์ฟเวอร์และฐานข้อมูลของตนเอง ไม่ใช้ระบบทดลองด้านบน
+
+| เอกสาร | เนื้อหา |
 | --- | --- |
-| Citizen or caregiver | [Open booking in LINE](https://liff.line.me/2012622841-ICLJ2q8K), also available from the LINE OA rich menu; browser entry [booking](https://patienttransferbanklang.vercel.app/booking) |
-| Dispatcher | [Dispatcher dashboard](https://patienttransferbanklang.vercel.app/dispatcher) |
-| Driver | [Driver dashboard](https://patienttransferbanklang.vercel.app/driver) |
-| Administrator | [Admin dashboard](https://patienttransferbanklang.vercel.app/admin) |
+| [บันทึกการออกเวอร์ชัน](docs/guides/RELEASE-NOTES.md) | สิ่งที่เปลี่ยนแปลงและ migration ที่ต้องรัน |
+| [การติดตั้ง](docs/guides/DEPLOYMENT.md) | ขั้นตอนติดตั้งบนเซิร์ฟเวอร์จริง |
+| [รายการตรวจสอบเทศบาลใหม่](docs/guides/NEW-MUNICIPALITY.md) | ข้อมูลที่ต้องเตรียมและลำดับการตั้งค่า |
+| [การดูแลระบบ](docs/guides/OPERATIONS.md) | งานประจำวัน การสำรองและกู้คืนข้อมูล |
 
-Staff use the [shared staff sign-in](https://patienttransferbanklang.vercel.app/staff/login). Vercel forwards `/api/*` to `https://patient-transfer-banklang.onrender.com`, the owner's own Render service since 15 December 2026 (deploys automatically from GitHub `main`; the friend's former service `patient-transfer-banklang-api.onrender.com` was deleted on 15 December and returns 404). Since 14 December 2026 the site is the owner's own Vercel project (same address, deploys automatically from GitHub `main`). Checked on 15 December 2026 after the switch to the owner's Render: `/`, `/booking`, `/liff`, `/staff/login`, `/dispatcher`, `/driver`, `/admin`, `/admin/settings`, `/api/health` (queries the database) and `/api/config` return 200; `/api/config` returns LIFF `2012622841-ICLJ2q8K` with LINE login enabled; a wrong staff password returns 401 from the database. The free Render service sleeps when idle, so the first request can take 30–60 seconds unless an uptime check calls `/api/health` regularly.
+## For developers
 
-The citizen LINE link opens LIFF app `2012622841-ICLJ2q8K` (the owner's channel, used for now; see [NEW-MUNICIPALITY](docs/guides/NEW-MUNICIPALITY.md) 6.1.1). Its Endpoint URL in LINE Developers must be the [trial booking endpoint](https://patienttransferbanklang.vercel.app/booking); **not yet confirmed on 12 December 2026** (it was last set to the stopped tunnel `seems-strengthening-roommates-lcd.trycloudflare.com`, which no longer responds). The former local demo and its tunnel are retired.
-
-For local setup, follow [Local development](docs/guides/LOCAL-DEVELOPMENT.md), then consult [development](docs/guides/DEVELOPMENT.md), [API](docs/guides/API.md), [database](docs/guides/DATABASE.md) and [LINE](docs/guides/LINE-SETUP.md). Staff enter through `/staff/login`; driver accounts require a linked roster and shifts. Citizen core screens use verified LIFF/API sessions; admin accounts/resources/working windows use protected API management. Hospital/village/depot/closure settings now use protected revisioned APIs with dispatcher configuration review. Post-pickup destination changes now use a separate dispatcher preview/commit action with versioned route history. New event messages now use minimized snapshots/authenticated links and a dispatcher web-alert queue. Live LINE validation and other SRS refinements remain pending as recorded in the plan.
-
-## Modes: Live Production vs. Standalone Interactive Demo
-
-- **Live Production Build (`npm run build`):** Connects strictly to the authenticated API/PostgreSQL backend (`server/`). Interactive Demo Mode, `?demo=1` activation, demo role switchers, and synthetic seed shortcuts are disabled in production builds.
-- **Standalone Interactive Demo (`npm run dev:demo` / `npm run build:demo`):** Sets `VITE_DEMO_MODE=true` so all 4 roles (Citizen, Dispatcher, Driver A–E, Admin) can be previewed in a browser using local storage without PostgreSQL or LINE LIFF (used for remote UAT previews).
-- **Server Seed Import Guard:** `POST /api/admin/seed-import` and `POST /api/admin/seed-reset` are disabled by default (`403`) unless `ALLOW_ADMIN_SEED=true` is explicitly configured for a non-production/UAT environment. Keep `ALLOW_LINE_DELIVERY=false` unless real LINE delivery is explicitly authorized.
-
-Original requirements and reference files are preserved. Credentials, database records and generated outputs are not documentation sources.
+- **Requirements:** the SRS in [English](docs/requirements/SRS.md) and [Thai](docs/requirements/SRS-TH.md), with matching IDs.
+- **Guides:** [documentation index](docs/README.md); start with [local development](docs/guides/LOCAL-DEVELOPMENT.md). Progress is in the [integration plan](docs/plans/INTEGRATION-PLAN.md).
+- **Trial hosting:** web on Vercel, API on Render, PostgreSQL on Supabase. Pushing to `main` deploys the web and API but does not run migrations.
+- **Trial LINE entry:** LIFF app `2012622841-ICLJ2q8K`; its Endpoint URL must be `https://patienttransferbanklang.vercel.app/booking`.
+- **Builds:** `npm run build` always uses the real API and database, with demo mode off. `npm run build:demo` or `npm run dev:demo` previews every role from browser storage, without a database or LINE.
+- **Safety:** keep `ALLOW_LINE_DELIVERY=false` unless real LINE messages are authorized. `ALLOW_ADMIN_SEED=true` is for test environments only. Never commit passwords, keys or patient data; this repository is public.
