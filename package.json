@@ -38,7 +38,7 @@
     "test:a11y": "playwright test tests/accessibility.spec.ts --workers=1",
     "test:pagination:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/pagination-postgres.spec.ts --workers=1",
     "test:citizen:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/citizen-postgres.spec.ts tests/citizen-pagination-postgres.spec.ts tests/citizen-cutoff-postgres.spec.ts tests/citizen-location-postgres.spec.ts tests/citizen-profile-postgres.spec.ts tests/citizen-validation-postgres.spec.ts tests/citizen-retry-postgres.spec.ts --workers=1",
-    "test:admin:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/admin-postgres.spec.ts --workers=1",
+    "test:admin:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/admin-postgres.spec.ts tests/admin-today-postgres.spec.ts --workers=1",
     "notifications:send": "node --env-file-if-exists=.env scripts/database/send-notifications.mjs",
     "test:configuration:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/configuration-postgres.spec.ts --workers=1",
     "test:destination:integration": "node --experimental-strip-types --env-file-if-exists=.env node_modules/@playwright/test/cli.js test tests/destination-postgres.spec.ts --workers=1",

@@ -32,6 +32,7 @@ async function setup(page: Page) {
     if (path.endsWith('/service-data')) return route.fulfill({ json: { hospitals: [], villages: [], closures: [], pendingReviewCount: 0, settings: { name: 'ศูนย์รถจากระบบ', latitude: 18.59, longitude: 99.05, revision: 3, opensAt: '06:00', closesAt: '16:00', contactPhone: '053555000', contactPhoneSource: 'deployment' } } })
     if (path.endsWith('/accounts')) return route.fulfill({ json: { accounts } })
     if (path.endsWith('/summary')) return route.fulfill({ json: { statuses: [{ status: 'COMPLETED', count: 4 }, { status: 'ABORTED', count: 1 }] } })
+    if (path.endsWith('/today')) return route.fulfill({ json: { asOf: '2026-12-25T02:15:00Z', vehicles: [], drivers: [] } })
     if (path.endsWith('/trips')) return route.fulfill({ json: { trips: [], nextCursor: null } })
     return route.fulfill({ json: { events: [] } })
   })
@@ -963,4 +964,46 @@ test('account pop-up asks before unsaved edits are lost and keeps the save butto
   await dialog.getByRole('button', { name: 'ยกเลิก', exact: true }).click()
   await warning.getByRole('button', { name: 'ออกโดยไม่บันทึก', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('FR-071 overview shows today\'s vehicles and drivers, problems first, and keeps the last data when an update fails', async ({ page }) => {
+  await setup(page)
+  await page.clock.install()
+  let fail = false, reads = 0
+  const status = (kind: string, tone: string, label: string) => ({ kind, tone, label })
+  const free = status('free', 'free', 'ว่างทั้งวัน')
+  await page.route('**/api/admin/today', route => {
+    reads++
+    return fail ? route.fulfill({ status: 503, json: { error: 'Unavailable' } }) : route.fulfill({ json: { asOf: '2026-12-25T02:15:00Z',
+      vehicles: [{ id: 'v1', name: 'รถตู้พยาบาล 1 · กข 1234 ลำพูน', status: status('working', 'busy', 'กำลังวิ่งงาน · ว่าง 09:40 น.'), driverId: 'd1', driverName: 'สมชาย ใจดี' },
+        { id: 'v2', name: 'รถตู้พยาบาล 2 · กข 5678 ลำพูน', status: status('later', 'free', 'ว่างถึง 13:00 น.'), driverId: 'd2', driverName: 'วิชัย แสนดี' },
+        { id: 'v3', name: 'รถตู้พยาบาล 3 · กข 9012 ลำพูน', status: free, driverId: null, driverName: null },
+        { id: 'v4', name: 'รถตู้พยาบาล 4 · กข 3456 ลำพูน', status: status('incident', 'incident', 'มีเหตุขัดข้อง'), driverId: 'd3', driverName: 'ธนา มีสุข' }],
+      drivers: [{ id: 'd1', name: 'สมชาย ใจดี', status: status('working', 'busy', 'กำลังวิ่งงาน · ว่าง 09:40 น.'), vehicleName: null },
+        { id: 'd2', name: 'วิชัย แสนดี', status: status('later', 'free', 'ว่างถึง 13:00 น.'), vehicleName: null },
+        { id: 'd3', name: 'ธนา มีสุข', status: status('incident', 'incident', 'มีเหตุขัดข้อง'), vehicleName: null },
+        { id: 'd4', name: 'อนันต์ พักผ่อน', status: status('dayoff', 'inactive', 'หยุด / ลา'), vehicleName: null },
+        { id: 'd5', name: 'ปรีชา รอตรวจ', status: status('check', 'check', 'รอยืนยันความพร้อม'), vehicleName: null }] } })
+  })
+  await enterAdmin(page)
+  const panel = page.getByRole('region', { name: 'รถและคนขับวันนี้', exact: true })
+  await expect(panel).toContainText('ข้อมูล ณ 09:15 น.')
+  const rows = panel.getByRole('row')
+  await expect(rows).toHaveCount(5)
+  for (const [index, text] of ['ธนา มีสุข', 'สมชาย ใจดี', 'ปรีชา รอตรวจ', 'วิชัย แสนดี'].entries()) await expect(rows.nth(index + 1)).toContainText(text)
+  await expect(panel.getByRole('listitem').filter({ hasText: 'หยุด / ลา' })).toContainText('1')
+  await expect(panel.getByRole('button')).toHaveCount(0)
+  const before = reads
+  await page.clock.runFor(26_000)
+  await expect.poll(() => reads).toBeGreaterThan(before)
+  fail = true
+  await page.clock.runFor(26_000)
+  await expect(panel).toContainText('อัปเดตสถานะล่าสุดไม่ได้')
+  await expect(rows).toHaveCount(5)
+  for (const [width, name] of [[320, 'phone'], [1280, 'desktop']] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    expect((await new AxeBuilder({ page }).include('.admin-today').analyze()).violations).toEqual([])
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/admin-today-${name}.png`, fullPage: width === 320 })
+  }
 })

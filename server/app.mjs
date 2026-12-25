@@ -22,6 +22,7 @@ import {dispatcherAlerts,acknowledgeAlert} from './dispatcher-alerts.mjs'
 import {approvedAppOrigin} from './notification-messages.mjs'
 import {dailyManifest,manifestRequest,auditManifest} from './daily-manifest.mjs'
 import {manifestFile} from './manifest-files.mjs'
+import {adminToday} from './admin-today.mjs'
 import {municipalityProfile} from './municipality.mjs'
 import {publicServiceSettings} from './service-hours.mjs'
 import {monthlyRequest,monthlyReport,monthlyFile,auditMonthlyReport} from './monthly-report.mjs'
@@ -265,6 +266,7 @@ export function createApi({pool,clock=()=>new Date().toISOString(),route=osrmRou
         if(request.method==='GET'&&path==='/api/catalog') {send(200,await catalog(client,user,clock()));return}
         if(request.method==='GET'&&path==='/api/admin/accounts') {send(200,await adminAccounts(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/summary') {send(200,await adminSummary(client,user));return}
+        if(request.method==='GET'&&path==='/api/admin/today') {send(200,await adminToday(client,user,now));return}
         if(request.method==='GET'&&path==='/api/admin/trips') {send(200,await adminTrips(client,user,new URL(request.url,'http://localhost').searchParams));return}
         if(request.method==='GET'&&path==='/api/admin/analytics') {send(200,await adminAnalytics(client,user));return}
         if(request.method==='GET'&&path==='/api/admin/availability') {send(200,await listWindows(client,user,now));return}

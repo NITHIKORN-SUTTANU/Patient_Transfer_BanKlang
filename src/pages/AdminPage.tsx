@@ -28,6 +28,7 @@ import { dispatchDate, dispatchDay, dispatchTime } from '../services/dispatch'
 import { formatPhone } from '../services/booking'
 import { driverAvailable } from '../services/resources'
 import { ServiceTable } from '../components/ServiceTable'
+import { AdminTodayStatus } from '../components/AdminTodayStatus'
 import { AdminTripList } from '../components/AdminTripList'
 import { ServiceSymbol } from '../components/ServiceSymbol'
 import type { ServiceSymbolKind } from '../components/ServiceSymbol'
@@ -114,6 +115,7 @@ export function AdminPage() {
       {screen === 'dashboard' && <>
         <VillagePointAlert onOpen={() => navigate('/admin/settings#villages')} />
         <NotificationAlert onOpen={() => navigate('/admin/settings#line-delivery')} />
+        <AdminTodayStatus refreshKey={remote.updatedAt} />
         <section className="admin-shortcuts" aria-label="งานดูแลระบบ">{([
           ['accounts', 'people', 'ผู้ใช้งานและสิทธิ์', accounts.length, 'บัญชี', accounts.some(a => !a.active) ? `ระงับ ${accounts.filter(a => !a.active).length} บัญชี` : 'ทุกบัญชีใช้งานได้', accounts.some(a => !a.active), 'จัดการผู้ใช้งาน'],
           ['vehicles', 'vehicle', 'รถรับส่ง', state.vehicles.length, 'คัน', !state.vehicles.length ? 'ยังไม่ได้เพิ่มรถ' : state.vehicles.some(v => !v.active) ? `ปิดใช้งาน ${state.vehicles.filter(v => !v.active).length} คัน` : 'เปิดใช้งานทุกคัน', !state.vehicles.length || state.vehicles.some(v => !v.active), 'จัดการรถ'],
