@@ -184,7 +184,7 @@ export function DispatcherPage() {
   const monitoringPage = monitoringPageState.key === monitoringFilterKey ? monitoringPageState.page : 1
   const setMonitoringPage = (nextPage: number) => setMonitoringPageState({ key: monitoringFilterKey, page: nextPage })
   const [dashboardView, setDashboardView] = useState<DashboardView>(() => {
-    try { return dashboardViews.find(([view]) => view === localStorage.getItem(DASHBOARD_VIEW_KEY))?.[0] ?? 'board' } catch { return 'board' }
+    try { return dashboardViews.find(([view]) => view === localStorage.getItem(DASHBOARD_VIEW_KEY))?.[0] ?? 'map' } catch { return 'map' }
   })
   const [chosenDate, setChosenDate] = useState<'ALL' | string | null>(null)
   // Remember only the dispatcher's explicit choice; shortcuts that jump to the queue do not change it.

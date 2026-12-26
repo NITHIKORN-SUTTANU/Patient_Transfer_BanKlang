@@ -132,6 +132,27 @@ test('dispatcher fleet icons, timeline and map keep their layout across screen w
   await expect(page).toHaveURL(/\/dispatcher\/assignment$/)
 })
 
+test.describe('first visit to the dashboard', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test('opens on the daily map and then remembers the chosen view', async ({ page }) => {
+    await operationFixture(page, requestRow(), async () => { throw new Error('No write expected') })
+    await enterDispatcher(page)
+    const view = (name: string) => page.getByRole('button', { name, exact: true })
+    await expect(view('มุมมองแผนที่รายวัน')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.dispatch-map-canvas')).toBeVisible()
+    await expect(page.locator('.dispatch-dashboard-queues')).toHaveCount(0)
+    // Requests on other days stay reachable: the request card opens the table.
+    await page.getByRole('region', { name: 'ภาพรวมคำขอ' }).getByRole('button', { name: /^ตรวจสอบคำขอ/ }).click()
+    await expect(page.getByRole('heading', { name: 'คำขอรอตรวจสอบ' })).toBeFocused()
+    await enterDispatcher(page)
+    await expect(view('มุมมองแผนที่รายวัน')).toHaveAttribute('aria-pressed', 'true')
+    await view('มุมมองตารางงาน').click()
+    await enterDispatcher(page)
+    await expect(view('มุมมองตารางงาน')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('heading', { name: 'คำขอรอตรวจสอบ' })).toBeVisible()
+  })
+})
+
 test('dashboard keeps the review and assignment queues independently scannable with 200 bookings each', async ({ page }) => {
   // 400 bookings take seconds to draw on the development server, more when the computer is busy.
   test.setTimeout(120_000)
